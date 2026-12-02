@@ -39,9 +39,7 @@ from pathlib import Path
 SEM_TEXTO = 3  # código de saída: nenhuma das páginas lidas tem camada de texto
 
 INSTALAR = "rode `uv sync` ou, sem o uv, `python -m pip install -r requirements.txt`"
-INSTALAR_TABELAS = (
-    "rode `uv sync --group tabelas` ou, sem o uv, `python -m pip install pdfplumber`"
-)
+INSTALAR_TABELAS = "rode `uv sync --group tabelas` ou, sem o uv, `python -m pip install pdfplumber`"
 
 SUBSTITUTO = "\ufffd"  # o caractere de substituição do Unicode
 # Começo do arquivo que o git guarda no lugar de um arquivo grande que ele não baixou.
@@ -466,15 +464,27 @@ def avisos(documento: Documento) -> list[str]:
     return lista
 
 
-EXPLICACAO_SEM_TEXTO = """\
-erro: nenhuma das {quantas} página(s) lida(s) de {arquivo} tem camada de texto.
-O arquivo parece digitalizado: cada página é uma imagem. O que fazer:
-  1. peça ou procure a versão com texto (o arquivo original, e não a digitalização);
-  2. se só existe a imagem, o reconhecimento de caracteres é um passo à parte, feito com
-     programa externo que este repositório não traz: quem decide instalar um é a pessoa
-     responsável;
-  3. não escreva o conteúdo de cabeça: sem texto lido, não há trecho para citar.
-Nada foi gravado."""
+def explicar_sem_texto(documento: Documento) -> str:
+    """Mensagem do código de saída 3: o que aconteceu e as saídas possíveis."""
+    lidas = len(documento.paginas)
+    if lidas == documento.total_de_paginas:
+        alcance = "O arquivo parece digitalizado: cada página é uma imagem."
+    else:
+        alcance = (
+            "As páginas lidas parecem digitalizadas: cada uma é uma imagem. O arquivo tem "
+            f"{documento.total_de_paginas} páginas: leia sem --paginas para saber se outra "
+            "tem texto."
+        )
+    return (
+        f"erro: nenhuma das {lidas} página(s) lida(s) de {documento.caminho.name} tem camada "
+        f"de texto.\n{alcance}\nO que fazer:\n"
+        "  1. peça ou procure a versão com texto (o arquivo original, e não a digitalização);\n"
+        "  2. se só existe a imagem, o reconhecimento de caracteres é um passo à parte, feito\n"
+        "     com programa externo que este repositório não traz: quem decide instalar um é a\n"
+        "     pessoa responsável;\n"
+        "  3. não escreva o conteúdo de cabeça: sem texto lido, não há trecho para citar.\n"
+        "Nada foi gravado."
+    )
 
 
 # --------------------------------------------------------------------------
@@ -553,10 +563,7 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
         return 2
 
     if documento.sem_camada_de_texto:
-        mensagem = EXPLICACAO_SEM_TEXTO.format(
-            quantas=len(documento.paginas), arquivo=opcoes.arquivo
-        )
-        print(mensagem, file=sys.stderr)
+        print(explicar_sem_texto(documento), file=sys.stderr)
         return SEM_TEXTO
 
     for aviso in avisos(documento):

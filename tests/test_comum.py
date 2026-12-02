@@ -1,0 +1,821 @@
+"""Testes de tools/comum.py: a biblioteca que as ferramentas e as verificações usam.
+
+Os testes marcados com `xfail(strict=True)` mostram defeitos conhecidos da
+biblioteca. Quando o defeito for corrigido, o teste passa a falhar por "passou
+sem esperar": é a hora de tirar a marca.
+"""
+
+from __future__ import annotations
+
+import datetime
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import RAIZ, escrever, git
+from tools import comum
+from tools.comum import (
+    AVISO,
+    REPROVOU,
+    Achado,
+    Contexto,
+    ErroDeUso,
+)
+
+# --------------------------------------------------------------------------
+# Configuração e data
+# --------------------------------------------------------------------------
+
+
+def test_configuracao_sem_pyproject_devolve_os_padroes(tmp_path: Path) -> None:
+    valores = comum.configuracao(tmp_path)
+    assert valores == comum.PADROES
+    valores["chave_nova"] = 1
+    assert "chave_nova" not in comum.PADROES  # devolve uma cópia
+
+
+def test_configuracao_poe_o_pyproject_sobre_os_padroes(tmp_path: Path) -> None:
+    escrever(
+        tmp_path,
+        "pyproject.toml",
+        '[project]\nname = "x"\n\n[tool.modelo]\nramos_protegidos = ["principal"]\nextra = 7\n',
+    )
+    valores = comum.configuracao(tmp_path)
+    assert valores["ramos_protegidos"] == ["principal"]
+    assert valores["extra"] == 7
+    assert valores["skill_max_linhas"] == comum.PADROES["skill_max_linhas"]
+
+
+def test_configuracao_aceita_pyproject_sem_a_tabela(tmp_path: Path) -> None:
+    escrever(tmp_path, "pyproject.toml", '[project]\nname = "x"\n')
+    assert comum.configuracao(tmp_path) == comum.PADROES
+
+
+def test_configuracao_do_repositorio_tem_os_tipos_dos_padroes() -> None:
+    """Um valor de tipo trocado no pyproject.toml quebraria as ferramentas longe daqui."""
+    valores = comum.configuracao(RAIZ)
+    for chave, padrao in comum.PADROES.items():
+        assert type(valores[chave]) is type(padrao), chave
+
+
+def test_hoje_usa_a_data_fixada(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODELO_HOJE", "2026-01-15")
+    assert comum.hoje() == datetime.date(2026, 1, 15)
+
+
+@pytest.mark.parametrize("valor", [None, ""])
+def test_hoje_sem_data_fixada_e_a_data_do_sistema(
+    monkeypatch: pytest.MonkeyPatch, valor: str | None
+) -> None:
+    if valor is None:
+        monkeypatch.delenv("MODELO_HOJE", raising=False)
+    else:
+        monkeypatch.setenv("MODELO_HOJE", valor)
+    antes = datetime.date.today()
+    assert antes <= comum.hoje() <= datetime.date.today()
+
+
+# --------------------------------------------------------------------------
+# slug
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "limite", "esperado"),
+    [
+        ("Título da decisão", None, "titulo-da-decisao"),
+        ("  Ação & Reação: o quê?  ", None, "acao-reacao-o-que"),
+        ("a/b_c.d", None, "a-b-c-d"),
+        ("Python 3.11 ou mais novo", None, "python-3-11-ou-mais-novo"),
+        ("JÁ-TEM--HÍFENS", None, "ja-tem-hifens"),
+        ("termina em de", None, "termina-em-de"),  # sem limite, nada é cortado
+        ("Registrar decisões com ADRs", 60, "registrar-decisoes-com-adrs"),
+        ("Um título muito comprido que passa do limite", 30, "um-titulo-muito-comprido"),
+        ("Um título muito comprido que passa do limite", 24, "um-titulo-muito-comprido"),
+        ("Um título muito comprido que passa do limite", 23, "um-titulo-muito"),
+        ("Guia de uso para a pessoa", 12, "guia-de-uso"),
+        ("Guia de uso para a pessoa", 17, "guia-de-uso"),  # não termina em "para a"
+        ("Contornos sem o uv", 15, "contornos"),  # nem em "sem o"
+        ("supercalifragilistico", 5, "super"),  # palavra maior que o limite: corta
+        ("de", 60, "de"),  # a única palavra fica, mesmo sendo de ligação
+    ],
+)
+def test_slug(texto: str, limite: int | None, esperado: str) -> None:
+    resultado = comum.slug(texto, limite)
+    assert resultado == esperado
+    assert comum.RE_TEMA.match(resultado)
+    if limite is not None:
+        assert len(resultado) <= limite
+
+
+@pytest.mark.parametrize("texto", ["", "   ", "!!!", "—"])
+def test_slug_recusa_titulo_sem_letra_nem_numero(texto: str) -> None:
+    with pytest.raises(ErroDeUso, match="não tem letra nem número"):
+        comum.slug(texto)
+
+
+# --------------------------------------------------------------------------
+# Cabeçalho YAML
+# --------------------------------------------------------------------------
+
+
+def test_frontmatter_separa_cabecalho_e_corpo() -> None:
+    texto = "---\nname: uv\ndescription: Faz X. Use quando Y.\n---\n\n# Título\n\nCorpo.\n"
+    dados, corpo, linha = comum.frontmatter(texto)
+    assert dados == {"name": "uv", "description": "Faz X. Use quando Y."}
+    assert corpo == "\n# Título\n\nCorpo.\n"
+    assert linha == 5
+    assert texto.split("\n")[linha - 1 :] == corpo.split("\n")  # a linha é a do arquivo
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("# Sem cabeçalho\n", (None, "# Sem cabeçalho\n", 1)),
+        ("", (None, "", 1)),
+        ("---\nname: a\n# não fecha\n", (None, "---\nname: a\n# não fecha\n", 1)),
+        ("texto\n---\nname: a\n---\n", (None, "texto\n---\nname: a\n---\n", 1)),
+        # Cabeçalho que fecha, mas não é um mapa: o corpo e a linha dele vêm certos.
+        ("---\n---\ncorpo\n", (None, "corpo\n", 3)),
+        ("---\n- a\n- b\n---\ncorpo\n", (None, "corpo\n", 5)),
+        ("---\nname: a\ndescription: um: dois\n---\ncorpo\n", (None, "corpo\n", 5)),
+    ],
+)
+def test_frontmatter_sem_cabecalho_valido(texto: str, esperado: tuple[None, str, int]) -> None:
+    assert comum.frontmatter(texto) == esperado
+
+
+def test_frontmatter_aceita_espaco_depois_dos_tracos_e_fim_de_linha_crlf() -> None:
+    assert comum.frontmatter("--- \nname: a\n---  \ncorpo\n") == ({"name": "a"}, "corpo\n", 4)
+    assert comum.frontmatter("---\r\nname: a\r\n---\r\ncorpo\r\n") == (
+        {"name": "a"},
+        "corpo\r\n",
+        4,
+    )
+
+
+def test_frontmatter_so_fecha_no_primeiro_separador() -> None:
+    dados, corpo, linha = comum.frontmatter("---\nname: a\n---\ntexto\n\n---\n\nmais\n")
+    assert (dados, corpo, linha) == ({"name": "a"}, "texto\n\n---\n\nmais\n", 4)
+
+
+# Cabeçalhos no jeito que as skills usam: os dois leitores têm de dar o mesmo resultado.
+CABECALHOS = {
+    "simples": "name: ler-pdf\ndescription: Lê um PDF. Use quando houver um PDF.\n",
+    "com license": (
+        "name: uv\ndescription: Gerencia o ambiente. Use quando instalar algo.\n"
+        "license: Texto sob CC BY 4.0 e scripts sob MIT; ver LICENSE e LICENSE-TEXTOS.md na raiz.\n"
+    ),
+    "aspas duplas": 'name: a\ndescription: "Faz: isto. Use quando: aquilo."\n',
+    "aspas simples": "name: a\ndescription: 'Faz: isto. Use quando ''citar'' algo.'\n",
+    "aspas dentro do texto": 'name: a\ndescription: Diz "olá". Use quando cumprimentar.\n',
+    "cerquilha no texto": "name: a\ndescription: Use quando o item for o nº#1 da lista.\n",
+    "comentário no fim": "name: a  # o nome da pasta\ndescription: Faz. Use quando X.\n",
+    "comentário entre os campos": "# cabeçalho\nname: a\n\n# outro\ndescription: Faz.\n",
+    "bloco dobrado sem fim": "name: a\ndescription: >-\n  Faz isto\n  e aquilo.\n\n  Use quando X.\n",
+    "bloco dobrado": "name: a\ndescription: >\n  Faz isto\n  e aquilo.\nlicense: MIT\n",
+    "bloco literal": "name: a\ndescription: |\n  Faz isto.\n  Use quando X.\n",
+    "bloco literal sem fim": "name: a\ndescription: |-\n  Faz isto.\n  Use quando X.\n",
+    "bloco com dois-pontos": "name: a\ndescription: >-\n  Faz: isto. Use quando: aquilo.\n",
+    "valor que continua": "name: a\ndescription: Faz isto\n  e continua aqui.\nlicense: MIT\n",
+    "aspas que continuam": 'name: a\ndescription: "Faz isto\n  e continua aqui."\n',
+    "mapa aninhado": 'name: a\nmetadata:\n  origem: modelo\n  versao: "1.0"\nlicense: MIT\n',
+    "mapa aninhado com comentário": "name: a\nmetadata:\n  # de onde veio\n  origem: modelo\n",
+    "allowed-tools": "name: a\nallowed-tools: ler escrever\ncompatibility: Precisa do git.\n",
+    "valor vazio": "name:\ndescription: Faz.\n",
+    "chave repetida": "name: a\nname: b\n",
+    "acentos": "name: a\ndescription: Lê, extrai e resume. Use quando houver ação, à mão.\n",
+    "texto vazio": "",
+    "só comentário": "# nada\n",
+    # O que não é um mapa válido dá None nos dois.
+    "dois-pontos sem aspas": "name: a\ndescription: Faz isto. Use quando: aquilo.\n",
+    "lista no topo": "- a\n- b\n",
+    "texto solto": "só uma frase\n",
+    "linha sem chave": "name: a\nlinha solta\n",
+    "sem espaço depois dos dois-pontos": "name:a\n",
+    "aspas que não fecham": 'name: a\ndescription: "Faz isto.\n',
+}
+
+
+def _com_pyyaml(bruto: str) -> dict[str, object] | None:
+    yaml = pytest.importorskip("yaml")
+    try:
+        dados = yaml.safe_load(bruto)
+    except yaml.YAMLError:
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+@pytest.mark.parametrize("bruto", CABECALHOS.values(), ids=CABECALHOS.keys())
+def test_yaml_simples_da_o_mesmo_resultado_do_pyyaml(bruto: str) -> None:
+    assert comum.yaml_simples(bruto) == _com_pyyaml(bruto)
+
+
+@pytest.mark.parametrize("bruto", CABECALHOS.values(), ids=CABECALHOS.keys())
+def test_ler_yaml_da_o_mesmo_resultado_com_e_sem_o_pyyaml(
+    bruto: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    esperado = _com_pyyaml(bruto)
+    assert comum.ler_yaml(bruto) == esperado
+    monkeypatch.setitem(sys.modules, "yaml", None)  # faz `import yaml` falhar
+    assert comum.ler_yaml(bruto) == esperado
+
+
+def test_ler_yaml_sem_o_pyyaml_usa_o_leitor_de_reserva(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    chamadas = []
+    monkeypatch.setattr(comum, "yaml_simples", lambda bruto: chamadas.append(bruto) or {"k": "v"})
+    assert comum.ler_yaml("name: a\n") == {"k": "v"}
+    assert chamadas == ["name: a\n"]
+
+
+def test_yaml_simples_le_os_valores_do_cabecalho() -> None:
+    bruto = CABECALHOS["bloco dobrado sem fim"] + CABECALHOS["mapa aninhado"].split("\n", 1)[1]
+    assert comum.yaml_simples(bruto) == {
+        "name": "a",
+        "description": "Faz isto e aquilo.\nUse quando X.",
+        "metadata": {"origem": "modelo", "versao": "1.0"},
+        "license": "MIT",
+    }
+
+
+@pytest.mark.parametrize(
+    "bruto",
+    [
+        "name: a\nallowed-tools: [ler, escrever]\n",  # lista em linha
+        "name: a\nmetadata: {origem: modelo}\n",  # mapa em linha
+        "name: a\nmetadata:\n  - um\n  - dois\n",  # lista em bloco
+        "name: &ancora a\n",
+        "  name: a\n",  # recuo no topo
+    ],
+)
+def test_yaml_simples_devolve_none_para_o_que_nao_entende(bruto: str) -> None:
+    """O leitor de reserva é mais estreito que o PyYAML, e avisa em vez de adivinhar."""
+    assert comum.yaml_simples(bruto) is None
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="yaml_simples achata o mapa de dois níveis em vez de devolver None (ou o mapa certo)",
+)
+def test_yaml_simples_nao_achata_mapa_de_dois_niveis() -> None:
+    bruto = "name: a\nmetadata:\n  autor:\n    nome: Pessoa de Teste\n"
+    assert comum.yaml_simples(bruto) in (None, _com_pyyaml(bruto))
+
+
+# --------------------------------------------------------------------------
+# Markdown: comentários, código, links
+# --------------------------------------------------------------------------
+
+
+def test_sem_comentarios_mantem_o_numero_das_linhas() -> None:
+    texto = "a <!-- b --> c\n<!-- d\ne\n-->f\n<!-- aberto\n"
+    limpo = comum.sem_comentarios(texto)
+    assert limpo == "a            c\n      \n \n   f\n<!-- aberto\n"
+    assert len(limpo) == len(texto)
+
+
+def test_linhas_fora_de_codigo() -> None:
+    texto = (
+        "um `código` aqui\n"  # 1
+        "```python\n"  # 2
+        "dentro = 1\n"  # 3
+        "```\n"  # 4
+        "dois <!-- some --> fim\n"  # 5
+        "   ~~~\n"  # 6
+        "```\n"  # 7: crase dentro de bloco de til não fecha
+        "~~~\n"  # 8
+        "três\n"  # 9
+    )
+    assert comum.linhas_fora_de_codigo(texto) == [
+        (1, "um `` aqui"),
+        (5, "dois               fim"),
+        (9, "três"),
+        (10, ""),
+    ]
+
+
+def test_linhas_fora_de_codigo_com_bloco_que_nao_fecha() -> None:
+    assert comum.linhas_fora_de_codigo("antes\n```text\ndentro\nainda dentro") == [(1, "antes")]
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("[a](a.md)", [(1, "a.md")]),
+        ("x\n\nveja [a](a.md) e [b](../b.md#parte).", [(3, "a.md"), (3, "../b.md#parte")]),
+        ("![figura](figuras/f.png)", [(1, "figuras/f.png")]),
+        ('[a](a.md "título")', [(1, "a.md")]),
+        ("[a]( a.md )", [(1, "a.md")]),
+        ("[a](<a.md>)", [(1, "a.md")]),
+        ("[`código`](a.md)", [(1, "a.md")]),
+        ("[a](#secao) [b](https://example.com/x) [c](mailto:pessoa@example.com)", None),
+        ("`[a](a.md)`", []),
+        ("```markdown\n[a](a.md)\n```", []),
+        ("~~~\n[a](a.md)\n~~~\n[b](b.md)", [(4, "b.md")]),
+        ("<!-- [a](a.md) -->", []),
+        ("<!--\n[a](a.md)\n-->\n[b](b.md)", [(4, "b.md")]),
+        ("[sem alvo]() e [referência][ref]", []),
+        ("texto com (parênteses) e [colchetes] soltos", []),
+    ],
+)
+def test_links_markdown(texto: str, esperado: list[tuple[int, str]] | None) -> None:
+    if esperado is None:  # o alvo vem como está escrito: quem separa o externo é `alvo_local`
+        esperado = [(1, "#secao"), (1, "https://example.com/x"), (1, "mailto:pessoa@example.com")]
+    assert comum.links_markdown(texto) == esperado
+
+
+BLOCO_DENTRO_DE_BLOCO = """\
+[antes](antes.md)
+
+````markdown
+## Dentro do exemplo
+
+```bash
+uv run python tools/exemplo.py  # [no exemplo](exemplo.md)
+```
+````
+
+## Depois
+
+[depois](depois.md)
+"""
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="linhas_fora_de_codigo fecha o bloco de quatro crases na cerca de três que está dentro",
+)
+def test_links_markdown_ignora_bloco_dentro_de_bloco() -> None:
+    assert comum.links_markdown(BLOCO_DENTRO_DE_BLOCO) == [(1, "antes.md"), (13, "depois.md")]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="secoes fecha o bloco de quatro crases na cerca de três que está dentro",
+)
+def test_secoes_ignora_titulo_em_bloco_dentro_de_bloco() -> None:
+    texto = "## Antes\n\n````markdown\n```bash\n## Dentro\n```\n````\n\n## Depois\n"
+    assert list(comum.secoes(texto)) == ["Antes", "Depois"]
+
+
+@pytest.mark.parametrize(
+    ("alvo", "esperado"),
+    [
+        ("arquivo.md", "arquivo.md"),
+        ("../pasta/arquivo.md#secao", "../pasta/arquivo.md"),
+        ("arquivo.md?consulta=1#secao", "arquivo.md"),
+        ("um%20nome.md", "um nome.md"),
+        ("docs/a:b.md", "docs/a:b.md"),
+        ("/da/raiz.md", "/da/raiz.md"),
+        ("#so-ancora", ""),
+        ("https://example.com/a.md", None),
+        ("mailto:pessoa@example.com", None),
+        ("file:///home/pessoa/a.md", None),
+        ("//example.com/a.md", None),
+    ],
+)
+def test_alvo_local(alvo: str, esperado: str | None) -> None:
+    assert comum.alvo_local(alvo) == esperado
+
+
+# --------------------------------------------------------------------------
+# Seções e campos
+# --------------------------------------------------------------------------
+
+DOCUMENTO = """\
+# ADR 0001: Título
+
+- **Status:** Proposta
+- **Data:** 2026-01-15
+- **Sessão:** [2026-01-15-01](../sessoes/2026-01-15-01-tema.md)
+- **Vazio:**
+-  **Torto:** dois espaços não contam
+
+Texto antes da primeira seção.
+
+## Contexto
+
+Primeiro parágrafo.
+
+### Subtítulo fica dentro
+
+- **Status:** dentro de seção não é campo
+
+## Decisão  \n
+```text
+## isto é código
+```
+
+## Vazia
+"""
+
+
+def test_secoes() -> None:
+    assert comum.secoes(DOCUMENTO) == {
+        "Contexto": (
+            "Primeiro parágrafo.\n\n### Subtítulo fica dentro\n\n"
+            "- **Status:** dentro de seção não é campo"
+        ),
+        "Decisão": "```text\n## isto é código\n```",
+        "Vazia": "",
+    }
+
+
+def test_secoes_sem_secao_e_com_titulo_repetido() -> None:
+    assert comum.secoes("# Só o título\n\ntexto\n") == {}
+    assert comum.secoes("## A\num\n## A\ndois\n") == {"A": "dois"}  # vale a última
+
+
+def test_campos_le_so_o_cabecalho() -> None:
+    assert comum.campos(DOCUMENTO) == {
+        "Status": "Proposta",
+        "Data": "2026-01-15",
+        "Sessão": "[2026-01-15-01](../sessoes/2026-01-15-01-tema.md)",
+        "Vazio": "",
+    }
+
+
+def test_trocar_campo_muda_so_a_linha_do_campo() -> None:
+    novo = comum.trocar_campo(DOCUMENTO, "Status", "Aceita")
+    antes, depois = DOCUMENTO.split("\n"), novo.split("\n")
+    assert [n for n, (a, d) in enumerate(zip(antes, depois, strict=True), start=1) if a != d] == [3]
+    assert depois[2] == "- **Status:** Aceita"
+    assert comum.campos(novo)["Status"] == "Aceita"
+    assert comum.trocar_campo(DOCUMENTO, "Vazio", "cheio").split("\n")[5] == "- **Vazio:** cheio"
+
+
+@pytest.mark.parametrize("nome", ["Inexistente", "Torto", "status"])
+def test_trocar_campo_recusa_campo_que_nao_esta_no_cabecalho(nome: str) -> None:
+    with pytest.raises(ErroDeUso, match=f"o campo '{nome}' não está no cabeçalho"):
+        comum.trocar_campo(DOCUMENTO, nome, "x")
+
+
+def test_trocar_campo_nao_mexe_depois_da_primeira_secao() -> None:
+    texto = "# T\n\n## Seção\n\n- **Status:** dentro\n"
+    with pytest.raises(ErroDeUso):
+        comum.trocar_campo(texto, "Status", "x")
+
+
+# --------------------------------------------------------------------------
+# Os modelos e as constantes andam juntos
+# --------------------------------------------------------------------------
+
+
+def test_modelo_do_log_tem_as_secoes_e_os_campos_esperados() -> None:
+    texto = (RAIZ / comum.MODELO_LOG).read_text(encoding="utf-8")
+    assert list(comum.secoes(texto)) == comum.SECOES_DO_LOG
+    assert comum.campos(texto)["Situação"] == "aberta"
+    assert set(comum.campos(texto)) >= {"Data", "Ramo", "Commit base", "Log anterior"}
+    assert comum.MARCADOR in texto
+    titulo = texto.split("\n", 1)[0].replace("{{ID}}", "2026-01-15-01").replace("{{TITULO}}", "T")
+    assert comum.RE_TITULO_LOG.match(titulo)
+
+
+def test_modelo_da_adr_tem_as_secoes_e_os_campos_esperados() -> None:
+    texto = (RAIZ / comum.MODELO_ADR).read_text(encoding="utf-8")
+    assert list(comum.secoes(texto)) == comum.SECOES_DA_ADR
+    assert comum.campos(texto)["Status"] == comum.STATUS_PROPOSTA
+    assert comum.MARCADOR in texto
+    assert comum.RE_TITULO_ADR.match(texto.split("\n", 1)[0].replace("NNNN", "0001"))
+
+
+@pytest.mark.parametrize("indice", [comum.INDICE_ADR, comum.INDICE_SESSOES])
+def test_indices_tem_os_marcadores_da_tabela_gerada(indice: str) -> None:
+    linhas = (RAIZ / indice).read_text(encoding="utf-8").split("\n")
+    assert linhas.count(comum.INDICE_INICIO) == linhas.count(comum.INDICE_FIM) == 1
+    assert linhas.index(comum.INDICE_INICIO) < linhas.index(comum.INDICE_FIM)
+
+
+@pytest.mark.parametrize(
+    ("expressao", "aceita", "recusa"),
+    [
+        (
+            comum.RE_ARQUIVO_LOG,
+            ["2026-01-15-01-tema.md", "2026-12-31-10-um-tema-2.md"],
+            ["2026-01-15-tema.md", "2026-01-15-01.md", "2026-01-15-01-Tema.md", "ESTADO.md"],
+        ),
+        (
+            comum.RE_ARQUIVO_ADR,
+            ["0001-registrar-decisoes.md", "0123-a.md"],
+            ["1-a.md", "00001-a.md", "0001-A.md", "0001-a_b.md", "0001-.md", "template.md"],
+        ),
+        (
+            comum.RE_STATUS_REVOGADA,
+            ["Revogada pela [ADR 0009](0009-nova.md)"],
+            ["Revogada", "Revogada pela ADR 0009", "Revogada pela [ADR 9](0009-nova.md)"],
+        ),
+        (comum.RE_TEMA, ["tema", "um-tema-2"], ["Tema", "um_tema", "-tema", "tema-", "a--b", ""]),
+        (comum.RE_NOME_SKILL, ["ler-pdf", "uv"], ["Ler-PDF", "ler_pdf", "-pdf", "pdf-", "a--b"]),
+    ],
+)
+def test_expressoes_de_formato(expressao, aceita: list[str], recusa: list[str]) -> None:
+    assert all(expressao.match(texto) for texto in aceita)
+    assert not any(expressao.match(texto) for texto in recusa)
+
+
+# --------------------------------------------------------------------------
+# Logs de sessão e ADRs
+# --------------------------------------------------------------------------
+
+
+def escrever_log(
+    raiz: Path, nome: str, situacao: str = "encerrada", ramo: str = "sessao/x", titulo_id: str = ""
+) -> None:
+    identificador = titulo_id or nome[:13]
+    escrever(
+        raiz,
+        f"{comum.PASTA_SESSOES}/{nome}",
+        f"# Sessão {identificador}: Título de {nome[14:-3]}\n\n- **Data:** {nome[:10]}\n"
+        f"- **Situação:** {situacao}\n- **Ramo:** `{ramo}`\n\n## Pedidos\n\n- **Dentro:** não\n",
+    )
+
+
+def test_logs_de_sessao_sem_a_pasta(tmp_path: Path) -> None:
+    assert comum.logs_de_sessao(tmp_path) == []
+    assert comum.adrs(tmp_path) == []
+    assert comum.sessao_aberta(tmp_path) is None
+
+
+def test_logs_de_sessao_le_os_arquivos_com_nome_de_log(tmp_path: Path) -> None:
+    escrever_log(tmp_path, "2026-01-16-01-segundo.md", situacao="aberta", ramo="sessao/b")
+    escrever_log(tmp_path, "2026-01-15-02-primeiro-tema.md")
+    escrever_log(tmp_path, "2026-01-15-10-id-trocado.md", titulo_id="2026-01-15-11")
+    for nome in (
+        "README.md",
+        "ESTADO.md",
+        "template.md",
+        "2026-01-15-03-Maiuscula.md",
+        "notas.txt",
+    ):
+        escrever(tmp_path, f"{comum.PASTA_SESSOES}/{nome}", "# Outro arquivo\n")
+    (tmp_path / comum.PASTA_SESSOES / "2026-01-17-01-pasta.md").mkdir()
+
+    logs = comum.logs_de_sessao(tmp_path)
+
+    assert [(log.id, log.tema, log.titulo) for log in logs] == [
+        ("2026-01-15-02", "primeiro-tema", "Título de primeiro-tema"),
+        ("2026-01-15-10", "id-trocado", ""),  # o título só vale com o ID do nome
+        ("2026-01-16-01", "segundo", "Título de segundo"),
+    ]
+    assert [(log.situacao, log.encerrado) for log in logs] == [
+        ("encerrada", True),
+        ("encerrada", True),
+        ("aberta", False),
+    ]
+    assert logs[0].caminho == Path("docs/sessoes/2026-01-15-02-primeiro-tema.md")
+    assert logs[0].campos == {"Data": "2026-01-15", "Situação": "encerrada", "Ramo": "`sessao/x`"}
+    assert logs[0].texto.startswith("# Sessão 2026-01-15-02: ")
+
+
+def test_adrs_le_os_arquivos_com_nome_de_adr(tmp_path: Path) -> None:
+    pasta = comum.PASTA_ADR
+    escrever(
+        tmp_path,
+        f"{pasta}/0002-nova.md",
+        "# ADR 0002: Nova\n\n- **Status:** Aceita\n- **Data:** 2026-01-15\n\n## Contexto\n",
+    )
+    escrever(
+        tmp_path,
+        f"{pasta}/0001-antiga.md",
+        "# ADR 0001: Antiga\n\n- **Status:** Revogada pela [ADR 0002](0002-nova.md)\n",
+    )
+    escrever(
+        tmp_path, f"{pasta}/0003-titulo-trocado.md", "# ADR 0007: Outra\n\n- **Status:** Proposta\n"
+    )
+    for nome in ("README.md", "template.md", "3-curto.md", "0004-Maiuscula.md"):
+        escrever(tmp_path, f"{pasta}/{nome}", "# ADR 0004: Não conta\n")
+
+    lista = comum.adrs(tmp_path)
+
+    assert [(adr.numero, adr.slug, adr.titulo) for adr in lista] == [
+        (1, "antiga", "Antiga"),
+        (2, "nova", "Nova"),
+        (3, "titulo-trocado", ""),  # o título só vale com o número do nome
+    ]
+    assert [(adr.status, adr.aceita, adr.revogada_pela) for adr in lista] == [
+        ("Revogada pela [ADR 0002](0002-nova.md)", False, 2),
+        ("Aceita", True, None),
+        ("Proposta", False, None),
+    ]
+    assert [adr.data for adr in lista] == ["", "2026-01-15", ""]
+    assert lista[1].caminho == Path("docs/adr/0002-nova.md")
+
+
+def test_sessao_aberta_e_o_unico_log_aberto(tmp_path: Path) -> None:
+    escrever_log(tmp_path, "2026-01-15-01-fechada.md")
+    assert comum.sessao_aberta(tmp_path) is None
+    escrever_log(tmp_path, "2026-01-16-01-aberta.md", situacao="aberta", ramo="sessao/outro")
+    assert comum.sessao_aberta(tmp_path).id == "2026-01-16-01"
+
+
+def test_sessao_aberta_escolhe_o_log_do_ramo_atual(repo: Path) -> None:
+    escrever_log(repo, "2026-01-15-01-um.md", situacao="aberta", ramo="sessao/um")
+    escrever_log(repo, "2026-01-15-02-dois.md", situacao="aberta", ramo="sessao/dois")
+    assert comum.sessao_aberta(repo) is None  # dois abertos e nenhum é do ramo main
+
+    git(repo, "switch", "--quiet", "-c", "sessao/dois")
+    assert comum.sessao_aberta(repo).id == "2026-01-15-02"
+
+    escrever_log(repo, "2026-01-15-03-tres.md", situacao="aberta", ramo="sessao/dois")
+    assert comum.sessao_aberta(repo) is None  # dois logs abertos citam o mesmo ramo
+
+
+def test_sessao_aberta_nao_escolhe_log_encerrado_do_ramo(repo: Path) -> None:
+    escrever_log(repo, "2026-01-15-01-um.md", situacao="encerrada", ramo="main")
+    escrever_log(repo, "2026-01-15-02-dois.md", situacao="aberta", ramo="sessao/dois")
+    assert comum.sessao_aberta(repo).id == "2026-01-15-02"
+
+
+# --------------------------------------------------------------------------
+# Git e arquivos
+# --------------------------------------------------------------------------
+
+
+def test_git_devolve_a_saida_e_transforma_falha_em_erro_de_uso(repo: Path) -> None:
+    assert comum.git("branch", "--show-current", raiz=repo) == "main"
+    with pytest.raises(ErroDeUso, match="`git rev-parse ramo-que-nao-existe` falhou"):
+        comum.git("rev-parse", "ramo-que-nao-existe", raiz=repo)
+    assert comum.git("rev-parse", "--verify", "--quiet", "nada", raiz=repo, conferir=False) == ""
+
+
+def test_ramo_atual_e_arvore_limpa(repo: Path, tmp_path: Path) -> None:
+    assert comum.eh_repositorio_git(repo)
+    assert comum.ramo_atual(repo) == "main"
+    assert comum.arvore_limpa(repo)
+    escrever(repo, "novo.md", "x\n")
+    assert not comum.arvore_limpa(repo)
+
+    git(repo, "switch", "--quiet", "--detach")
+    assert comum.ramo_atual(repo) == ""  # HEAD solto
+
+    fora = tmp_path / "sem-git"
+    fora.mkdir()
+    assert not comum.eh_repositorio_git(fora)
+    assert comum.ramo_atual(fora) == ""
+
+
+def criar_link(link: Path, destino: Path | str, pasta: bool = False) -> None:
+    try:
+        link.symlink_to(destino, target_is_directory=pasta)
+    except (OSError, NotImplementedError):
+        pytest.skip("o sistema não deixa criar link simbólico")
+
+
+def test_arquivos_do_repositorio_com_git(repo: Path) -> None:
+    for caminho in ("b.md", "pasta/sub/a.md", "ação.md", "apagado.md", ".oculto/c.md"):
+        escrever(repo, caminho, "x\n")
+    escrever(repo, ".gitignore", "ignorada/\n*.log\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "chore: arquivos de teste")
+    escrever(repo, "novo.md", "ainda sem commit\n")
+    escrever(repo, "ignorada/x.md", "x\n")
+    escrever(repo, "saida.log", "x\n")
+    (repo / "apagado.md").unlink()  # apagado do disco, ainda no índice do git
+    (repo / "pasta/vazia").mkdir()
+
+    arquivos = comum.arquivos_do_repositorio(repo)
+
+    assert [caminho.as_posix() for caminho in arquivos] == [
+        ".gitignore",
+        ".oculto/c.md",
+        "ação.md",
+        "b.md",
+        "novo.md",
+        "pasta/sub/a.md",
+    ]
+    assert not any(caminho.is_absolute() for caminho in arquivos)
+
+
+def test_arquivos_do_repositorio_sem_links_simbolicos(repo: Path) -> None:
+    escrever(repo, "pasta/a.md", "x\n")
+    escrever(repo, "b.md", "x\n")
+    criar_link(repo / "atalho-de-pasta", "pasta", pasta=True)
+    criar_link(repo / "atalho.md", "b.md")
+    criar_link(repo / "pasta/atalho-interno.md", "a.md")
+    esperado = ["b.md", "pasta/a.md"]
+    assert [p.as_posix() for p in comum.arquivos_do_repositorio(repo)] == esperado
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "chore: links de teste")
+    assert [p.as_posix() for p in comum.arquivos_do_repositorio(repo)] == esperado
+
+
+def test_arquivos_do_repositorio_sem_git(tmp_path: Path) -> None:
+    raiz = tmp_path / "sem-git"
+    for caminho in (
+        "a.md",
+        "pasta/b.md",
+        ".agents/skills/x/SKILL.md",
+        ".venv/lib/x.py",
+        "pasta/__pycache__/x.pyc",
+        ".pytest_cache/x",
+        ".ruff_cache/x",
+        ".git/config",
+    ):
+        escrever(raiz, caminho, "x\n")
+    (raiz / "vazia").mkdir()
+    assert [p.as_posix() for p in comum.arquivos_do_repositorio(raiz)] == [
+        ".agents/skills/x/SKILL.md",
+        "a.md",
+        "pasta/b.md",
+    ]
+    criar_link(raiz / "atalho", "pasta", pasta=True)
+    criar_link(raiz / "atalho.md", "a.md")
+    assert len(comum.arquivos_do_repositorio(raiz)) == 3
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="arquivos_do_repositorio devolve [] quando a própria raiz é um link simbólico",
+)
+def test_arquivos_do_repositorio_com_a_raiz_por_link_simbolico(tmp_path: Path) -> None:
+    escrever(tmp_path, "de-verdade/a.md", "x\n")
+    criar_link(tmp_path / "atalho", "de-verdade", pasta=True)
+    assert [p.as_posix() for p in comum.arquivos_do_repositorio(tmp_path / "atalho")] == ["a.md"]
+
+
+def test_ler_texto_e_gravar_texto(tmp_path: Path) -> None:
+    arquivo = tmp_path / "pasta" / "nova" / "texto.md"
+    comum.gravar_texto(arquivo, "ação\nlinha 2\n")
+    assert arquivo.read_bytes() == "ação\nlinha 2\n".encode()  # UTF-8 e LF em qualquer sistema
+    assert comum.ler_texto(arquivo) == "ação\nlinha 2\n"
+
+    binario = tmp_path / "figura.png"
+    binario.write_bytes(b"\x89PNG\r\n\xff\xfe")
+    assert comum.ler_texto(binario) is None
+
+    com_crlf = tmp_path / "crlf.md"
+    com_crlf.write_bytes(b"a\r\nb\r\n")
+    assert comum.ler_texto(com_crlf) == "a\r\nb\r\n"  # lê como está, sem converter
+
+
+# --------------------------------------------------------------------------
+# Contrato das verificações
+# --------------------------------------------------------------------------
+
+
+def test_achado_diz_onde() -> None:
+    assert Achado(REPROVOU, "links", "docs/a.md", "m", 12).onde() == "docs/a.md:12"
+    assert Achado(AVISO, "links", "docs/a.md", "m").onde() == "docs/a.md"
+    assert Achado(REPROVOU, "estrutura", "", "m").onde() == "(repositório)"
+    assert Achado(REPROVOU, "x", "a.md", "m").conserto == ""
+    with pytest.raises(AttributeError):
+        Achado(REPROVOU, "x", "a.md", "m").nivel = AVISO  # type: ignore[misc]
+
+
+def test_ler_excecoes(tmp_path: Path) -> None:
+    arquivo = escrever(
+        tmp_path,
+        "excecoes.txt",
+        "# comentário | com barra\n"  # 1
+        "\n"  # 2
+        "docs/a.md:b.md | o link vale depois de copiado\n"  # 3
+        "sem motivo\n"  # 4
+        "com barra e sem motivo |   \n"  # 5
+        "  | motivo sem chave\n"  # 6
+        "   chave com espaços   |   motivo com | barra   \n"  # 7
+        "docs/a.md:b.md | o último motivo vale\n",  # 8
+    )
+    assert comum.ler_excecoes(arquivo) == (
+        {"docs/a.md:b.md": "o último motivo vale", "chave com espaços": "motivo com | barra"},
+        [4, 5, 6],
+    )
+
+
+def test_ler_excecoes_sem_o_arquivo(tmp_path: Path) -> None:
+    assert comum.ler_excecoes(tmp_path / "nao-existe.txt") == ({}, [])
+
+
+def test_contexto_le_a_configuracao_os_arquivos_e_as_excecoes(tmp_path: Path) -> None:
+    escrever(tmp_path, "pyproject.toml", "[tool.modelo]\nskill_max_linhas = 3\n")
+    escrever(tmp_path, "docs/a.md", "texto\n")
+    escrever(tmp_path, "tools/excecoes/links.txt", "docs/a.md:b.md | motivo\nsem motivo\n")
+    (tmp_path / "figura.png").write_bytes(b"\xff\xfe")
+
+    ctx = Contexto(raiz=tmp_path, base="origin/main")
+
+    assert (ctx.base, ctx.config["skill_max_linhas"]) == ("origin/main", 3)
+    assert Contexto(raiz=tmp_path, config={"minha": 1}).config == {"minha": 1}
+    assert Contexto(raiz=tmp_path).base is None
+    assert [p.as_posix() for p in ctx.arquivos()] == [
+        "docs/a.md",
+        "figura.png",
+        "pyproject.toml",
+        "tools/excecoes/links.txt",
+    ]
+    assert ctx.texto("docs/a.md") == ctx.texto(Path("docs/a.md")) == "texto\n"
+    assert ctx.texto("figura.png") is None  # binário
+    assert ctx.texto("nao-existe.md") is None
+    assert ctx.excecoes("links") == {"docs/a.md:b.md": "motivo"}
+    assert ctx.excecoes("sem-arquivo") == {}
+
+
+def test_contexto_le_cada_arquivo_e_a_lista_uma_vez_so(tmp_path: Path) -> None:
+    arquivo = escrever(tmp_path, "a.md", "antes\n")
+    ctx = Contexto(raiz=tmp_path)
+    assert (ctx.texto("a.md"), len(ctx.arquivos())) == ("antes\n", 1)
+    arquivo.write_text("depois\n", encoding="utf-8")
+    escrever(tmp_path, "b.md", "novo\n")
+    assert (ctx.texto("a.md"), len(ctx.arquivos())) == ("antes\n", 1)
+    assert ctx.arquivos() is ctx.arquivos()

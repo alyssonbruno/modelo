@@ -422,6 +422,8 @@ def _lista(config: Mapping[str, object], chave: str) -> list[str]:
 def _push(
     opcoes: set[str], posicionais: list[str], ramo: str, protegidos: list[str]
 ) -> Bloqueio | None:
+    if opcoes & {"-n", "--dry-run"}:
+        return None  # ensaio: o git mostra o que enviaria e não envia
     destinos = posicionais[1:]  # o primeiro posicional é o repositório remoto
     forcado = opcoes & {"-f", "--force", "--force-with-lease", "--force-if-includes"}
     if forcado or any(destino.startswith("+") for destino in destinos):
@@ -467,7 +469,9 @@ def _git(
     desliga = [a.split("=", 1)[0] for a in antes if a.split("=", 1)[0] in _VARIAVEIS_DE_CONTORNO]
     if desliga:
         return _contorno(f"a variável `{desliga[0]}` desliga ganchos do pre-commit")
-    if "--no-verify" in opcoes or (subcomando == "commit" and "-n" in opcoes):
+    # O git aceita a opção abreviada, desde que não se confunda com outra.
+    sem_ganchos = any("--no-verify".startswith(opcao) and len(opcao) >= 9 for opcao in opcoes)
+    if sem_ganchos or (subcomando == "commit" and "-n" in opcoes):
         return _contorno("a opção pula os ganchos, que são as verificações deste repositório")
     muda_os_ganchos = any(posicional.lower() == "core.hookspath" for posicional in posicionais)
     so_le = "--get" in opcoes or posicionais[:1] == ["get"]
@@ -723,16 +727,29 @@ def _mexe_nos_ganchos(trecho: Trecho, nome: str, args: list[str]) -> Bloqueio | 
     return None
 
 
-def _codigo_entregue(trecho: Trecho, nome: str, args: list[str]) -> list[str]:
-    """Texto que o trecho entrega a um shell para executar (`sh -c`, `eval`, `sh <<MARCA`)."""
+def _codigo_entregue(
+    trecho: Trecho, nome: str, args: list[str], seguinte: Trecho | None
+) -> list[str]:
+    """Texto que o trecho entrega a um shell para executar.
+
+    Cobre `sh -c "..."`, `eval "..."`, `sh <<MARCA` e o texto que entra num shell
+    pelo `|` (`cat <<MARCA | sh`, `echo "..." | sh`).
+    """
     if nome == "eval":
         return [" ".join(args)]
-    if nome not in _SHELLS:
-        return []
-    for indice, argumento in enumerate(args[:-1]):
-        if re.fullmatch(r"-[A-Za-z]*c", argumento) or argumento.lower() == "-command":
-            return [args[indice + 1]]
-    return [trecho.corpo] if trecho.corpo else []
+    if nome in _SHELLS:
+        for indice, argumento in enumerate(args[:-1]):
+            if re.fullmatch(r"-[A-Za-z]*c", argumento) or argumento.lower() == "-command":
+                return [args[indice + 1]]
+        return [trecho.corpo] if trecho.corpo else []
+    if seguinte is not None and trecho.liga in ("|", "|&"):
+        nome_do_seguinte, args_do_seguinte, _ = _programa(seguinte.palavras)
+        if nome_do_seguinte in _SHELLS and _executa_a_entrada(nome_do_seguinte, args_do_seguinte):
+            if trecho.corpo:
+                return [trecho.corpo]
+            if nome in ("echo", "printf"):
+                return [" ".join(args)]
+    return []
 
 
 def _avaliar(comando: str, ramo: str, config: Mapping[str, object], nivel: int) -> Bloqueio | None:
@@ -764,7 +781,8 @@ def _avaliar(comando: str, ramo: str, config: Mapping[str, object], nivel: int) 
             )
         if bloqueio:
             return bloqueio
-        for codigo in _codigo_entregue(trecho, nome, args):
+        seguinte = trechos[indice + 1] if indice + 1 < len(trechos) else None
+        for codigo in _codigo_entregue(trecho, nome, args, seguinte):
             bloqueio = _avaliar(codigo, ramo, config, nivel + 1)
             if bloqueio:
                 return bloqueio

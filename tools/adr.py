@@ -156,8 +156,8 @@ def criar(titulo: str, raiz: Path = RAIZ) -> tuple[Path, list[str]]:
     else:
         sessao = SESSAO_POR_PREENCHER
         avisos.append(
-            "não há sessão aberta: o campo `Sessão` ficou por preencher. Abra a sessão com "
-            "`uv run python tools/sessao.py abrir <tema>` ou ponha o link do log à mão"
+            "não há sessão aberta neste ramo: o campo `Sessão` ficou por preencher. Abra a "
+            "sessão com `uv run python tools/sessao.py abrir <tema>` ou ponha o link do log à mão"
         )
     try:
         texto = trocar_campo("\n".join(linhas), "Data", hoje().isoformat())

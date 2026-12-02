@@ -33,14 +33,14 @@ import sys
 from collections.abc import Iterable
 from importlib import metadata
 
-from tools.comum import AVISO, REPROVOU, Achado, Contexto
+from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
 
 NOME = "licencas"
 DESCRICAO = "nenhuma distribuição instalada declara licença GPL, AGPL ou LGPL"
 
 # Os achados apontam o arquivo em que as dependências são declaradas: é ali que se age.
 ARQUIVO = "pyproject.toml"
-ARQUIVO_DE_EXCECOES = "tools/excecoes/licencas.txt"
+ARQUIVO_DE_EXCECOES = f"{PASTA_EXCECOES}/{NOME}.txt"
 
 # Do campo `License`, que às vezes traz a licença inteira, só este começo é lido:
 # o corpo de licenças permissivas cita a GPL ao tratar de compatibilidade.
@@ -50,14 +50,14 @@ TEXTO_NA_MENSAGEM = 120
 
 # As siglas GPL, AGPL e LGPL e os nomes por extenso das três.
 _RE_FAMILIA = re.compile(r"\b[AL]?GPL|General\s+Public\s+Licen[sc]e", re.IGNORECASE)
-# "Compatível com a GPL" descreve outra licença: não é declaração de GPL.
+# A licença que se diz "compatível com a GPL" é outra licença: o trecho sai antes da busca.
 _RE_COMPATIVEL = re.compile(
     r"[AL]?GPL[-\s]compatible"
     r"|compatible\s+with\s+(?:the\s+)?(?:GNU\s+)?"
     r"(?:[AL]?GPL|(?:\w+\s+)?General\s+Public\s+Licen[sc]e)",
     re.IGNORECASE,
 )
-# "or later" faz parte do nome da versão da licença: não é o operador `OR`.
+# "or later" faz parte do nome da versão da licença. Sai antes da leitura do operador `OR`.
 _RE_OU_POSTERIOR = re.compile(
     r"\bor[\s-]+(?:any[\s-]+)?(?:later|newer)(?:[\s-]+versions?)?\b", re.IGNORECASE
 )
@@ -148,7 +148,11 @@ def _expressao(texto: str, campo: str) -> tuple[str, str] | None:
     if not da_familia(texto):
         return None
     mostrado = texto if len(texto) <= TEXTO_NA_MENSAGEM else texto[:TEXTO_NA_MENSAGEM] + "..."
-    if tem_alternativa(texto):
+    try:
+        alternativa = tem_alternativa(texto)
+    except RecursionError:  # parênteses demais para ler: na dúvida, não há alternativa
+        alternativa = False
+    if alternativa:
         return AVISO, (
             "oferece escolha de licença, e uma das opções é da família GPL: "
             f"`{mostrado}` (campo {campo})"

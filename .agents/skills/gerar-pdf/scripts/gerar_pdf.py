@@ -179,9 +179,14 @@ def _registrar(arquivo: Path) -> str:
     return nome
 
 
+def _nome_base(arquivo: Path) -> str:
+    """Nome da família: "Fonte-Regular.ttf" e "Fonte.ttf" dão "Fonte"."""
+    return re.sub(r"[-_ ]?Regular$", "", arquivo.stem, flags=re.IGNORECASE)
+
+
 def _irmas(arquivo: Path) -> dict[str, Path]:
     """Arquivos de negrito, itálico e monoespaçada que estão ao lado da fonte."""
-    base = re.sub(r"[-_ ]?Regular$", "", arquivo.stem, flags=re.IGNORECASE)
+    base = _nome_base(arquivo)
     achadas = {}
     for papel, sufixos in SUFIXOS_DAS_VARIANTES.items():
         for sufixo in sufixos:
@@ -218,26 +223,22 @@ def preparar_fontes(arquivo: Path | None = None) -> tuple[Fontes, list[str]]:
         if not arquivo.is_file():
             raise ErroDeUso(f"o arquivo de fonte {arquivo} não existe. Confira o caminho.")
         arquivos = {"normal": arquivo, **_irmas(arquivo)}
-        sem_variante = [
-            rotulo
-            for papel, rotulo in (("negrito", "negrito"), ("italico", "itálico"))
-            if papel not in arquivos
-        ]
-        if sem_variante:
-            exemplo = re.sub(r"[-_ ]?Regular$", "", arquivo.stem, flags=re.IGNORECASE)
-            avisos.append(
-                f"não achei o arquivo de {' nem o de '.join(sem_variante)} ao lado de "
-                f"{arquivo.name} (procurei nomes como {exemplo}-Bold.ttf e {exemplo}-Italic.ttf): "
-                "esse destaque sai igual ao texto normal"
-            )
+        base = _nome_base(arquivo)
+        for papel, rotulo in (("negrito", "negrito"), ("italico", "itálico")):
+            if papel not in arquivos:
+                procurados = " ou ".join(
+                    base + sufixo + arquivo.suffix for sufixo in SUFIXOS_DAS_VARIANTES[papel]
+                )
+                avisos.append(
+                    f"não achei o arquivo de {rotulo} ao lado de {arquivo.name} (procurei "
+                    f"{procurados}): o {rotulo} sai igual ao texto normal"
+                )
         origem = arquivo.name
     nomes = {papel: _registrar(caminho) for papel, caminho in arquivos.items()}
     normal = nomes["normal"]
     negrito = nomes.get("negrito", normal)
     italico = nomes.get("italico", normal)
-    negrito_italico = nomes.get("negrito_italico") or (
-        italico if italico != normal else negrito
-    )
+    negrito_italico = nomes.get("negrito_italico") or (italico if italico != normal else negrito)
     pdfmetrics.registerFontFamily(
         normal, normal=normal, bold=negrito, italic=italico, boldItalic=negrito_italico
     )
@@ -899,6 +900,8 @@ class Conversor:
         tabela.setStyle(
             TableStyle(
                 [
+                    # Sem isto, a tabela cita a fonte padrão do reportlab, que não é embutida.
+                    ("FONTNAME", (0, 0), (-1, -1), self.fontes.normal),
                     ("GRID", (0, 0), (-1, -1), 0.5, COR_DO_FIO),
                     ("BACKGROUND", (0, 0), (-1, 0), COR_DO_CABECALHO),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -949,9 +952,7 @@ class Conversor:
         sobra = disponivel - sum(minimas)
         desejo = [natural - minima for natural, minima in zip(naturais, minimas, strict=True)]
         total = sum(desejo) or 1.0
-        return [
-            minima + sobra * quer / total for minima, quer in zip(minimas, desejo, strict=True)
-        ]
+        return [minima + sobra * quer / total for minima, quer in zip(minimas, desejo, strict=True)]
 
 
 # --------------------------------------------------------------------------

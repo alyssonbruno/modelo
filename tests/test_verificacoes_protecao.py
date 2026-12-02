@@ -22,7 +22,7 @@ from tools.verificacoes import licencas, privacidade, segredos, termos
 MODULOS = [privacidade, segredos, termos, licencas]
 
 ARROBA = "@"
-EMAIL_DE_VERDADE = "fulana.silva" + ARROBA + "empresa-de-verdade" + ".com.br"
+EMAIL_DE_VERDADE = "alguem" + ARROBA + "dominio-fora-da-lista" + ".org"
 # Dígitos verificadores errados de propósito: o número não é CPF de ninguém.
 FORMATO_DE_CPF = ".".join(("000", "111", "222")) + "-" + "99"
 TRACOS = "-" * 5
@@ -448,6 +448,13 @@ def test_licencas_avisa_quando_a_licenca_nao_e_declarada(campos):
     [achado] = licencas.avaliar([distribuicao("pacote-mudo", **campos)])
     assert achado.nivel == AVISO
     assert "não declara licença" in achado.mensagem
+
+
+def test_licencas_expressao_ilegivel_reprova_em_vez_de_quebrar():
+    aninhada = "(" * 5000 + "GPL-3.0-only OR MIT"
+    [achado] = licencas.avaliar([distribuicao("pacote-torto", expressao=aninhada)])
+    assert achado.nivel == REPROVOU
+    assert len(achado.mensagem) < 300
 
 
 def test_licencas_excecao_com_motivo_libera_e_repetida_conta_uma_vez():
