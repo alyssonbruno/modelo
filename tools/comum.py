@@ -13,10 +13,12 @@ simples cobre o que os cabeçalhos das skills usam.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import os
 import re
 import subprocess
+import sys
 import tomllib
 import unicodedata
 from dataclasses import dataclass, field
@@ -79,6 +81,8 @@ MODELO_ADR = "docs/adr/template.md"
 MODELO_LOG = "docs/sessoes/template.md"
 INDICE_ADR = "docs/adr/README.md"
 INDICE_SESSOES = "docs/sessoes/README.md"
+# Arquivo que marca uma cópia das skills feita por `tools/pontes.py --copiar`.
+ARQUIVO_PONTE = ".ponte"
 
 # Marcador que os modelos deixam em cada campo por preencher.
 MARCADOR = "<!-- preencher"
@@ -146,6 +150,21 @@ _LIGACOES = {
 
 class ErroDeUso(Exception):
     """Erro que a ferramenta mostra à pessoa e encerra com código 2."""
+
+
+def saida_segura() -> None:
+    """Faz a saída trocar por "?" o caractere que o terminal não sabe mostrar.
+
+    Em terminais com página de código antiga, um caractere fora dela derrubaria
+    a ferramenta no meio da mensagem. Trocar o caractere é melhor que parar.
+    """
+    for fluxo in (sys.stdout, sys.stderr):
+        if getattr(fluxo, "errors", None) == "strict" and hasattr(fluxo, "reconfigure"):
+            with contextlib.suppress(OSError, ValueError):
+                fluxo.reconfigure(errors="replace")
+
+
+saida_segura()
 
 
 # --------------------------------------------------------------------------
@@ -240,7 +259,8 @@ def arquivos_do_repositorio(raiz: Path = RAIZ) -> list[Path]:
         caminho = Path(nome)
         if not (raiz / caminho).is_file():
             continue
-        if any((raiz / parte).is_symlink() for parte in [caminho, *caminho.parents]):
+        # O último pai é "." (a própria raiz): se ela for um link, os arquivos continuam valendo.
+        if any((raiz / parte).is_symlink() for parte in [caminho, *caminho.parents][:-1]):
             continue
         arquivos.append(caminho)
     return arquivos
@@ -378,6 +398,9 @@ def yaml_simples(bruto: str) -> dict[str, object] | None:
             dados[chave] = texto_do_bloco if valor.endswith("-") else texto_do_bloco + "\n"
         elif not valor and bloco:
             aninhado: dict[str, object] = {}
+            recuos = {len(x) - len(x.lstrip()) for x in bloco if x.strip()}
+            if len(recuos) > 1:
+                return None  # mapa de dois níveis: fora do leitor simples
             for sub in bloco:
                 if not sub.strip() or sub.lstrip().startswith("#"):
                     continue
@@ -446,6 +469,8 @@ def linhas_fora_de_codigo(texto: str) -> list[tuple[int, str]]:
         for numero, linha, dentro in _linhas_com_cerca(texto)
         if not dentro
     ]
+    if not fora:
+        return []
     limpas = sem_comentarios("\n".join(linha for _, linha in fora)).split("\n")
     return [(numero, limpa) for (numero, _), limpa in zip(fora, limpas, strict=True)]
 
@@ -684,9 +709,18 @@ class Contexto:
             self.config = configuracao(self.raiz)
 
     def arquivos(self) -> list[Path]:
-        """Arquivos do repositório (relativos à raiz), sem links simbólicos."""
+        """Arquivos do repositório (relativos à raiz) que as verificações conferem.
+
+        Ficam de fora os links simbólicos e as pastas que trazem um arquivo
+        `.ponte`: são cópias das skills feitas por `tools/pontes.py --copiar`, e o
+        original já é conferido no lugar dele.
+        """
         if self._arquivos is None:
-            self._arquivos = arquivos_do_repositorio(self.raiz)
+            todos = arquivos_do_repositorio(self.raiz)
+            copias = {caminho.parent for caminho in todos if caminho.name == ARQUIVO_PONTE}
+            self._arquivos = [
+                caminho for caminho in todos if not any(pai in copias for pai in caminho.parents)
+            ]
         return self._arquivos
 
     def texto(self, caminho: Path | str) -> str | None:

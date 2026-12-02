@@ -1,8 +1,8 @@
 """Testes de tools/comum.py: a biblioteca que as ferramentas e as verificações usam.
 
-Os testes marcados com `xfail(strict=True)` mostram defeitos conhecidos da
-biblioteca. Quando o defeito for corrigido, o teste passa a falhar por "passou
-sem esperar": é a hora de tirar a marca.
+Um defeito novo da biblioteca entra aqui primeiro como teste marcado com
+`xfail(strict=True)`. Quando o defeito é corrigido, o teste passa a falhar por
+"passou sem esperar": é a hora de tirar a marca.
 """
 
 from __future__ import annotations
@@ -266,10 +266,6 @@ def test_yaml_simples_devolve_none_para_o_que_nao_entende(bruto: str) -> None:
     assert comum.yaml_simples(bruto) is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="yaml_simples achata o mapa de dois níveis em vez de devolver None (ou o mapa certo)",
-)
 def test_yaml_simples_nao_achata_mapa_de_dois_niveis() -> None:
     bruto = "name: a\nmetadata:\n  autor:\n    nome: Pessoa de Teste\n"
     assert comum.yaml_simples(bruto) in (None, _com_pyyaml(bruto))
@@ -365,10 +361,6 @@ def test_cerca_com_texto_depois_nao_fecha_o_bloco() -> None:
     assert comum.links_markdown(texto) == [(6, "b.md")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="linhas_fora_de_codigo levanta ValueError quando nenhuma linha fica fora de bloco",
-)
 @pytest.mark.parametrize("texto", ["```text\n[a](a.md)\n```", "```text\nbloco que não fecha\n"])
 def test_linhas_fora_de_codigo_com_o_texto_todo_em_bloco(texto: str) -> None:
     assert comum.linhas_fora_de_codigo(texto) == []
@@ -740,10 +732,6 @@ def test_arquivos_do_repositorio_sem_git(tmp_path: Path) -> None:
     assert len(comum.arquivos_do_repositorio(raiz)) == 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="arquivos_do_repositorio devolve [] quando a própria raiz é um link simbólico",
-)
 def test_arquivos_do_repositorio_com_a_raiz_por_link_simbolico(tmp_path: Path) -> None:
     escrever(tmp_path, "de-verdade/a.md", "x\n")
     criar_link(tmp_path / "atalho", "de-verdade", pasta=True)

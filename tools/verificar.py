@@ -29,7 +29,7 @@ import pkgutil
 import sys
 import traceback
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 if __package__ in (None, ""):
     # Chamado como script: põe a raiz no caminho para `import tools...` funcionar.
@@ -39,16 +39,36 @@ from tools import verificacoes
 from tools.comum import AVISO, RAIZ, REPROVOU, Achado, Contexto, ErroDeUso
 
 
-def modulos() -> list[ModuleType]:
+def modulos() -> list[ModuleType | SimpleNamespace]:
     """Módulos de tools/verificacoes/ que seguem o contrato, em ordem de nome."""
     achados = []
     for info in pkgutil.iter_modules(verificacoes.__path__):
         if info.name.startswith("_"):
             continue
-        modulo = importlib.import_module(f"tools.verificacoes.{info.name}")
+        try:
+            modulo = importlib.import_module(f"tools.verificacoes.{info.name}")
+        except Exception as erro:
+            # Um módulo que não carrega não pode calar os outros: ele entra como
+            # verificação que quebra, e o executor a relata e segue.
+            achados.append(_quebrada(info.name, erro))
+            continue
         if hasattr(modulo, "NOME") and hasattr(modulo, "verificar"):
             achados.append(modulo)
     return sorted(achados, key=lambda m: m.NOME)
+
+
+def _quebrada(nome: str, erro: Exception) -> SimpleNamespace:
+    """Substituto de um módulo que não carregou: ao rodar, levanta o erro da carga."""
+
+    def verificar(_ctx: Contexto) -> list[Achado]:
+        raise erro
+
+    return SimpleNamespace(
+        NOME=nome,
+        DESCRICAO="o módulo desta verificação não carregou",
+        PRECISA_DE_BASE=False,
+        verificar=verificar,
+    )
 
 
 def rodar(
@@ -147,7 +167,12 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
             print(f"{modulo.NOME}{marca}: {getattr(modulo, 'DESCRICAO', '')}")
         return 0
 
-    so = [nome.strip() for nome in opcoes.so.split(",") if nome.strip()] if opcoes.so else None
+    so = None
+    if opcoes.so is not None:
+        so = [nome.strip() for nome in opcoes.so.split(",") if nome.strip()]
+        if not so:
+            print("erro: --so pede ao menos um nome de verificação (veja --lista)", file=sys.stderr)
+            return 2
     try:
         resultados, puladas = rodar(raiz=raiz, base=opcoes.base, so=so)
     except ErroDeUso as erro:
