@@ -252,16 +252,21 @@ def _abrir(caminho: Path):
     """Abre o PDF com o pypdf e devolve o leitor, já sem a proteção de senha vazia."""
     try:
         from pypdf import PdfReader
+        from pypdf.errors import DependencyError
     except ImportError as erro:
         raise ErroDeUso(f"falta o pacote pypdf: {INSTALAR}") from erro
     try:
         leitor = PdfReader(caminho)
         com_senha = leitor.is_encrypted and not leitor.decrypt("")
+    except DependencyError as erro:
+        raise ErroDeUso(
+            f"{caminho} é cifrado, e o pypdf pede outro pacote para abri-lo ({erro}). "
+            "Peça à pessoa responsável a versão sem proteção."
+        ) from erro
     except Exception as erro:  # arquivo corrompido faz o pypdf levantar tipos variados
         raise ErroDeUso(
             f"o pypdf não conseguiu abrir {caminho}: {erro}. O arquivo pode estar corrompido "
-            "ou incompleto: baixe-o de novo. PDF cifrado pode pedir o pacote cryptography, "
-            f"que vem com o grupo de tabelas: {INSTALAR_TABELAS}"
+            "ou incompleto: baixe-o de novo."
         ) from erro
     if com_senha:
         raise ErroDeUso(
@@ -307,10 +312,11 @@ def _tabelas_das_paginas(caminho: Path, numeros: list[int]) -> dict[int, tuple]:
         with pdfplumber.open(caminho) as pdf:
             for numero in numeros:
                 brutas = pdf.pages[numero - 1].extract_tables()
+                # Uma "tabela" de uma célula só é uma caixa ou um fundo colorido: fica de fora.
                 achadas[numero] = tuple(
                     tuple(tuple(_celula(c) for c in linha) for linha in tabela)
                     for tabela in brutas
-                    if tabela
+                    if sum(len(linha) for linha in tabela) > 1
                 )
     except Exception as erro:  # o pdfplumber levanta tipos variados diante de PDF incomum
         raise ErroDeUso(

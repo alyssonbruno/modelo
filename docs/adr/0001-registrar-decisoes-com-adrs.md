@@ -19,8 +19,7 @@ dentro do texto pediam ADR nova a cada mudança de valor.
 
 - **Não registrar.** Não custa nada hoje. A sessão seguinte não sabe o porquê de nada.
 - **Um documento único, editado a cada mudança.** Fácil de achar. Perde o histórico e cresce.
-- **Um registro por decisão, com emendas parciais.** Guarda o histórico. Para saber o que vale,
-  é preciso ler vários registros.
+- **Um registro por decisão, com emendas parciais.** Guarda o histórico. Espalha o que vale.
 - **Um registro por decisão, com três status e substituição por inteiro.** Lê-se um arquivo e
   sabe-se o que vale. Pede registros pequenos, para a substituição custar pouco. Escolhida.
 
@@ -48,18 +47,16 @@ questionaria ao ler o repositório. As regras:
 
 - Para saber o que vale hoje, basta ler as ADRs de status `Aceita`.
 - Substituir custa mais que emendar, porque a ADR nova repete o que continua valendo.
-- As revogadas ficam na pasta e no índice, como história, com o link de quem as revogou.
 - A verificação `adr_imutavel` precisa de uma base de comparação: roda no PR, pela integração
   contínua. A correção de um link para arquivo renomeado pede exceção registrada, com o motivo.
 
 ## Referências
 
 - Michael Nygard, [Documenting Architecture Decisions](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions),
-  2011, sob CC0 1.0. Vêm daqui o arquivo curto e numerado por decisão, as seções de contexto,
-  decisão, status e consequências, e a regra de não apagar a decisão substituída. O sítio
-  [adr.github.io](https://adr.github.io/) diz que esse artigo popularizou o formato.
-- Oliver Kopp, Anita Armbruster e Olaf Zimmermann,
-  [Markdown Architectural Decision Records (MADR)](https://adr.github.io/madr/), sob MIT ou
-  CC0 1.0. Vem daqui a seção "Opções consideradas", com prós e contras.
+  2011, sob CC0 1.0: o arquivo curto e numerado por decisão, as seções e a regra de não apagar
+  a decisão substituída. O sítio [adr.github.io](https://adr.github.io/) diz que esse artigo
+  popularizou o formato.
+- Oliver Kopp, Anita Armbruster e Olaf Zimmermann, [MADR](https://adr.github.io/madr/), sob MIT
+  ou CC0 1.0: a seção "Opções consideradas", com prós e contras.
 - Os três status com substituição por inteiro são prática do autor do modelo
   ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill [`adr`](../../.agents/skills/adr/SKILL.md).

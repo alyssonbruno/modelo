@@ -130,7 +130,14 @@ def problema_do_alvo(alvo: str, pasta: str, mapa: Mapa) -> tuple[str, str] | Non
             f"o link `{alvo}` separa as pastas com `\\`, que só vale em um sistema",
             "use `/` no caminho",
         )
-    if (mapa.raiz / destino).exists():
+    no_disco = mapa.raiz / destino
+    if no_disco.is_dir():
+        return (
+            f"o link `{alvo}` aponta para a pasta `{destino}`, que não tem arquivo no repositório: "
+            "ela está vazia ou o git a ignora",
+            "aponte para um arquivo versionado ou tire o link",
+        )
+    if no_disco.exists():
         return (
             f"o link `{alvo}` aponta para `{destino}`, que existe no disco, mas fica fora do "
             "repositório: o git o ignora ou ele é um link simbólico",

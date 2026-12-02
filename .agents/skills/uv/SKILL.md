@@ -1,6 +1,6 @@
 ---
 name: uv
-description: Mantém o ambiente Python do repositório com o uv, da instalação do que está travado à troca de uma dependência com o uv.lock em dia. Use quando for preparar ou atualizar o ambiente, rodar um comando ou os testes, incluir, remover ou atualizar uma dependência, conferir o uv.lock, ou quando um comando do uv falhar.
+description: Mantém o ambiente Python do repositório com o uv, da instalação do que está travado à troca de uma dependência com o uv.lock em dia. Use quando for preparar ou atualizar o ambiente, rodar um comando ou os testes, incluir, remover ou atualizar uma dependência, conferir o uv.lock, instalar o próprio uv, iniciar um projeto Python novo, ou quando um comando do uv falhar.
 license: Texto sob CC BY 4.0 e scripts sob MIT; ver LICENSE e LICENSE-TEXTOS.md na raiz.
 ---
 
@@ -62,13 +62,8 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
 
    O grupo sai no próximo `uv sync` sem `--group`. Repita o comando quando precisar dele.
 
-3. Onde ninguém está olhando (integração contínua, script), instale com `--locked`:
-
-   ```bash
-   uv sync --locked
-   ```
-
-   Com `--locked`, o uv falha se o `uv.lock` não corresponde ao `pyproject.toml`. Sem ele, o uv
+3. Onde ninguém está olhando (integração contínua, script), instale com `uv sync --locked`. Com
+   `--locked`, o uv falha se o `uv.lock` não corresponde ao `pyproject.toml`. Sem ele, o uv
    reescreve o lock e segue. É assim que o fluxo
    [`verificar.yml`](../../../.github/workflows/verificar.yml) instala.
 
@@ -106,17 +101,13 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
    comentário que diz para que ela serve. Versão fixa (`==`) e teto (`<`) dizem também o motivo.
    O `uv add` grava a linha sem comentário, e o `uv remove` deixa o comentário da linha que saiu.
 
-8. Se você mudou uma faixa ou um grupo direto no `pyproject.toml`, trave de novo:
-
-   ```bash
-   uv lock
-   ```
+8. Se você mudou uma faixa ou um grupo direto no `pyproject.toml`, trave de novo com `uv lock`.
 
 ### Conferir e registrar
 
-9. Regrave os dois arquivos de requisitos: toda mudança no lock os deixa para trás. O comando
-   está em [`contornos.md`](../../../docs/processo/contornos.md), na parte sobre o que não se faz
-   sem o uv.
+9. Regrave os dois arquivos de requisitos, para que acompanhem o lock novo. O comando está em
+   [`contornos.md`](../../../docs/processo/contornos.md), na parte sobre o que não se faz sem o
+   uv.
 
 10. Confira o lock, os arquivos gerados, as licenças e os testes:
 
@@ -154,11 +145,12 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
 - **Grupo opcional que some.** O `uv sync` e o `uv remove` desinstalam os grupos opcionais.
   Sintoma: `ModuleNotFoundError: No module named 'pdfplumber'`. Rode `uv sync --group tabelas`
   de novo. Para ver o que um sync faria, sem fazer: `uv sync --check`.
+- **Linha `revision` do `uv.lock` que muda junto.** Versões diferentes do uv podem gravar o lock
+  com outro número em `revision`. Sintoma: o diff do `uv.lock` traz essa linha trocada, além da
+  mudança que você pediu. Rode `uv lock --check`: se passar, o lock está certo, e a linha fica
+  como o uv gravou. Anote no log a versão do uv (`uv --version`).
 - **`--frozen` no lugar de `--locked`.** O `--frozen` usa o lock como está e não o confere com o
   `pyproject.toml`: um lock atrasado passa. Para conferir, use `--locked`.
-- **Ambiente de outro projeto ativado.** Sintoma: um aviso com a variável `VIRTUAL_ENV` e o
-  trecho `does not match the project environment path`. O uv ignora o outro ambiente e usa o
-  `.venv` daqui. Para o aviso sumir, desative o outro ambiente.
 
 ## Créditos
 

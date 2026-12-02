@@ -16,25 +16,22 @@ condição tira da mesa várias bibliotecas conhecidas.
 
 ## Opções consideradas
 
-Para ler:
-
-- **pypdf.** Python puro: texto por página, metadados e páginas. Não entrega tabela como tabela.
-  Escolhida.
-- **pdfplumber.** Extrai tabelas e texto com posição. Traz mais dependências. Fica opcional.
-- **Biblioteca ligada a um motor externo, sob AGPL.** Recusada pela licença.
-- **Reconhecimento de caracteres para PDF digitalizado.** Exige programa externo, instalado de
-  um jeito em cada sistema. Fica fora do modelo.
-
-Para gerar:
-
-- **reportlab com markdown-it-py e um conversor próprio.** Sem programa externo. O conversor
-  cobre só o que foi escrito para cobrir. Escolhida.
-- **Bibliotecas com licença copyleft, ou que dependem de uma.** Recusadas pela licença.
-- **Conversores que chamam um programa externo.** Recusados: a instalação muda de sistema para
-  sistema, e os conferidos têm licença copyleft.
-- **Compilador de tipografia.** Tem tipografia melhor e hifenização em português. Não lê
-  Markdown, e pediria outro conversor. Recusado como caminho principal.
-- **Impressão por navegador.** Exige um navegador instalado, que é programa externo. Recusada.
+- **Ler com pypdf.** Python puro: texto por página, metadados e páginas. Não entrega tabela como
+  tabela. Escolhida.
+- **Ler com pdfplumber.** Extrai tabelas e texto com posição. Traz mais dependências. Fica
+  opcional.
+- **Ler com biblioteca ligada a um motor externo, sob AGPL.** Recusada pela licença.
+- **Ler PDF digitalizado com reconhecimento de caracteres.** Exige programa externo, instalado
+  de um jeito em cada sistema. Fica fora do modelo.
+- **Gerar com reportlab, markdown-it-py e um conversor próprio.** Sem programa externo. O
+  conversor cobre só o que foi escrito para cobrir. Escolhida.
+- **Gerar com biblioteca de licença copyleft, ou que depende de uma.** Recusada pela licença.
+- **Gerar com conversor que chama um programa externo.** Recusada: a instalação muda de sistema
+  para sistema, e os conferidos têm licença copyleft.
+- **Gerar com compilador de tipografia.** Tem tipografia melhor e hifenização em português. Não
+  lê Markdown, e pediria outro conversor. Recusada como caminho principal.
+- **Gerar por impressão de navegador.** Exige um navegador instalado, que é programa externo.
+  Recusada.
 
 ## Decisão
 

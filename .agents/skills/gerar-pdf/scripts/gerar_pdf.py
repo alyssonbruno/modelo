@@ -540,14 +540,14 @@ class Conversor:
             )
         return estilos
 
-    def _variante(self, base: str, **mudancas) -> ParagraphStyle:
+    def _variante(self, base: ParagraphStyle, **mudancas) -> ParagraphStyle:
         """Estilo `base` com algumas mudanças, criado uma vez só."""
         if not mudancas:
-            return self._estilos[base]
-        chave = (base, *sorted(mudancas.items()))
+            return base
+        chave = (base.name, *sorted(mudancas.items()))
         if chave not in self._variantes:
-            nome = f"{base}-{len(self._variantes)}"
-            self._variantes[chave] = ParagraphStyle(nome, parent=self._estilos[base], **mudancas)
+            nome = f"{base.name}-{len(self._variantes)}"
+            self._variantes[chave] = ParagraphStyle(nome, parent=base, **mudancas)
         return self._variantes[chave]
 
     def _avisar(self, mensagem: str, no=None) -> None:
@@ -561,7 +561,7 @@ class Conversor:
         return Recuado(elemento, contexto.recuo) if contexto.recuo else elemento
 
     def _texto_puro(self, no) -> str:
-        if no.type in ("text", "code_inline", "image"):
+        if no.type in ("text", "code_inline"):
             return no.content
         if no.type in ("softbreak", "hardbreak"):
             return " "
@@ -637,7 +637,7 @@ class Conversor:
             self._usar(bruto, self.fontes.do_texto(negrito, italico))
 
     def _imagem_no_texto(self, no, marcacao, contexto, imagens) -> None:
-        descricao = " ".join(no.content.split()) or "sem descrição"
+        descricao = " ".join(self._texto_puro(no).split()) or "sem descrição"
         elemento = self._imagem(no, contexto) if imagens else None
         if not imagens:
             self._avisar(
@@ -694,7 +694,7 @@ class Conversor:
     def _paragrafos(self, segmentos, estilo, contexto, marcador: str | None = None, calha=0.0):
         """Elementos de um parágrafo. `marcador` é o símbolo ou o número do item de lista."""
         if marcador is not None:
-            com_marcador = self._variante(estilo.name, bulletIndent=-calha)
+            com_marcador = self._variante(estilo, bulletIndent=-calha)
             self._usar(marcador, estilo.bulletFontName)
         saida = []
         for segmento in segmentos or [None]:
@@ -736,8 +736,8 @@ class Conversor:
         return saida
 
     def _estilo_do_texto(self, contexto: Contexto, apertado: bool = False) -> ParagraphStyle:
-        base = "citacao" if contexto.citacao else "corpo"
-        return self._variante(base, spaceAfter=3) if apertado else self._estilos[base]
+        base = self._estilos["citacao" if contexto.citacao else "corpo"]
+        return self._variante(base, spaceAfter=3) if apertado else base
 
     def _bloco_desconhecido(self, no, contexto: Contexto):
         self._avisar(f"o elemento '{no.type}' não é convertido: saiu como texto simples", no)
@@ -906,7 +906,7 @@ class Conversor:
             mudancas["alignment"] = TA_CENTER
         if cabecalho:
             mudancas["fontName"] = self.fontes.negrito
-        estilo = self._variante("celula", **mudancas)
+        estilo = self._variante(self._estilos["celula"], **mudancas)
         segmentos = self._linha(conteudo, contexto, negrito=cabecalho, imagens=False)
         return [self._paragrafo(segmento, estilo) for segmento in segmentos] or ""
 
@@ -1053,6 +1053,7 @@ def gerar(
         bottomMargin=MARGEM,
         title=titulo_do_documento,
         author=autor or "",
+        subject="",
         creator="gerar_pdf.py",
         lang=IDIOMA,
         displayDocTitle=True,
@@ -1069,7 +1070,8 @@ def gerar(
         bottomPadding=0,
         id="texto",
     )
-    documento.addPageTemplates([PageTemplate(id="pagina", frames=[quadro], onPage=rodape)])
+    # O rodapé entra no fim da página, para o número vir depois do texto na leitura do PDF.
+    documento.addPageTemplates([PageTemplate(id="pagina", frames=[quadro], onPageEnd=rodape)])
     try:
         documento.build(elementos)
     except LayoutError as erro:
@@ -1148,6 +1150,14 @@ def conferir(resultado: Resultado) -> list[str]:
 # --------------------------------------------------------------------------
 
 
+def _saida_em_utf8() -> None:
+    """Faz a saída padrão aceitar qualquer caractere, também no terminal do Windows."""
+    reconfigurar = getattr(sys.stdout, "reconfigure", None)
+    if reconfigurar is not None:
+        with contextlib.suppress(OSError, ValueError):
+            reconfigurar(encoding="utf-8", errors="replace")
+
+
 def _mostrar(caminho: Path, raiz: Path) -> str:
     try:
         return caminho.resolve().relative_to(raiz.resolve()).as_posix()
@@ -1176,6 +1186,7 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     )
     opcoes = analisador.parse_args(argv)
     raiz = Path.cwd() if raiz is None else Path(raiz)
+    _saida_em_utf8()
     entrada = raiz / opcoes.entrada
     saida = raiz / (opcoes.saida or Path(PASTA_DE_SAIDA) / f"{entrada.stem}.pdf")
     fonte = raiz / opcoes.fonte if opcoes.fonte else None

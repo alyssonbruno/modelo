@@ -19,9 +19,9 @@ PR) e na [ADR 0005](../../../docs/adr/0005-commits-convencionais-com-rodape-de-s
 - O que o agente nunca faz no git, com o porquê de cada item, está nos
   [guard rails](../../../docs/processo/guard-rails.md). Leia antes do primeiro commit.
 - Sem o uv ou sem terminal, siga [`docs/processo/contornos.md`](../../../docs/processo/contornos.md).
-- Os ganchos do git conferem o ramo e a mensagem de cada commit, e a guarda de comandos avalia o
-  comando antes de ele rodar. Se um deles barrar, leia o motivo e a alternativa que ele mostra.
-  Não contorne.
+- Os ganchos do git conferem o ramo e a mensagem de cada commit. Onde foi ligada, a guarda de
+  comandos avalia o comando antes de ele rodar. Se um deles barrar, leia o motivo e a
+  alternativa que ele mostra. Não contorne.
 - Os exemplos usam `main` como ramo principal e `origin` como remoto. Os ramos protegidos deste
   repositório são os de `ramos_protegidos`, no `pyproject.toml`.
 
@@ -63,7 +63,7 @@ PR) e na [ADR 0005](../../../docs/adr/0005-commits-convencionais-com-rodape-de-s
    A busca e a conferência de termo repetido ficam num lugar só.
 
    Sessao: 2026-03-09-02
-   ADR: 0013
+   ADR: 0031
    ```
 
    Outras primeiras linhas válidas:
@@ -135,7 +135,8 @@ PR) e na [ADR 0005](../../../docs/adr/0005-commits-convencionais-com-rodape-de-s
   avise a pessoa responsável: o arquivo sai, mas o segredo continua no histórico e precisa ser
   trocado.
 - **Rodapés em parágrafos separados.** Sintoma: `Sessao:` e `ADR:` passados cada um num `-m`. O
-  git só trata como rodapé o último parágrafo. Use o arquivo de mensagem do passo 2.
+  gancho aceita, mas o git só trata como rodapé o último parágrafo, e a busca por rodapé deixa
+  de achar o primeiro. Use o arquivo de mensagem do passo 2.
 - **O gancho recusou a mensagem.** O commit não foi feito e nada se perdeu. Corrija a mensagem
   como o gancho mostra e repita o `git commit`.
 - **Mensagem fora do formato num commit já enviado.** Sintoma: a verificação `commits` reprova

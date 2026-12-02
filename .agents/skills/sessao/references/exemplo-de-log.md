@@ -45,7 +45,7 @@ e sem termo repetido. Depois do pedido 3, também trocar os termos em inglês qu
 - Criado o script que ordena os termos e acusa o repetido:
   [`tools/glossario.py`](../../tools/glossario.py), com os testes em
   [`tests/test_glossario.py`](../../tests/test_glossario.py).
-- Registrada e aceita a [ADR 0013](../adr/0013-manter-o-glossario-em-um-arquivo-unico.md).
+- Registrada e aceita a [ADR 0031](../adr/0031-manter-o-glossario-em-um-arquivo-unico.md).
 - Trocados 9 termos em inglês pela tradução consagrada, nos capítulos 1 a 3.
 
 ## Em andamento
@@ -61,7 +61,7 @@ Nada.
   termo repetido ficam num lugar, e o arquivo cresce com o guia; (2) um arquivo por capítulo: os
   arquivos ficam menores, e o mesmo termo pode ganhar duas definições. Resposta: "Um arquivo só.
   Se crescer demais a gente revê." A decisão está na
-  [ADR 0013](../adr/0013-manter-o-glossario-em-um-arquivo-unico.md), que ela aceitou na
+  [ADR 0031](../adr/0031-manter-o-glossario-em-um-arquivo-unico.md), que ela aceitou na
   conversa: "Pode aceitar."
 
 **Escolhas do agente**

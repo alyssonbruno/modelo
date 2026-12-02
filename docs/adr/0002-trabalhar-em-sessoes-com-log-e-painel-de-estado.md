@@ -12,17 +12,15 @@
 O agente começa cada sessão sem lembrar da anterior, e a conversa não fica no repositório. Ler
 todo o histórico do git é caro, e ler só o último commit é pouco. Nos projetos anteriores do
 autor do modelo, o diário por sessão com um painel funcionou, e três falhas apareceram. O painel
-acumulou um parágrafo por sessão e virou histórico, grande demais para ser lido. As pendências,
-guardadas em dois lugares, se duplicaram. E o pedido da pessoa ficava só resumido: a sessão
-seguinte não sabia o que tinha sido pedido de fato.
+acumulou um parágrafo por sessão e virou histórico. As pendências, guardadas em dois lugares, se
+duplicaram. E o pedido da pessoa ficava só resumido, sem as palavras dela.
 
 ## Opções consideradas
 
 - **Só o histórico do git.** Não pede trabalho. Não diz o pedido, o que foi tentado nem o que
   falta.
 - **Um diário único, que só cresce.** Simples. Fica grande, e duas sessões conflitam ao editá-lo.
-- **A memória da ferramenta de IA.** Cômoda. Muda de ferramenta para ferramenta, não é
-  versionada e ninguém a revisa.
+- **A memória da ferramenta de IA.** Cômoda. Muda com a ferramenta e ninguém a versiona nem revisa.
 - **Um log por sessão e um painel de estado com teto.** Separa a história do retrato de agora.
   Pede disciplina ao encerrar. Escolhida.
 
@@ -46,7 +44,6 @@ data e o número da sessão no dia. O ID liga o log, o ramo, o rodapé dos commi
 
 ## Consequências
 
-- A sessão seguinte começa pelo painel, pelo último log e pelo índice das ADRs.
 - Encerrar custa tempo: preencher o log e reescrever o painel. O encerramento recusa enquanto
   faltar algo.
 - O painel perde a história de propósito. Quem quer a história lê os logs.
@@ -56,12 +53,10 @@ data e o número da sessão no dia. O ID liga o log, o ramo, o rodapé dos commi
 ## Referências
 
 - William Stafford Noble, [A Quick Guide to Organizing Computational Biology Projects](https://doi.org/10.1371/journal.pcbi.1000424),
-  PLoS Computational Biology 5(7): e1000424, 2009, sob licença Creative Commons Attribution. Vem
-  daqui o caderno em ordem cronológica, com o que se fez, o que se concluiu e o que fica para
-  depois.
+  PLoS Computational Biology 5(7): e1000424, 2009, sob licença Creative Commons Attribution: o
+  caderno em ordem cronológica, com o que se fez, o que se concluiu e o que fica para depois.
 - Santiago Schnell, [Ten Simple Rules for a Computational Biologist's Laboratory Notebook](https://doi.org/10.1371/journal.pcbi.1004385),
-  PLoS Computational Biology 11(9): e1004385, 2015, sob CC BY 4.0. Vêm daqui a data e o contexto
-  em cada entrada, o sumário das entradas e a regra de nunca apagar uma entrada.
+  PLoS Computational Biology 11(9): e1004385, 2015, sob CC BY 4.0: a data e o contexto em cada
+  entrada, o sumário das entradas e a regra de nunca apagar uma entrada.
 - O log por sessão com painel de estado é prática do autor do modelo
-  ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill
-  [`sessao`](../../.agents/skills/sessao/SKILL.md).
+  ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill [`sessao`](../../.agents/skills/sessao/SKILL.md).

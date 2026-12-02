@@ -1,0 +1,868 @@
+"""Testes de tools/sessao.py: abrir, mostrar e encerrar a sessão, de ponta a ponta.
+
+Tudo roda na cópia mínima do modelo (fixture `modelo`), num repositório git
+temporário. O encerramento é sempre chamado com --rapido, salvo nos testes que
+trocam `sessao._rodar_modulo`: sem isso, o pytest chamaria a si mesmo. A cópia
+mínima não tem os arquivos que as outras verificações exigem, então
+`verificar.rodar` é trocado por uma função de teste.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from tests.conftest import escrever, git
+from tools import sessao
+from tools.comum import (
+    ARQUIVO_ESTADO,
+    AVISO,
+    INDICE_ADR,
+    INDICE_SESSOES,
+    MARCADOR,
+    MODELO_LOG,
+    REPROVOU,
+    Achado,
+    ErroDeUso,
+    sessao_aberta,
+)
+
+HOJE = "2026-01-15"
+ID = f"{HOJE}-01"
+TEMA = "tema-de-teste"
+RAMO = f"sessao/{ID}-{TEMA}"
+LOG = f"docs/sessoes/{ID}-{TEMA}.md"
+DO_ENCERRAMENTO = (LOG, ARQUIVO_ESTADO, INDICE_ADR, INDICE_SESSOES)
+
+
+@pytest.fixture(autouse=True)
+def _data_fixa(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODELO_HOJE", HOJE)
+
+
+@pytest.fixture
+def verificacoes(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Troca `verificar.rodar`. O teste põe em `resultados` o que ele deve devolver.
+
+    Guarda em `log` e em `indice` o que as verificações enxergaram ao rodar.
+    """
+    estado = SimpleNamespace(resultados=[], chamadas=0, log="", indice="")
+
+    def rodar(raiz: Path, base: str | None = None, so: list[str] | None = None):
+        estado.chamadas += 1
+        estado.log = (raiz / LOG).read_text(encoding="utf-8")
+        estado.indice = (raiz / INDICE_SESSOES).read_text(encoding="utf-8")
+        return estado.resultados, []
+
+    monkeypatch.setattr(sessao.verificar, "rodar", rodar)
+    return estado
+
+
+def abrir(raiz: Path, capsys: pytest.CaptureFixture[str], *opcoes: str, tema: str = TEMA) -> str:
+    """Abre a sessão pela linha de comando e devolve o que ela imprimiu."""
+    assert sessao.main(["abrir", tema, "--sem-ganchos", *opcoes], raiz=raiz) == 0
+    saida = capsys.readouterr()
+    return saida.out + saida.err
+
+
+def preencher_log(raiz: Path, em_andamento: str = "Nada.", caminho: str = LOG) -> None:
+    """Preenche todos os campos do log, como o agente faz ao longo da sessão."""
+    texto = (raiz / caminho).read_text(encoding="utf-8")
+    texto = re.sub(r"<!-- preencher.*?-->", "Preenchido no teste.", texto, flags=re.DOTALL)
+    texto = texto.replace(
+        "## Em andamento\n\nPreenchido no teste.", f"## Em andamento\n\n{em_andamento}"
+    )
+    assert MARCADOR not in texto
+    escrever(raiz, caminho, texto)
+
+
+def atualizar_estado(raiz: Path, identificador: str = ID) -> None:
+    escrever(
+        raiz,
+        ARQUIVO_ESTADO,
+        "# Estado do projeto\n\n"
+        f"**Última atualização:** {HOJE}, na sessão [{identificador} ({TEMA})]"
+        f"({identificador}-{TEMA}.md)\n\n## Resumo\n\nTudo pronto.\n",
+    )
+
+
+def pronta_para_encerrar(raiz: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    abrir(raiz, capsys)
+    preencher_log(raiz)
+    atualizar_estado(raiz)
+
+
+def retrato(raiz: Path) -> dict[str, object]:
+    """O que não pode mudar quando a ferramenta recusa."""
+    arquivos = {nome: (raiz / nome).read_bytes() for nome in DO_ENCERRAMENTO}
+    return {
+        **arquivos,
+        "HEAD": git(raiz, "rev-parse", "HEAD"),
+        "ramo": git(raiz, "branch", "--show-current"),
+        "status": git(raiz, "status", "--porcelain"),
+    }
+
+
+def campo(raiz: Path, nome: str, caminho: str = LOG) -> str:
+    texto = (raiz / caminho).read_text(encoding="utf-8")
+    achou = re.search(rf"^- \*\*{re.escape(nome)}:\*\* (.*)$", texto, re.M)
+    assert achou, f"o log não tem o campo {nome}"
+    return achou.group(1)
+
+
+def arquivos_do_commit(raiz: Path, commit: str = "HEAD") -> set[str]:
+    return set(git(raiz, "show", "--name-only", "--format=", commit).split())
+
+
+# --------------------------------------------------------------------------
+# abrir
+# --------------------------------------------------------------------------
+
+
+def test_abrir_cria_o_ramo_o_log_o_indice_e_o_commit(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = git(modelo, "rev-parse", "HEAD")
+    saida = abrir(modelo, capsys)
+
+    assert git(modelo, "branch", "--show-current") == RAMO
+    assert git(modelo, "rev-parse", "HEAD~1") == base, "o ramo parte do commit em que se estava"
+
+    texto = (modelo / LOG).read_text(encoding="utf-8")
+    assert texto.split("\n")[0] == f"# Sessão {ID}: Tema de teste"
+    assert campo(modelo, "Data") == HOJE
+    assert campo(modelo, "Situação") == "aberta"
+    assert campo(modelo, "Ramo") == f"`{RAMO}`"
+    assert campo(modelo, "Commit base") == f"`{base[:12]}`"
+    assert campo(modelo, "Log anterior") == "nenhum (primeira sessão)"
+    assert f"rodapé `Sessao: {ID}`" in texto
+    assert "{{" not in texto and "}}" not in texto, "sobrou campo do modelo sem trocar"
+    assert b"\r" not in (modelo / LOG).read_bytes()
+
+    indice = (modelo / INDICE_SESSOES).read_text(encoding="utf-8")
+    assert f"| [{ID}]({ID}-{TEMA}.md) | Tema de teste | aberta |" in indice
+
+    assert git(modelo, "log", "-1", "--format=%B") == (
+        f"docs(sessao): abre a sessão {ID} ({TEMA})\n\nSessao: {ID}"
+    )
+    assert git(modelo, "log", "-1", "--format=%(trailers:key=Sessao,valueonly)") == ID
+    assert arquivos_do_commit(modelo) == {LOG, INDICE_ADR, INDICE_SESSOES}
+    assert git(modelo, "status", "--porcelain") == ""
+
+    assert f"Log: {LOG}" in saida
+    assert 'Preencha "Pedidos" e "Objetivo"' in saida
+    assert f"git push -u origin {RAMO}" in saida and "PR em rascunho" in saida
+    assert ".agents/skills/sessao/SKILL.md" in saida
+    assert sessao_aberta(modelo).id == ID
+
+
+def test_abrir_com_titulo(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    abrir(modelo, capsys, "--titulo", "  Relatório do  primeiro trimestre ")
+    primeira = (modelo / LOG).read_text(encoding="utf-8").split("\n")[0]
+    assert primeira == f"# Sessão {ID}: Relatório do primeiro trimestre"
+    assert "| Relatório do primeiro trimestre | aberta |" in (modelo / INDICE_SESSOES).read_text(
+        encoding="utf-8"
+    )
+    assert sessao.main(["abrir", "outro", "--titulo", "  "], raiz=modelo) == 2
+    assert "--titulo" in capsys.readouterr().err
+
+
+def test_abrir_duas_vezes_no_mesmo_dia_sobe_o_numero(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    abrir(modelo, capsys)
+    saida = abrir(modelo, capsys, tema="segundo-tema")
+    segundo = f"docs/sessoes/{HOJE}-02-segundo-tema.md"
+    assert git(modelo, "branch", "--show-current") == f"sessao/{HOJE}-02-segundo-tema"
+    assert (modelo / segundo).is_file()
+    assert campo(modelo, "Log anterior", segundo) == f"[{ID} ({TEMA})]({ID}-{TEMA}.md)"
+    assert f"a sessão {ID} continua aberta" in saida
+    assert "Em geral se parte do ramo principal atualizado" in saida
+    assert git(modelo, "log", "-1", "--format=%s") == (
+        f"docs(sessao): abre a sessão {HOJE}-02 (segundo-tema)"
+    )
+
+
+def test_numero_do_dia_olha_os_ramos_quando_o_log_nao_esta_a_vista(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    abrir(modelo, capsys)
+    git(modelo, "switch", "--quiet", "main")  # no ramo principal, o log da primeira não existe
+    assert not (modelo / LOG).exists()
+    abrir(modelo, capsys, tema="segundo-tema")
+    assert git(modelo, "branch", "--show-current") == f"sessao/{HOJE}-02-segundo-tema"
+
+
+def test_numero_do_dia_olha_ramos_locais_e_remotos(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(modelo, "branch", f"sessao/{HOJE}-03-local")
+    git(modelo, "update-ref", f"refs/remotes/origin/sessao/{HOJE}-07-remota", "HEAD")
+    git(modelo, "branch", "sessao/2026-01-14-40-de-ontem")
+    git(modelo, "branch", f"rascunho-{HOJE}-55")  # sem o prefixo: não é ramo de sessão
+    abrir(modelo, capsys, tema="oitava")
+    assert git(modelo, "branch", "--show-current") == f"sessao/{HOJE}-08-oitava"
+
+
+def test_abrir_no_ramo_atual_fica_no_ramo(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    git(modelo, "switch", "--quiet", "-c", "ferramenta/nome-imposto")
+    saida = abrir(modelo, capsys, "--ramo-atual")
+    assert git(modelo, "branch", "--show-current") == "ferramenta/nome-imposto"
+    assert campo(modelo, "Ramo") == "`ferramenta/nome-imposto`"
+    assert git(modelo, "branch", "--list", "sessao/*") == ""
+    assert "Em geral se parte" not in saida
+    assert sessao_aberta(modelo).id == ID
+
+
+def test_abrir_no_ramo_atual_recusa_ramo_protegido(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    antes = git(modelo, "rev-parse", "HEAD")
+    assert sessao.main(["abrir", TEMA, "--ramo-atual", "--sem-ganchos"], raiz=modelo) == 2
+    assert "ramo protegido" in capsys.readouterr().err
+    assert not (modelo / LOG).exists()
+    assert git(modelo, "rev-parse", "HEAD") == antes
+    assert git(modelo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize(
+    ("tema", "sugestao"),
+    [
+        ("Tema Inválido", "tema-invalido"),
+        ("com_sublinhado", "com-sublinhado"),
+        ("-comeca-com-hifen", "comeca-com-hifen"),
+        ("!!!", ""),
+    ],
+)
+def test_abrir_recusa_tema_invalido_e_sugere(
+    modelo: Path, capsys: pytest.CaptureFixture[str], tema: str, sugestao: str
+) -> None:
+    assert sessao.main(["abrir", "--sem-ganchos", "--", tema], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "fora do formato" in erro
+    assert (f"Sugestão: {sugestao}" in erro) if sugestao else ("Sugestão" not in erro)
+    assert git(modelo, "branch", "--show-current") == "main"
+    assert git(modelo, "branch", "--list", "sessao/*") == ""
+    assert git(modelo, "status", "--porcelain") == ""
+
+
+def test_abrir_recusa_arvore_suja(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    escrever(modelo, "rascunho.txt", "sem commit\n")
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "alterações sem commit" in erro and "rascunho.txt" in erro
+    assert git(modelo, "branch", "--show-current") == "main"
+    assert not (modelo / LOG).exists()
+
+
+def test_abrir_recusa_fora_de_repositorio_git(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=tmp_path) == 2
+    assert "não é um repositório git" in capsys.readouterr().err
+
+
+def test_abrir_sem_commit_deixa_o_log_e_o_indice_por_commitar(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    antes = git(modelo, "rev-parse", "HEAD")
+    saida = abrir(modelo, capsys, "--sem-commit")
+    assert git(modelo, "branch", "--show-current") == RAMO
+    assert git(modelo, "rev-parse", "HEAD") == antes
+    assert (modelo / LOG).is_file()
+    assert LOG in git(modelo, "status", "--porcelain", "--untracked-files=all")
+    assert f"Sessao: {ID}" in saida
+
+
+def test_abrir_recusa_modelo_com_campo_desconhecido(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texto = (modelo / MODELO_LOG).read_text(encoding="utf-8")
+    escrever(modelo, MODELO_LOG, texto + "\n{{OUTRO_CAMPO}}\n")
+    git(modelo, "commit", "--quiet", "-am", "docs: muda o modelo do log")
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 2
+    assert "{{OUTRO_CAMPO}}" in capsys.readouterr().err
+    assert git(modelo, "branch", "--show-current") == "main"
+    assert git(modelo, "status", "--porcelain") == ""
+
+
+def test_abrir_recusa_antes_de_criar_o_ramo_se_o_indice_nao_tem_marcadores(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    escrever(modelo, INDICE_SESSOES, "# Sessões\n")
+    git(modelo, "commit", "--quiet", "-am", "docs: tira os marcadores")
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 2
+    assert "marcadores" in capsys.readouterr().err
+    assert git(modelo, "branch", "--show-current") == "main"
+    assert git(modelo, "branch", "--list", "sessao/*") == ""
+    assert not (modelo / LOG).exists()
+
+
+def test_commit_de_abertura_que_falha_desfaz_a_abertura(
+    modelo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    antes = git(modelo, "rev-parse", "HEAD")
+
+    def commit_recusado(*args: object, **kwargs: object) -> None:
+        raise ErroDeUso("`git commit` falhou: o gancho recusou a mensagem")
+
+    monkeypatch.setattr(sessao, "_commit", commit_recusado)
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "a abertura foi desfeita" in erro and "o gancho recusou" in erro
+    assert "--sem-commit" in erro
+    assert git(modelo, "branch", "--show-current") == "main"
+    assert git(modelo, "branch", "--list", "sessao/*") == ""
+    assert git(modelo, "rev-parse", "HEAD") == antes
+    assert git(modelo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+# --------------------------------------------------------------------------
+# abrir: ganchos do git
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def com_ganchos(modelo: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Põe o arquivo de configuração dos ganchos no repositório e vigia a instalação."""
+    escrever(modelo, ".pre-commit-config.yaml", "repos: []\n")
+    git(modelo, "add", ".pre-commit-config.yaml")
+    git(modelo, "commit", "--quiet", "-m", "chore: configura os ganchos")
+    estado = SimpleNamespace(chamadas=[], resposta=(0, ""))
+
+    def rodar_modulo(raiz: Path, modulo: str, *args: str) -> tuple[int | None, str]:
+        estado.chamadas.append((modulo, *args))
+        return estado.resposta
+
+    monkeypatch.setattr(sessao, "_rodar_modulo", rodar_modulo)
+    return estado
+
+
+def test_abrir_instala_os_ganchos_que_faltam(
+    modelo: Path, com_ganchos: SimpleNamespace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
+    assert com_ganchos.chamadas == [("pre_commit", "install")]
+    assert "Ganchos do git instalados." in capsys.readouterr().out
+
+
+def test_abrir_sem_ganchos_nao_instala(
+    modelo: Path, com_ganchos: SimpleNamespace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 0
+    assert com_ganchos.chamadas == []
+    capsys.readouterr()
+
+
+def test_abrir_nao_reinstala_gancho_que_ja_existe(
+    modelo: Path, com_ganchos: SimpleNamespace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    escrever(modelo, ".git/hooks/pre-commit", "#!/bin/sh\nexit 0\n")
+    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
+    assert com_ganchos.chamadas == []
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    ("resposta", "aviso"),
+    [((1, "erro de instalação"), "erro de instalação"), ((None, ""), "não está instalado")],
+    ids=["falhou", "nao-instalado"],
+)
+def test_falha_ao_instalar_os_ganchos_so_avisa(
+    modelo: Path,
+    com_ganchos: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+    resposta: tuple[int | None, str],
+    aviso: str,
+) -> None:
+    com_ganchos.resposta = resposta
+    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
+    erro = capsys.readouterr().err
+    assert "aviso:" in erro and aviso in erro
+    assert "uv run pre-commit install" in erro
+    assert git(modelo, "log", "-1", "--format=%s").startswith("docs(sessao): abre a sessão")
+
+
+def test_sem_arquivo_de_configuracao_nao_ha_ganchos_a_instalar(
+    modelo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def nao_pode_rodar(*args: object) -> tuple[int, str]:
+        raise AssertionError("não havia gancho a instalar")
+
+    monkeypatch.setattr(sessao, "_rodar_modulo", nao_pode_rodar)
+    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
+    capsys.readouterr()
+
+
+# --------------------------------------------------------------------------
+# situacao
+# --------------------------------------------------------------------------
+
+
+def test_situacao_sem_sessao_aberta_sai_com_um(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert sessao.main(["situacao"], raiz=modelo) == 1
+    assert "não há sessão aberta" in capsys.readouterr().out
+
+
+def test_situacao_mostra_a_sessao_e_o_que_falta(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    abrir(modelo, capsys)
+    escrever(modelo, "rascunho.txt", "sem commit\n")
+    antes = retrato(modelo)
+    assert sessao.main(["situacao"], raiz=modelo) == 0
+    saida = capsys.readouterr().out
+    assert f"Sessão {ID}: Tema de teste" in saida
+    assert f"ramo: {RAMO}" in saida and f"log:  {LOG}" in saida
+    assert "campo(s) por preencher" in saida and "linha 8: - **Participantes:**" in saida
+    assert 'a seção "Em andamento" do log não é "Nada."' in saida
+    assert "não cita a sessão" in saida
+    assert "rascunho.txt" in saida
+    assert retrato(modelo) == antes, "situacao não grava nada"
+
+
+def test_situacao_com_tudo_pronto(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    assert sessao.main(["situacao"], raiz=modelo) == 0
+    saida = capsys.readouterr().out
+    assert "Nada falta" in saida
+    assert "tools/sessao.py encerrar" in saida
+
+
+def test_situacao_com_dois_logs_abertos_e_nenhum_do_ramo(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    abrir(modelo, capsys)
+    abrir(modelo, capsys, tema="segundo-tema")
+    git(modelo, "switch", "--quiet", "-c", "outro-ramo")
+    assert sessao.main(["situacao"], raiz=modelo) == 1
+    saida = capsys.readouterr().out
+    assert "há 2 logs abertos" in saida
+    assert LOG in saida and f"{HOJE}-02-segundo-tema.md" in saida
+
+
+# --------------------------------------------------------------------------
+# encerrar: recusas
+# --------------------------------------------------------------------------
+
+
+def test_encerrar_com_campo_por_preencher_lista_as_linhas_e_nao_altera_nada(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    atualizar_estado(modelo)
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert f"A sessão {ID} não foi encerrada" in erro
+    linhas = (modelo / LOG).read_text(encoding="utf-8").split("\n")
+    com_marcador = [n for n, linha in enumerate(linhas, start=1) if MARCADOR in linha]
+    assert len(com_marcador) >= 9
+    assert f"{len(com_marcador)} campo(s) por preencher" in erro
+    for numero in com_marcador:
+        assert f"linha {numero}: " in erro
+    assert "Nenhum arquivo foi alterado" in erro
+    assert retrato(modelo) == antes
+    assert campo(modelo, "Situação") == "aberta"
+    # Com o log por preencher não há o que encerrar: as verificações rodam sobre o log aberto.
+    assert verificacoes.chamadas == 1
+    assert "- **Situação:** aberta" in verificacoes.log
+
+
+def test_encerrar_com_em_andamento_diferente_de_nada(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    preencher_log(modelo, em_andamento="- Falta rodar os testes da tabela.")
+    atualizar_estado(modelo)
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert 'a seção "Em andamento" do log não é "Nada."' in erro
+    assert "por preencher" not in erro
+    assert retrato(modelo) == antes
+
+
+def test_em_andamento_com_comentario_e_nada_conta_como_nada() -> None:
+    texto = "# T\n\n## Em andamento\n\n<!-- lembrete -->\n\nNada.\n\n## Pendências\n\nNenhuma.\n"
+    assert sessao.em_andamento(texto) == "Nada."
+    assert sessao.em_andamento("# T\n\n## Outra\n\nx\n") is None
+
+
+def test_encerrar_com_o_painel_sem_a_sessao(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    preencher_log(modelo)
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert f"não cita a sessão {ID}" in erro and ARQUIVO_ESTADO in erro
+    assert retrato(modelo) == antes
+
+    atualizar_estado(modelo, identificador=f"{HOJE}-02")  # cita outra sessão
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    assert f"não cita a sessão {ID}" in capsys.readouterr().err
+
+    escrever(modelo, ARQUIVO_ESTADO, f"# Estado\n\nSessão {ID}, sem a linha.\n")
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    assert "não tem a linha `**Última atualização:**`" in capsys.readouterr().err
+
+    (modelo / ARQUIVO_ESTADO).unlink()
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    assert "não existe" in capsys.readouterr().err
+    assert campo(modelo, "Situação") == "aberta"
+
+
+def test_encerrar_com_arquivo_alheio_sem_commit(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    escrever(modelo, "notas/rascunho.txt", "arquivo novo\n")
+    escrever(modelo, "pyproject.toml", (modelo / "pyproject.toml").read_text("utf-8") + "\n# x\n")
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert "2 arquivo(s) com alteração sem commit" in erro
+    assert "notas/rascunho.txt" in erro and "pyproject.toml" in erro
+    assert "faça antes o commit do resto" in erro
+    for nome in DO_ENCERRAMENTO:
+        assert f"    {nome}\n" not in erro, "os arquivos do encerramento não contam como alheios"
+    assert retrato(modelo) == antes
+
+
+def test_encerrar_com_verificacao_reprovada_desfaz_as_gravacoes(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    verificacoes.resultados = [
+        (
+            "links",
+            "links do Markdown",
+            [
+                Achado(
+                    nivel=REPROVOU,
+                    verificacao="links",
+                    arquivo="README.md",
+                    mensagem="o link aponta para arquivo que não existe",
+                    linha=3,
+                    conserto="corrija o caminho do link",
+                )
+            ],
+        )
+    ]
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert "as verificações reprovaram (1)" in erro
+    assert "[links] README.md:3: o link aponta para arquivo que não existe" in erro
+    assert "conserto: corrija o caminho do link" in erro
+    assert "uv run python tools/verificar.py" in erro
+
+    # As verificações enxergaram o log já encerrado e o índice refeito...
+    assert "- **Situação:** encerrada" in verificacoes.log
+    assert f"| [{ID}]({ID}-{TEMA}.md) | Tema de teste | encerrada |" in verificacoes.indice
+    # ... e a recusa devolveu tudo ao que era.
+    assert retrato(modelo) == antes
+    assert campo(modelo, "Situação") == "aberta"
+    assert "| aberta |" in (modelo / INDICE_SESSOES).read_text(encoding="utf-8")
+
+
+def test_verificacao_que_quebra_tambem_desfaz_as_gravacoes(
+    modelo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+
+    def quebrou(raiz: Path, base: str | None = None, so: list[str] | None = None):
+        assert "- **Situação:** encerrada" in (raiz / LOG).read_text(encoding="utf-8")
+        raise RuntimeError("quebrou no meio")
+
+    monkeypatch.setattr(sessao.verificar, "rodar", quebrou)
+    antes = retrato(modelo)
+    with pytest.raises(RuntimeError, match="quebrou no meio"):
+        sessao.main(["encerrar", "--rapido"], raiz=modelo)
+    assert retrato(modelo) == antes
+
+
+def test_encerrar_junta_todas_as_falhas_numa_rodada(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    escrever(modelo, "rascunho.txt", "sem commit\n")
+    verificacoes.resultados = [
+        ("links", "", [Achado(REPROVOU, "links", "README.md", "link quebrado")])
+    ]
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    for trecho in (
+        "1. o log",
+        "campo(s) por preencher",
+        '2. a seção "Em andamento"',
+        "3. a linha `**Última atualização:**`",
+        "4. há 1 arquivo(s) com alteração sem commit",
+        "5. as verificações reprovaram (1)",
+    ):
+        assert trecho in erro, trecho
+
+
+def test_encerrar_recusa_em_ramo_protegido(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys, "--sem-commit")
+    preencher_log(modelo)
+    atualizar_estado(modelo)
+    git(modelo, "switch", "--quiet", "main")  # leva junto os arquivos ainda sem commit
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "`main` é ramo protegido" in erro and RAMO in erro
+    assert campo(modelo, "Situação") == "aberta"
+    assert verificacoes.chamadas == 0
+
+
+def test_encerrar_sem_sessao_aberta(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    git(modelo, "switch", "--quiet", "-c", "sessao/sem-log")
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "não há sessão aberta" in erro and "tools/sessao.py abrir" in erro
+
+
+def test_encerrar_com_dois_logs_abertos_lista_os_candidatos(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    abrir(modelo, capsys, tema="segundo-tema")
+    git(modelo, "switch", "--quiet", "-c", "outro-ramo")
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "há 2 logs abertos" in erro
+    assert f"{ID}  ramo `{RAMO}`" in erro
+    assert f"{HOJE}-02  ramo `sessao/{HOJE}-02-segundo-tema`" in erro
+    assert verificacoes.chamadas == 0
+
+
+def test_encerrar_com_dois_logs_abertos_escolhe_o_do_ramo(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    abrir(modelo, capsys, tema="segundo-tema")
+    segundo = f"docs/sessoes/{HOJE}-02-segundo-tema.md"
+    preencher_log(modelo, caminho=segundo)
+    atualizar_estado(modelo, identificador=f"{HOJE}-02")
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 0
+    capsys.readouterr()
+    assert campo(modelo, "Situação", segundo) == "encerrada"
+    assert campo(modelo, "Situação") == "aberta", "o log da outra sessão não muda"
+
+
+# --------------------------------------------------------------------------
+# encerrar: caminho feliz
+# --------------------------------------------------------------------------
+
+
+def test_encerrar_marca_o_log_refaz_o_indice_e_faz_o_commit(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    antes = git(modelo, "rev-parse", "HEAD")
+    texto_antes = (modelo / LOG).read_text(encoding="utf-8")
+
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 0
+    saida = capsys.readouterr()
+
+    assert campo(modelo, "Situação") == "encerrada"
+    assert (modelo / LOG).read_text(encoding="utf-8") == texto_antes.replace(
+        "- **Situação:** aberta", "- **Situação:** encerrada"
+    )
+    indice = (modelo / INDICE_SESSOES).read_text(encoding="utf-8")
+    assert f"| [{ID}]({ID}-{TEMA}.md) | Tema de teste | encerrada |" in indice
+
+    assert git(modelo, "rev-parse", "HEAD~1") == antes
+    assert git(modelo, "log", "-1", "--format=%B") == (
+        f"chore(sessao): encerra a sessão {ID}\n\nSessao: {ID}"
+    )
+    assert git(modelo, "log", "-1", "--format=%(trailers:key=Sessao,valueonly)") == ID
+    commitados = arquivos_do_commit(modelo)
+    assert commitados == {LOG, ARQUIVO_ESTADO, INDICE_SESSOES}
+    assert commitados <= set(DO_ENCERRAMENTO)
+    assert git(modelo, "status", "--porcelain") == ""
+    assert sessao_aberta(modelo) is None
+
+    assert f"Sessão {ID} encerrada" in saida.out
+    assert f"git push -u origin {RAMO}" in saida.out
+    assert "Tire o PR do rascunho" in saida.out
+    assert "só ela mescla" in saida.out
+    assert "Não verificado" in saida.out, "com --rapido, lembra o que não rodou"
+    assert verificacoes.chamadas == 1
+
+
+def test_aviso_das_verificacoes_nao_impede_o_encerramento(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    verificacoes.resultados = [
+        ("licencas", "", [Achado(AVISO, "licencas", "", "licença não declarada")])
+    ]
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 0
+    capsys.readouterr()
+    assert campo(modelo, "Situação") == "encerrada"
+
+
+def test_encerrar_sem_commit_grava_e_mostra_os_comandos(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    antes = git(modelo, "rev-parse", "HEAD")
+    assert sessao.main(["encerrar", "--rapido", "--sem-commit"], raiz=modelo) == 0
+    saida = capsys.readouterr().out
+    assert campo(modelo, "Situação") == "encerrada"
+    assert git(modelo, "rev-parse", "HEAD") == antes
+    assert f"git add -- {' '.join(DO_ENCERRAMENTO)}" in saida
+    assert f'git commit -m "chore(sessao): encerra a sessão {ID}" -m "Sessao: {ID}"' in saida
+
+
+def test_commit_de_encerramento_que_falha_reabre_o_log(
+    modelo: Path,
+    capsys: pytest.CaptureFixture[str],
+    verificacoes: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    antes = retrato(modelo)
+
+    def commit_recusado(*args: object, **kwargs: object) -> None:
+        raise ErroDeUso("`git commit` falhou: o gancho recusou")
+
+    monkeypatch.setattr(sessao, "_commit", commit_recusado)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 2
+    assert "o log voltou a `aberta`" in capsys.readouterr().err
+    assert retrato(modelo) == antes
+
+
+# --------------------------------------------------------------------------
+# encerrar sem --rapido: ruff e testes
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def programas(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Troca a execução do ruff e do pytest. O teste põe as respostas em `respostas`."""
+    estado = SimpleNamespace(chamadas=[], respostas={})
+
+    def rodar_modulo(raiz: Path, modulo: str, *args: str) -> tuple[int | None, str]:
+        chamada = " ".join((modulo, *args))
+        estado.chamadas.append(chamada)
+        return estado.respostas.get(chamada, (0, ""))
+
+    monkeypatch.setattr(sessao, "_rodar_modulo", rodar_modulo)
+    return estado
+
+
+def test_encerrar_completo_roda_o_ruff_e_os_testes(
+    modelo: Path,
+    capsys: pytest.CaptureFixture[str],
+    verificacoes: SimpleNamespace,
+    programas: SimpleNamespace,
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    assert sessao.main(["encerrar"], raiz=modelo) == 0
+    assert programas.chamadas == ["ruff check .", "ruff format --check .", "pytest -q"]
+    assert "Não verificado" not in capsys.readouterr().out
+    assert campo(modelo, "Situação") == "encerrada"
+
+
+def test_encerrar_completo_com_teste_falhando_desfaz_e_mostra_a_saida(
+    modelo: Path,
+    capsys: pytest.CaptureFixture[str],
+    verificacoes: SimpleNamespace,
+    programas: SimpleNamespace,
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    programas.respostas = {
+        "ruff format --check .": (1, "Would reformat: tools/exemplo.py"),
+        "pytest -q": (1, "FAILED tests/test_exemplo.py::test_soma\n1 failed, 3 passed"),
+    }
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert "`uv run ruff format --check .` falhou (código 1)" in erro
+    assert "Would reformat: tools/exemplo.py" in erro
+    assert "`uv run pytest -q` falhou (código 1)" in erro
+    assert "1 failed, 3 passed" in erro
+    assert "ruff check ." not in erro
+    assert programas.chamadas == ["ruff check .", "ruff format --check .", "pytest -q"]
+    assert retrato(modelo) == antes
+
+
+def test_encerrar_completo_sem_o_ruff_e_o_pytest_instalados(
+    modelo: Path,
+    capsys: pytest.CaptureFixture[str],
+    verificacoes: SimpleNamespace,
+    programas: SimpleNamespace,
+) -> None:
+    pronta_para_encerrar(modelo, capsys)
+    programas.respostas = {
+        "ruff check .": (None, ""),
+        "ruff format --check .": (None, ""),
+        "pytest -q": (None, ""),
+    }
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar"], raiz=modelo) == 1
+    erro = capsys.readouterr().err
+    assert erro.count("não instalado: rode `uv sync` ou") == 3
+    assert "`python -m pip install -r requirements-dev.txt`" in erro
+    assert "ou use `--rapido` e registre em 'Não verificado'" in erro
+    assert "pytest não instalado" in erro and "ruff não instalado" in erro
+    assert retrato(modelo) == antes
+
+
+def test_rodar_modulo_distingue_o_que_nao_esta_instalado(tmp_path: Path) -> None:
+    assert sessao._rodar_modulo(tmp_path, "modulo_que_nao_existe_no_ambiente") == (None, "")
+    codigo, saida = sessao._rodar_modulo(tmp_path, "platform")
+    assert codigo == 0 and saida
+    codigo, saida = sessao._rodar_modulo(tmp_path, "json.tool", "arquivo-que-nao-existe.json")
+    assert codigo not in (0, None) and saida
+
+
+# --------------------------------------------------------------------------
+# apoio e linha de comando
+# --------------------------------------------------------------------------
+
+
+def test_alteracoes_lista_novos_alterados_e_renomeados(repo: Path) -> None:
+    escrever(repo, "a.txt", "a\n")
+    escrever(repo, "pasta/b.txt", "b\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "chore: arquivos")
+    assert sessao._alteracoes(repo) == []
+    git(repo, "mv", "a.txt", "c.txt")
+    escrever(repo, "pasta/b.txt", "mudou\n")
+    escrever(repo, "nova pasta/d e.txt", "novo\n")
+    assert sessao._alteracoes(repo) == ["a.txt", "c.txt", "nova pasta/d e.txt", "pasta/b.txt"]
+
+
+def test_linhas_com_marcador_e_linha_do_estado() -> None:
+    texto = f"# T\n\n{MARCADOR}: algo -->\n\ntexto\n  {MARCADOR} -->\n"
+    assert [numero for numero, _ in sessao.linhas_com_marcador(texto)] == [3, 6]
+    assert sessao.linha_do_estado("# E\n\n**Última atualização:** hoje\n") == (
+        3,
+        "**Última atualização:** hoje",
+    )
+    assert sessao.linha_do_estado("# E\n\nÚltima atualização: hoje\n") is None
+
+
+def test_sem_comando_e_erro_de_uso(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert sessao.main([], raiz=modelo) == 2
+    assert sessao.main(["abrir"], raiz=modelo) == 2
+    assert sessao.main(["fechar"], raiz=modelo) == 2
+    capsys.readouterr()
+
+
+def test_ajuda_sai_com_zero(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert sessao.main(["--help"], raiz=modelo) == 0
+    saida = capsys.readouterr().out
+    assert "abrir" in saida and "situacao" in saida and "encerrar" in saida

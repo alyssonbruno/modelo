@@ -47,18 +47,17 @@ ADR: NNNN
 - Uma busca no histórico acha todos os commits de uma sessão ou de uma ADR.
 - Quem contribui precisa aprender o formato. A mensagem de erro traz o conserto e um exemplo.
 - O gancho só age onde foi instalado. A integração contínua pega o que escapou.
-- Mensagem fora do formato que já foi enviada não se conserta reescrevendo o histórico
-  ([ADR 0004](0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md)). A saída é pedir à
-  pessoa responsável uma exceção, com o motivo ([guard rails](../processo/guard-rails.md)).
+- Mensagem fora do formato que já foi enviada não se conserta reescrevendo o histórico. A saída
+  é pedir uma exceção à pessoa responsável, com o motivo
+  ([guard rails](../processo/guard-rails.md)).
 
 ## Referências
 
 - [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), especificação sob
-  CC BY 3.0. Vêm daqui a primeira linha com tipo, escopo opcional e descrição, o `!` e os
-  rodapés no formato do git. Mudanças feitas aqui: a descrição em português, a lista de tipos
-  num campo de configuração e os rodapés `Sessao:` e `ADR:`, o primeiro obrigatório.
+  CC BY 3.0: a primeira linha com tipo, escopo opcional e descrição, o `!` e os rodapés no
+  formato do git. Mudanças feitas aqui: a descrição em português, os tipos num campo de
+  configuração e os rodapés `Sessao:` e `ADR:`, o primeiro obrigatório.
 - A especificação declara que se baseia nas [diretrizes de commit do projeto Angular](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines),
   sob MIT.
 - Os rodapés de sessão e de ADR são prática do autor do modelo
-  ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill
-  [`git-e-pr`](../../.agents/skills/git-e-pr/SKILL.md).
+  ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill [`git-e-pr`](../../.agents/skills/git-e-pr/SKILL.md).

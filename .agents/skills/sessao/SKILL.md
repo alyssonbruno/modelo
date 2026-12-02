@@ -51,9 +51,9 @@ ciclo. As regras e o porquê delas estão na
    uv run python tools/sessao.py abrir glossario-do-guia --titulo "Glossário do guia"
    ```
 
-   O comando exige que não haja alteração sem commit. Ele cria o ramo da sessão e o log a partir
-   do modelo, refaz o índice, instala os ganchos do git, faz o commit de abertura e imprime o
-   caminho do log. Se o ambiente impõe o nome do ramo, acrescente `--ramo-atual`.
+   O comando só roda se `git status --short` não mostrar nada. Ele cria o ramo da sessão e o log
+   a partir do modelo, refaz o índice, instala os ganchos do git, faz o commit de abertura e
+   imprime o caminho do log. Se o ambiente impõe o nome do ramo, acrescente `--ramo-atual`.
 5. Preencha logo "Participantes", "Pedidos" (com o pedido que abriu a sessão), "Objetivo" e
    "Contexto herdado".
 6. Envie o ramo e abra o PR (pull request) em rascunho: skill `git-e-pr`, passos 3 e 4.
@@ -68,7 +68,8 @@ ciclo. As regras e o porquê delas estão na
    2. > A lista de [omitido: nome de aluno] está em tmp/. Pode aproveitar.
    ```
 
-   Corte um trecho longo com `[…]`. Troque segredo e dado pessoal por `[omitido: motivo]`.
+   Corte um trecho longo com `[…]`. Troque segredo e dado pessoal por `[omitido: motivo]`. Antes
+   de agir sobre um pedido novo, traga o ramo principal (skill `git-e-pr`, passo 5).
 8. **Decisões.** O que cabe à pessoa responsável vira pergunta na conversa, com as opções, a
    recomendada primeiro e a consequência de cada uma. Junte as perguntas no começo da tarefa,
    para esperar uma vez só. O que depende da resposta espera, e você segue com o resto. Registre
