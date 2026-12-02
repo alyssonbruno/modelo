@@ -1,0 +1,81 @@
+# Fonte única das dependências e da configuração das ferramentas.
+# Para mudar uma dependência, use `uv add` ou `uv remove` (skill uv): eles
+# atualizam este arquivo e o uv.lock juntos. Não edite o uv.lock à mão.
+
+[project]
+name = "modelo"
+version = "0"
+description = "Modelo de repositório para trabalhar com agentes de IA: skills, ADRs, logs de sessão, testes e guard rails"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    # Lê o Markdown em tokens para a geração de PDF (skill gerar-pdf).
+    "markdown-it-py>=3,<5",
+    # Lê PDF: texto por página, metadados e páginas (skill ler-pdf).
+    "pypdf>=6,<8",
+    # Lê o cabeçalho YAML das skills nas verificações.
+    "pyyaml>=6,<7",
+    # Gera PDF sem programa externo (skill gerar-pdf).
+    "reportlab>=4.4,<6",
+]
+
+[dependency-groups]
+# Instalado por padrão pelo `uv sync`.
+dev = [
+    "pre-commit>=4,<5",
+    "pytest>=8,<10",
+    "ruff>=0.9",
+]
+# Opcional: `uv sync --group tabelas`. Extrai tabelas de PDF (skill ler-pdf).
+tabelas = [
+    "pdfplumber>=0.11,<0.12",
+]
+
+[tool.uv]
+# O repositório não é um pacote instalável: o uv só gerencia o ambiente (.venv).
+package = false
+required-version = ">=0.11"
+
+# Valores que as ferramentas de tools/ e as verificações leem. As ADRs dizem o
+# mecanismo e apontam para cá; mudar um valor destes não pede ADR nova.
+[tool.modelo]
+# Ramos que só mudam por pull request mesclado pela pessoa responsável.
+ramos_protegidos = ["main"]
+# Prefixo do ramo que `tools/sessao.py abrir` cria.
+prefixo_do_ramo_de_sessao = "sessao/"
+# Teto do AGENTS.md: ele é índice, e o detalhe mora nas skills, ADRs e documentos.
+instrucoes_max_bytes = 8000
+instrucoes_max_colunas = 160
+# Teto do painel de estado: ele é retrato do agora, e o histórico fica nos logs.
+estado_max_linhas = 150
+# Teto do corpo de cada SKILL.md (recomendação da especificação de skills).
+skill_max_linhas = 500
+# Teto do título no nome do arquivo de uma ADR (nomes longos quebram em alguns sistemas).
+adr_slug_max = 60
+# Tipos aceitos na primeira linha da mensagem de commit.
+tipos_de_commit = [
+    "feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert",
+]
+# Domínios e terminações reservados para exemplos, aceitos na verificação de dados pessoais.
+dominios_de_exemplo = ["example.com", "example.org", "example.net", ".example", ".test", ".invalid"]
+# Pastas que podem ser apagadas sem perda: o que está nelas se recria.
+pastas_descartaveis = [
+    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "build", "dist", "tmp", "saida",
+]
+# Comandos de serviços de hospedagem que mesclam pull request: o agente nunca os roda.
+comandos_de_mesclar = ["gh pr merge", "glab mr merge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+# O repositório não é pacote: sem isto, os testes não importam `tools`.
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# O código e os textos são em português, com acentos: estas regras acusariam cada um.
+ignore = ["RUF001", "RUF002", "RUF003"]

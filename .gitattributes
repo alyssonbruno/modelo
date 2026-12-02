@@ -1,0 +1,16 @@
+# Texto sempre com fim de linha LF, em qualquer sistema: os arquivos gerados e os
+# testes de "gerado em dia" não mudam entre Linux, macOS e Windows.
+* text=auto eol=lf
+
+# Binários: sem conversão de fim de linha e sem diff de texto.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.ttf binary

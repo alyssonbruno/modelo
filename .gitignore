@@ -1,0 +1,23 @@
+# Ambiente e caches (o uv recria com `uv sync`)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Segredos: só o arquivo de exemplo, com nomes e valores falsos, entra no repositório
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Entrada e saída locais: o que a pessoa entrega à sessão e o que se gera
+tmp/
+saida/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
