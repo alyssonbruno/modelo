@@ -17,7 +17,11 @@ Os commits desta sessão levam o rodapé `Sessao: 2026-12-02-01`.
    os pedidos com as palavras de quem pediu
    ([ADR 0002](../adr/0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md)).
 
-Não houve outros pedidos. As respostas dele às perguntas da sessão estão em "Decisões e porquês".
+2. Durante a sessão, com o trabalho em andamento:
+
+   > Crie um contorno para o caso do uv nem o terminal estarem disponíveis
+
+As respostas dele às perguntas da sessão estão em "Decisões e porquês".
 
 ## Objetivo
 

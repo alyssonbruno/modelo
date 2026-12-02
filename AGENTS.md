@@ -16,6 +16,7 @@ próxima sessão, e o que está registrado aqui vale mais que a memória do agen
 | Por que algo é como é (só as `Aceita` valem) | [`docs/adr/`](docs/adr/README.md) |
 | O que você pode e o que não pode fazer | [`docs/processo/guard-rails.md`](docs/processo/guard-rails.md) |
 | Como fazer uma tarefa | a skill da tabela abaixo |
+| O que fazer sem o uv ou sem terminal | [`docs/processo/contornos.md`](docs/processo/contornos.md) |
 | Quem são os autores das ideias usadas aqui | [`CREDITOS.md`](CREDITOS.md) |
 
 ## Skills
@@ -85,6 +86,9 @@ uv run python tools/verificar.py           # as verificações do repositório
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
+Sem o uv, troque `uv run python` por `python`. Sem terminal, siga o procedimento à mão. Os dois
+casos estão em `docs/processo/contornos.md`.
+
 ## Mapa
 
 ```text
@@ -92,7 +96,7 @@ AGENTS.md         esta porta
 .agents/skills/   procedimentos, um por pasta
 docs/adr/         decisões estruturais, com índice
 docs/sessoes/     logs de sessão, painel de estado e índice
-docs/processo/    guard rails, proteção do ramo principal e como adotar o modelo
+docs/processo/    guard rails, contornos, proteção do ramo principal e como adotar o modelo
 tools/            ferramentas de sessão, de ADR, de índice, de verificação e de proteção
 tools/excecoes/   exceções das verificações, cada uma com o motivo
 tests/            testes das ferramentas e da própria estrutura

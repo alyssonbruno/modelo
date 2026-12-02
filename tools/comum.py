@@ -5,7 +5,10 @@ a leitura dos logs de sessão e das ADRs, e o contrato das verificações
 (`Achado` e `Contexto`). As ferramentas e as verificações importam daqui para
 que cada regra de formato exista num lugar só.
 
-Depende da biblioteca padrão e do PyYAML.
+Roda só com a biblioteca padrão do Python, para as ferramentas de processo
+funcionarem onde o uv não está disponível (docs/processo/contornos.md). Se o
+PyYAML estiver instalado, é ele que lê os cabeçalhos YAML; senão, um leitor
+simples cobre o que os cabeçalhos das skills usam.
 """
 
 from __future__ import annotations
@@ -19,8 +22,6 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
-
-import yaml
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -191,7 +192,8 @@ def git(*args: str, raiz: Path = RAIZ, conferir: bool = True) -> str:
     )
     if conferir and resultado.returncode != 0:
         comando = " ".join(["git", *args])
-        raise ErroDeUso(f"`{comando}` falhou: {resultado.stderr.strip() or resultado.stdout.strip()}")
+        detalhe = resultado.stderr.strip() or resultado.stdout.strip()
+        raise ErroDeUso(f"`{comando}` falhou: {detalhe}")
     return resultado.stdout.rstrip("\n")
 
 
@@ -298,15 +300,101 @@ def frontmatter(texto: str) -> tuple[dict[str, object] | None, str, int]:
         return None, texto, 1
     for indice in range(1, len(linhas)):
         if linhas[indice].strip() == "---":
-            bruto = "\n".join(linhas[1:indice])
-            try:
-                dados = yaml.safe_load(bruto)
-            except yaml.YAMLError:
-                dados = None
-            if not isinstance(dados, dict):
-                dados = None
+            dados = ler_yaml("\n".join(linhas[1:indice]))
             return dados, "\n".join(linhas[indice + 1 :]), indice + 2
     return None, texto, 1
+
+
+def ler_yaml(bruto: str) -> dict[str, object] | None:
+    """Lê um mapa YAML. Devolve None se o texto não for um mapa válido.
+
+    Usa o PyYAML quando ele está instalado. Sem ele, usa `yaml_simples`.
+    """
+    try:
+        import yaml
+    except ImportError:
+        return yaml_simples(bruto)
+    try:
+        dados = yaml.safe_load(bruto)
+    except yaml.YAMLError:
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+_RE_CHAVE_YAML = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_-]*):(?:\s+(.*))?$")
+
+
+def _escalar_yaml(valor: str) -> str | None:
+    """Valor de uma linha `chave: valor`. None se a linha não for YAML válido."""
+    valor = valor.strip()
+    if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+        miolo = valor[1:-1]
+        return miolo.replace("''", "'") if valor[0] == "'" else miolo.replace('\\"', '"')
+    if valor[:1] in ("[", "{", "&", "*", "!", "%", "@", "`", '"', "'"):
+        return None  # sequências, mapas em linha, âncoras e aspas abertas: fora do leitor simples
+    valor = re.sub(r"\s+#.*$", "", valor)
+    if ": " in valor or valor.endswith(":"):
+        return None  # ": " num valor sem aspas é erro de YAML: o PyYAML também recusa
+    return valor
+
+
+def yaml_simples(bruto: str) -> dict[str, object] | None:
+    """Leitor de reserva para os cabeçalhos das skills, sem dependência externa.
+
+    Cobre o que esses cabeçalhos usam: `chave: valor` (com ou sem aspas), texto em
+    bloco (`>`, `>-`, `|`, `|-`), valor que continua nas linhas seguintes e um
+    nível de mapa aninhado (`metadata:`). O que ele não entende devolve None, do
+    mesmo jeito que um YAML inválido.
+    """
+    dados: dict[str, object] = {}
+    linhas = bruto.split("\n")
+    indice = 0
+    while indice < len(linhas):
+        linha = linhas[indice]
+        indice += 1
+        if not linha.strip() or linha.lstrip().startswith("#"):
+            continue
+        if linha[0] in " \t":
+            return None  # linha recuada sem chave que a abra
+        achou = _RE_CHAVE_YAML.match(linha.rstrip())
+        if not achou:
+            return None
+        chave, valor = achou.group(1), (achou.group(2) or "").strip()
+        # As linhas recuadas que vêm a seguir pertencem a esta chave.
+        bloco: list[str] = []
+        while indice < len(linhas) and (not linhas[indice].strip() or linhas[indice][0] in " \t"):
+            bloco.append(linhas[indice])
+            indice += 1
+        while bloco and not bloco[-1].strip():
+            bloco.pop()
+        if re.fullmatch(r"[>|][+-]?", valor):
+            recuo = min((len(x) - len(x.lstrip()) for x in bloco if x.strip()), default=0)
+            partes = [x[recuo:] if x.strip() else "" for x in bloco]
+            if valor[0] == "|":
+                texto_do_bloco = "\n".join(partes)
+            else:
+                paragrafos = "\n".join(partes).split("\n\n")
+                texto_do_bloco = "\n".join(" ".join(p.split("\n")) for p in paragrafos)
+            dados[chave] = texto_do_bloco if valor.endswith("-") else texto_do_bloco + "\n"
+        elif not valor and bloco:
+            aninhado: dict[str, object] = {}
+            for sub in bloco:
+                if not sub.strip() or sub.lstrip().startswith("#"):
+                    continue
+                achou_sub = _RE_CHAVE_YAML.match(sub.strip())
+                valor_sub = _escalar_yaml(achou_sub.group(2) or "") if achou_sub else None
+                if valor_sub is None:
+                    return None
+                aninhado[achou_sub.group(1)] = valor_sub
+            dados[chave] = aninhado
+        else:
+            continuacao = [x.strip() for x in bloco if x.strip()]
+            inteiro = " ".join([valor, *continuacao]) if continuacao else valor
+            escalar = _escalar_yaml(inteiro) if inteiro else ""
+            if escalar is None:
+                return None
+            dados[chave] = escalar if inteiro else None
+    return dados or None
 
 
 _RE_CERCA = re.compile(r"^\s{0,3}(```+|~~~+)")
