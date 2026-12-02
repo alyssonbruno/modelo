@@ -1,0 +1,504 @@
+"""Testes das verificações de proteção: privacidade, segredos, termos e licenças.
+
+Os textos proibidos (um e-mail fora dos domínios de exemplo, um número com
+formato de CPF, um cabeçalho de chave privada, um valor com cara de segredo)
+são montados em tempo de execução, por concatenação. Assim este arquivo não
+dispara as verificações que ele testa quando elas rodam no repositório.
+"""
+
+from __future__ import annotations
+
+from email.message import Message
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from tests.conftest import RAIZ, escrever, git
+from tools import verificar
+from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
+from tools.verificacoes import licencas, privacidade, segredos, termos
+
+MODULOS = [privacidade, segredos, termos, licencas]
+
+ARROBA = "@"
+EMAIL_DE_VERDADE = "fulana.silva" + ARROBA + "empresa-de-verdade" + ".com.br"
+# Dígitos verificadores errados de propósito: o número não é CPF de ninguém.
+FORMATO_DE_CPF = ".".join(("000", "111", "222")) + "-" + "99"
+TRACOS = "-" * 5
+CABECALHO_DE_CHAVE = TRACOS + "BEGIN " + "RSA " + "PRIVATE " + "KEY" + TRACOS
+VALOR_LONGO = "q7Xw2" + "Lm9Zp4" + "Rt8Kv"
+TERMO = "Zorblax"  # palavra inventada, para os testes de termos
+
+
+def achados_de(modulo, raiz: Path) -> list[Achado]:
+    return modulo.verificar(Contexto(raiz=raiz))
+
+
+def excecao(raiz: Path, modulo, linha: str) -> None:
+    escrever(raiz, f"{PASTA_EXCECOES}/{modulo.NOME}.txt", f"# cabeçalho\n{linha}\n")
+
+
+def atribuicao(nome: str, sinal: str = " = ", aspa: str = '"') -> str:
+    """Linha que atribui o valor longo a um nome, montada só aqui."""
+    return nome + sinal + aspa + VALOR_LONGO + aspa
+
+
+# --------------------------------------------------------------------------
+# O contrato e o repositório de verdade
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("modulo", MODULOS, ids=lambda m: m.NOME)
+def test_modulo_segue_o_contrato_e_tem_arquivo_de_excecoes(modulo):
+    assert modulo in verificar.modulos()
+    assert modulo.DESCRICAO
+    assert not getattr(modulo, "PRECISA_DE_BASE", False)
+    cabecalho = (RAIZ / PASTA_EXCECOES / f"{modulo.NOME}.txt").read_text(encoding="utf-8")
+    linhas = [linha for linha in cabecalho.split("\n") if linha.strip()]
+    assert linhas, "o arquivo de exceções abre com um cabeçalho"
+    assert all(linha.startswith("#") for linha in linhas), "o modelo nasce sem exceções"
+    assert "Chave:" in cabecalho
+    assert "Não serve para:" in cabecalho
+
+
+@pytest.mark.parametrize("modulo", MODULOS, ids=lambda m: m.NOME)
+def test_repositorio_de_verdade_passa(modulo):
+    reprovacoes = [a for a in achados_de(modulo, RAIZ) if a.nivel == REPROVOU]
+    assert reprovacoes == []
+
+
+def test_lista_de_termos_do_modelo_nasce_vazia():
+    assert termos.ler_termos(RAIZ) == ({}, [])
+    assert (RAIZ / termos.ARQUIVO_DE_TERMOS).read_text(encoding="utf-8").startswith("#")
+
+
+# --------------------------------------------------------------------------
+# privacidade
+# --------------------------------------------------------------------------
+
+
+def test_privacidade_passa_com_enderecos_de_exemplo(repo):
+    escrever(
+        repo,
+        "docs/contato.md",
+        "Escreva para pessoa@example.com ou para aluna@escola.example.\n"
+        "Nos testes: maquina@servico.test e outra@correio.example.org.\n",
+    )
+    assert achados_de(privacidade, repo) == []
+
+
+def test_privacidade_reprova_email_fora_dos_dominios_de_exemplo(repo):
+    escrever(repo, "docs/contato.md", f"# Contato\n\nFale com {EMAIL_DE_VERDADE}.\n")
+    [achado] = achados_de(privacidade, repo)
+    assert achado.nivel == REPROVOU
+    assert achado.verificacao == "privacidade"
+    assert (achado.arquivo, achado.linha) == ("docs/contato.md", 3)
+    assert EMAIL_DE_VERDADE in achado.mensagem
+    assert f"docs/contato.md:{EMAIL_DE_VERDADE} | motivo" in achado.conserto
+
+
+def test_privacidade_reprova_sequencia_com_formato_de_cpf(repo):
+    escrever(repo, "dados/lista.csv", f"nome,documento\nPessoa de Teste,{FORMATO_DE_CPF}\n")
+    [achado] = achados_de(privacidade, repo)
+    assert achado.nivel == REPROVOU
+    assert (achado.arquivo, achado.linha) == ("dados/lista.csv", 2)
+    assert FORMATO_DE_CPF in achado.mensagem
+
+
+def test_privacidade_nao_confunde_numero_maior_com_cpf(repo):
+    escrever(repo, "docs/numeros.md", f"9.{FORMATO_DE_CPF}\n{FORMATO_DE_CPF}0\nddd.ddd.ddd-dd\n")
+    assert achados_de(privacidade, repo) == []
+
+
+def test_privacidade_junta_o_mesmo_trecho_num_achado_so(repo):
+    linha = f"contato: {EMAIL_DE_VERDADE}\n"
+    escrever(repo, "docs/equipe.md", linha + "\n" + linha + linha)
+    [achado] = achados_de(privacidade, repo)
+    assert achado.linha == 1
+    assert "em 3 linhas deste arquivo: 1, 3, 4" in achado.mensagem
+
+
+def test_privacidade_ignora_escape_de_codigo_e_usuario_de_servico(repo):
+    inclusao = "\\n" + ARROBA + "AGENTS.md"
+    remoto = "git" + ARROBA + "hospedagem-qualquer.com" + ":grupo/projeto.git"
+    escrever(repo, "tests/test_exemplo.py", f'texto = "{inclusao}"\nremoto = "{remoto}"\n')
+    assert achados_de(privacidade, repo) == []
+
+
+def test_privacidade_excecao_com_motivo_libera_e_sem_motivo_nao(repo):
+    escrever(repo, "docs/contato.md", f"Fale com {EMAIL_DE_VERDADE}.\n")
+    excecao(repo, privacidade, f"docs/contato.md:{EMAIL_DE_VERDADE}")
+    assert len(achados_de(privacidade, repo)) == 1
+    excecao(repo, privacidade, f"docs/contato.md:{EMAIL_DE_VERDADE} | canal público de atendimento")
+    assert achados_de(privacidade, repo) == []
+
+
+def test_privacidade_nao_confere_gerados_excecoes_nem_copias_de_ponte(repo):
+    texto = f"{EMAIL_DE_VERDADE}\n{FORMATO_DE_CPF}\n"
+    for caminho in (
+        "uv.lock",
+        "requirements.txt",
+        "requirements-dev.txt",
+        f"{PASTA_EXCECOES}/outra.txt",
+        ".ferramenta/skills/exemplo/SKILL.md",
+    ):
+        escrever(repo, caminho, texto)
+    escrever(repo, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
+    assert achados_de(privacidade, repo) == []
+    escrever(repo, "docs/requirements.md", texto)
+    assert {a.arquivo for a in achados_de(privacidade, repo)} == {"docs/requirements.md"}
+
+
+@pytest.mark.parametrize(
+    ("dominio", "esperado"),
+    [
+        ("example.com", True),
+        ("Correio.Example.COM", True),
+        ("escola.example", True),
+        ("servico.test", True),
+        ("naoexample.com", False),
+        ("example.com.br", False),
+        ("exemplo.edu.br", False),
+    ],
+)
+def test_dominio_de_exemplo(dominio, esperado):
+    aceitos = ["example.com", ".example", ".test"]
+    assert privacidade.dominio_de_exemplo(dominio, aceitos) is esperado
+
+
+# --------------------------------------------------------------------------
+# segredos
+# --------------------------------------------------------------------------
+
+
+def test_segredos_passa_com_referencias_e_exemplos_obvios(repo):
+    escrever(
+        repo,
+        "docs/configuracao.md",
+        "\n".join(
+            [
+                'senha = "<sua-senha-aqui>"',
+                'api_key = "${CHAVE_DO_SERVICO}"',
+                'password = "changeme-agora-123"',
+                'token = os.environ["TOKEN_DE_ACESSO"]',
+                'token_type = "paragraph_open"',
+                'secret = "abc123"',
+                'if token == "' + VALOR_LONGO + '":',
+                "Use o cabeçalho " + TRACOS + "BEGIN ... PRIVATE " + "KEY" + TRACOS + ".",
+                "",
+            ]
+        ),
+    )
+    escrever(repo, ".env.example", "TOKEN_DO_SERVICO=troque-por-um-valor\n")
+    assert achados_de(segredos, repo) == []
+
+
+def test_segredos_reprova_cabecalho_de_chave_privada(repo):
+    escrever(repo, "config/chave.txt", f"comentário\n{CABECALHO_DE_CHAVE}\nMIIB\n")
+    [achado] = achados_de(segredos, repo)
+    assert achado.nivel == REPROVOU
+    assert achado.verificacao == "segredos"
+    assert (achado.arquivo, achado.linha) == ("config/chave.txt", 2)
+    assert "chave privada" in achado.mensagem
+    assert "config/chave.txt:2 | motivo" in achado.conserto
+
+
+@pytest.mark.parametrize(
+    "linha",
+    [
+        atribuicao("senha"),
+        atribuicao("API_TOKEN", sinal=": str = "),
+        atribuicao('"api_key"', sinal=": "),
+        atribuicao('config["password"]', aspa="'"),
+        atribuicao("  client_secret", sinal=": "),
+        atribuicao("export SEGREDO_DO_SERVICO", sinal="="),
+    ],
+)
+def test_segredos_reprova_atribuicao_de_valor_longo_sem_mostrar_o_valor(repo, linha):
+    escrever(repo, "app/ajustes.txt", f"# ajustes\n\n{linha}\n")
+    [achado] = achados_de(segredos, repo)
+    assert achado.nivel == REPROVOU
+    assert (achado.arquivo, achado.linha) == ("app/ajustes.txt", 3)
+    assert VALOR_LONGO not in achado.mensagem + achado.conserto
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        (VALOR_LONGO, True),
+        ("a1" + "B2c3D4e5F6" + "g7", True),
+        ("curto1", False),
+        ("somenteletrasminusculas", False),
+        ("000000000000000000", False),
+        ("<seu-token-de-acesso-1>", False),
+        ("${TOKEN_DO_SERVICO_1}", False),
+        ("https://servico.example/token/1", False),
+        ("valor-de-exemplo-123", False),
+    ],
+)
+def test_parece_segredo(valor, esperado):
+    assert segredos.parece_segredo(valor) is esperado
+
+
+def test_segredos_reprova_arquivo_env_e_aceita_o_de_exemplo(repo):
+    escrever(repo, ".env", "NOME=valor\n")
+    escrever(repo, "servico/.env.local", "NOME=valor\n")
+    escrever(repo, ".env.example", "NOME=valor-ficticio\n")
+    achados = achados_de(segredos, repo)
+    assert [(a.nivel, a.arquivo, a.linha) for a in achados] == [
+        (REPROVOU, ".env", None),
+        (REPROVOU, "servico/.env.local", None),
+    ]
+    assert "git rm --cached .env" in achados[0].conserto
+
+
+def test_segredos_nao_ve_o_env_que_o_git_ignora(repo):
+    escrever(repo, ".gitignore", ".env\n")
+    escrever(repo, ".env", "NOME=valor\n")
+    assert achados_de(segredos, repo) == []
+    git(repo, "add", "--force", ".env")
+    assert [a.arquivo for a in achados_de(segredos, repo)] == [".env"]
+
+
+def test_segredos_excecao_por_linha_e_por_arquivo(repo):
+    escrever(repo, "docs/exemplo.md", f"{atribuicao('token')}\n{CABECALHO_DE_CHAVE}\n")
+    escrever(repo, ".env", "NOME=valor\n")
+    assert len(achados_de(segredos, repo)) == 3
+    escrever(
+        repo,
+        f"{PASTA_EXCECOES}/segredos.txt",
+        "docs/exemplo.md:1 | valor de demonstração, sem uso em serviço algum\n"
+        ".env | só nomes de serviço, sem segredo\n"
+        "docs/exemplo.md:2\n",
+    )
+    [achado] = achados_de(segredos, repo)
+    assert (achado.arquivo, achado.linha) == ("docs/exemplo.md", 2)
+
+
+def test_segredos_nao_confere_copias_de_ponte(repo):
+    escrever(repo, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
+    escrever(repo, ".ferramenta/skills/exemplo/SKILL.md", f"{CABECALHO_DE_CHAVE}\n")
+    assert achados_de(segredos, repo) == []
+
+
+# --------------------------------------------------------------------------
+# termos
+# --------------------------------------------------------------------------
+
+
+def lista_de_termos(raiz: Path, *linhas: str) -> None:
+    escrever(raiz, termos.ARQUIVO_DE_TERMOS, "# cabeçalho\n" + "".join(f"{x}\n" for x in linhas))
+
+
+def test_termos_passa_sem_lista_e_com_lista_vazia(repo):
+    escrever(repo, "docs/texto.md", f"O cliente {TERMO} pediu um relatório.\n")
+    assert achados_de(termos, repo) == []
+    lista_de_termos(repo)
+    assert achados_de(termos, repo) == []
+
+
+def test_termos_reprova_sem_diferenciar_maiusculas_e_por_palavra_inteira(repo):
+    lista_de_termos(repo, f"{TERMO} | cliente; o contrato proíbe citar o nome")
+    escrever(
+        repo,
+        "docs/texto.md",
+        "\n".join(
+            [
+                "# Relatório",
+                f"O cliente {TERMO.upper()} pediu um relatório.",
+                f"cliente_{TERMO.lower()} = 1",
+                f"Os {TERMO.lower()}ianos e a super{TERMO.lower()} não contam.",
+                "",
+            ]
+        ),
+    )
+    [achado] = achados_de(termos, repo)
+    assert achado.nivel == REPROVOU
+    assert achado.verificacao == "termos"
+    assert (achado.arquivo, achado.linha) == ("docs/texto.md", 2)
+    assert f'"{TERMO}"' in achado.mensagem
+    assert "em 2 linhas deste arquivo: 2, 3" in achado.mensagem
+    assert "o contrato proíbe citar o nome" in achado.mensagem
+    assert f"docs/texto.md:{TERMO} | motivo" in achado.conserto
+
+
+def test_termos_acha_termo_composto_partido_pela_quebra_de_linha(repo):
+    lista_de_termos(repo, "Empresa Fictícia | cliente", "Empresa | palavra sozinha")
+    escrever(repo, "docs/texto.md", "Contrato com a Empresa\nFictícia de software.\n")
+    [achado] = achados_de(termos, repo)
+    assert achado.linha == 1
+    assert '"Empresa Fictícia"' in achado.mensagem
+
+
+def test_termos_reprova_termo_no_caminho_do_arquivo(repo):
+    lista_de_termos(repo, f"{TERMO} | cliente")
+    escrever(repo, f"docs/{TERMO.lower()}-contrato.md", "Texto sem o nome.\n")
+    [achado] = achados_de(termos, repo)
+    assert achado.nivel == REPROVOU
+    assert (achado.arquivo, achado.linha) == (f"docs/{TERMO.lower()}-contrato.md", None)
+    assert "caminho do arquivo" in achado.mensagem
+
+
+def test_termos_excecao_vale_para_um_arquivo_so(repo):
+    lista_de_termos(repo, f"{TERMO} | cliente")
+    escrever(repo, "CREDITOS.md", f"Ideia de {TERMO}.\n")
+    escrever(repo, "README.md", f"Feito para {TERMO}.\n")
+    excecao(repo, termos, f"CREDITOS.md:{TERMO.lower()} | o crédito exige citar o nome")
+    assert [a.arquivo for a in achados_de(termos, repo)] == ["README.md"]
+
+
+def test_termos_reprova_linha_sem_motivo_e_nao_confere_a_propria_lista(repo):
+    lista_de_termos(repo, f"{TERMO} | cliente", "OutroNome")
+    escrever(repo, "docs/texto.md", "Texto com OutroNome.\n")
+    [achado] = achados_de(termos, repo)
+    assert achado.nivel == REPROVOU
+    assert (achado.arquivo, achado.linha) == (termos.ARQUIVO_DE_TERMOS, 3)
+    assert "termo | motivo" in achado.conserto
+
+
+# --------------------------------------------------------------------------
+# licencas
+# --------------------------------------------------------------------------
+
+CLASSIFICADOR_GPL = "License :: OSI Approved :: GNU General Public License v3 (GPLv3)"
+CLASSIFICADOR_LGPL = (
+    "License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)"
+)
+CLASSIFICADOR_MIT = "License :: OSI Approved :: MIT License"
+TEXTO_PERMISSIVO = (
+    "Copyright (c) Pessoa de Teste\n\nPermission is hereby granted, free of charge...\n"
+    + "linha do corpo da licença\n" * 20
+    + "This license is compatible with the GNU General Public License.\n"
+)
+
+
+def distribuicao(nome, *, expressao=None, licenca=None, classificadores=(), versao="1.0"):
+    """Distribuição de mentira, com os metadados no formato do `importlib.metadata`."""
+    metadados = Message()
+    metadados["Name"] = nome
+    metadados["Version"] = versao
+    if expressao is not None:
+        metadados["License-Expression"] = expressao
+    if licenca is not None:
+        metadados["License"] = licenca
+    for classificador in classificadores:
+        metadados["Classifier"] = classificador
+    return SimpleNamespace(metadata=metadados)
+
+
+def test_licencas_passa_com_licencas_permissivas():
+    instaladas = [
+        distribuicao("a", expressao="MIT"),
+        distribuicao("b", expressao="Apache-2.0 OR BSD-3-Clause"),
+        distribuicao("c", licenca="BSD-3-Clause, Apache-2.0, dependency licenses"),
+        distribuicao("d", classificadores=["Programming Language :: Python", CLASSIFICADOR_MIT]),
+        distribuicao("e", licenca="PSF-2.0 (GPL-compatible)"),
+        distribuicao("f", licenca=TEXTO_PERMISSIVO),
+    ]
+    assert licencas.avaliar(instaladas) == []
+
+
+@pytest.mark.parametrize(
+    "campos",
+    [
+        {"expressao": "GPL-3.0-or-later"},
+        {"expressao": "LGPL-2.1-only"},
+        {"expressao": "AGPL-3.0-only"},
+        {"expressao": "MIT AND GPL-2.0-only"},
+        {"expressao": "GPL-2.0-only OR LGPL-3.0-only"},
+        {"expressao": "GPL-2.0-only WITH Classpath-exception-2.0"},
+        {"licenca": "GPLv2+"},
+        {"licenca": "GNU Affero General Public License v3"},
+        {"licenca": "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n" + "texto\n" * 50},
+        {"licenca": "MIT", "classificadores": [CLASSIFICADOR_MIT, CLASSIFICADOR_GPL]},
+        {"classificadores": [CLASSIFICADOR_LGPL]},
+    ],
+    ids=str,
+)
+def test_licencas_reprova_a_familia_gpl(campos):
+    [achado] = licencas.avaliar([distribuicao("Pacote_Copyleft", versao="2.5", **campos)])
+    assert achado.nivel == REPROVOU
+    assert achado.verificacao == "licencas"
+    assert achado.arquivo == "pyproject.toml"
+    assert "Pacote_Copyleft 2.5" in achado.mensagem
+    assert "pacote-copyleft | motivo" in achado.conserto
+
+
+@pytest.mark.parametrize(
+    "expressao",
+    [
+        "MIT OR GPL-2.0-or-later",
+        "GPL-3.0-only OR (Apache-2.0 AND BSD-3-Clause)",
+        "GPL-2.0-only WITH Classpath-exception-2.0 OR MIT",
+    ],
+)
+def test_licencas_avisa_quando_o_or_oferece_alternativa(expressao):
+    [achado] = licencas.avaliar([distribuicao("pacote-duplo", expressao=expressao)])
+    assert achado.nivel == AVISO
+    assert "escolha de licença" in achado.mensagem
+    [no_campo_livre] = licencas.avaliar([distribuicao("pacote-duplo", licenca=expressao)])
+    assert no_campo_livre.nivel == AVISO
+
+
+@pytest.mark.parametrize(
+    "campos", [{}, {"licenca": "UNKNOWN"}, {"classificadores": ["Typing :: Typed"]}]
+)
+def test_licencas_avisa_quando_a_licenca_nao_e_declarada(campos):
+    [achado] = licencas.avaliar([distribuicao("pacote-mudo", **campos)])
+    assert achado.nivel == AVISO
+    assert "não declara licença" in achado.mensagem
+
+
+def test_licencas_excecao_com_motivo_libera_e_repetida_conta_uma_vez():
+    instaladas = [
+        distribuicao("Pacote_Copyleft", expressao="GPL-3.0-only"),
+        distribuicao("pacote-copyleft", expressao="GPL-3.0-only"),
+        distribuicao("pacote-mudo"),
+    ]
+    assert [a.nivel for a in licencas.avaliar(instaladas)] == [REPROVOU, AVISO]
+    aceitas = {"pacote.copyleft": "metadados errados; é MIT, conferida no arquivo do pacote"}
+    assert [a.nivel for a in licencas.avaliar(instaladas, aceitas)] == [AVISO]
+
+
+@pytest.mark.parametrize(
+    ("expressao", "esperado"),
+    [
+        ("MIT OR GPL-3.0-only", True),
+        ("GPL-3.0-only OR MIT", True),
+        ("GPL-3.0-only AND MIT", False),
+        ("(GPL-3.0-only OR MIT) AND LGPL-2.1-only", False),
+        ("(GPL-3.0-only OR MIT) AND (LGPL-2.1-only OR BSD-2-Clause)", True),
+        ("GNU General Public License v2 OR LATER", False),
+        ("GPL-3.0-only OR (MIT", True),
+        ("GPL-3.0-only) OR MIT", False),
+        ("GPL-3.0-only OR", False),
+    ],
+)
+def test_tem_alternativa(expressao, esperado):
+    assert licencas.tem_alternativa(expressao) is esperado
+
+
+def test_licencas_verificar_le_o_ambiente_e_as_excecoes(repo, monkeypatch):
+    instaladas = [
+        distribuicao("pacote-livre", expressao="MIT"),
+        distribuicao("pacote-copyleft", expressao="GPL-3.0-only"),
+        distribuicao("pacote-mudo"),
+    ]
+    monkeypatch.setattr(licencas, "em_ambiente_virtual", lambda: True)
+    monkeypatch.setattr(licencas.metadata, "distributions", lambda: iter(instaladas))
+    assert [a.nivel for a in achados_de(licencas, repo)] == [REPROVOU, AVISO]
+    excecao(repo, licencas, "pacote-mudo | é MIT, conferida no arquivo de licença do pacote")
+    assert [a.nivel for a in achados_de(licencas, repo)] == [REPROVOU]
+
+
+def test_licencas_fora_de_ambiente_virtual_avisa_que_nao_conferiu(repo, monkeypatch):
+    def nao_deve_ler():
+        raise AssertionError("fora do ambiente virtual, os pacotes do sistema não são lidos")
+
+    monkeypatch.setattr(licencas, "em_ambiente_virtual", lambda: False)
+    monkeypatch.setattr(licencas.metadata, "distributions", nao_deve_ler)
+    [achado] = achados_de(licencas, repo)
+    assert achado.nivel == AVISO
+    assert "não foram conferidas" in achado.mensagem
+    assert "docs/processo/contornos.md" in achado.conserto

@@ -1,0 +1,24 @@
+# Termos vetados: nomes que nunca podem aparecer neste repositório.
+# Quem lê esta lista é a verificação `termos` (tools/verificacoes/termos.py).
+#
+# Formato: um termo por linha, `termo | motivo`. O motivo é obrigatório: linha sem motivo não
+# vale e é acusada pela verificação.
+#
+#   Empresa Fictícia | cliente; o contrato proíbe citar o nome
+#   Produto Fictício | marca de terceiro; o texto deve servir a qualquer ferramenta
+#
+# Serve para: nomes de clientes, de pessoas e de marcas que não podem entrar em nenhum arquivo,
+# nem no conteúdo nem no nome do arquivo.
+#
+# Como a verificação compara:
+#   - sem diferenciar maiúsculas de minúsculas;
+#   - por palavra inteira: "lima" não casa com "limão", e casa com "relatorio_lima.md";
+#   - o acento conta: se o nome aparece com e sem acento, escreva as duas formas, uma por linha.
+#
+# Esta lista fica no repositório, à vista de quem o lê. Num repositório público, não escreva
+# aqui um nome que já é segredo por si só: guarde essa lista fora dele.
+#
+# O arquivo que precisa citar um termo (um crédito, uma licença) entra em
+# tools/excecoes/termos.txt, com o motivo.
+#
+# A lista nasce vazia. Quem escreve nela é a pessoa responsável.

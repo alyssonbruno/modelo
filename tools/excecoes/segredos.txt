@@ -1,0 +1,22 @@
+# Exceções da verificação `segredos` (tools/verificacoes/segredos.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: `arquivo:linha`, como o achado mostra.
+#   - arquivo: o caminho a partir da raiz do repositório, com "/".
+#   - linha: o número da linha do achado. Se a linha mudar de lugar, a exceção deixa de valer e a
+#     verificação volta a acusar. É de propósito: alguém olha o trecho de novo.
+#   - para um arquivo `.env` que a pessoa responsável decidiu versionar, a chave é só o caminho.
+#
+#   docs/exemplos/configuracao.md:42 | valor de demonstração, sem uso em serviço algum
+#
+# Serve para: o falso positivo, isto é, o valor que tem cara de segredo e não dá acesso a nada.
+#
+# Não serve para: manter um segredo de verdade no repositório, nem para calar a regra por
+# comodidade. Segredo que entrou num commit enviado está vazado: troque-o na origem. A exceção
+# não desfaz o vazamento.
+#
+# Nunca copie o valor para este arquivo: a chave é o lugar, e o motivo descreve sem repetir.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

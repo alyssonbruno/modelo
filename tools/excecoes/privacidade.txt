@@ -1,0 +1,19 @@
+# Exceções da verificação `privacidade` (tools/verificacoes/privacidade.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: `arquivo:trecho`.
+#   - arquivo: o caminho a partir da raiz do repositório, com "/".
+#   - trecho: o endereço de e-mail ou a sequência com formato de CPF, igual ao que está no
+#     arquivo. A mensagem do achado traz a chave pronta para copiar.
+#
+#   docs/contato.md:<endereço como está no arquivo> | canal público de atendimento
+#
+# Serve para: o falso positivo (um texto que parece e-mail ou CPF e não é) e o endereço público
+# que a pessoa responsável decidiu manter.
+#
+# Não serve para: pôr dado pessoal de verdade no repositório, nem para calar a regra por
+# comodidade. Trocar o dado por um exemplo fictício vem sempre antes de pedir a exceção.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

@@ -1,0 +1,17 @@
+# Exceções da verificação `adr_imutavel` (tools/verificacoes/adr_imutavel.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+# Chave: o nome do arquivo da ADR, por exemplo `0007-titulo-da-decisao.md`.
+#
+# Para que serve: deixar passar a correção do caminho de um link numa ADR já
+# aceita, quando o arquivo apontado mudou de nome. A decisão continua a mesma.
+#
+# O que este arquivo não é: um jeito de mudar o texto de uma decisão aceita sem
+# criar outra ADR. Para mudar a decisão, crie a ADR nova que a substitui por
+# inteiro e revogue a antiga (docs/adr/0001-registrar-decisoes-com-adrs.md).
+#
+# Enquanto a linha existir, qualquer mudança naquele arquivo passa. Por isso ela
+# sai daqui assim que o PR da correção for mesclado. A verificação avisa quando
+# encontra uma exceção sem uso.
+#
+# Quem escreve aqui é a pessoa responsável (tools/excecoes/README.md).

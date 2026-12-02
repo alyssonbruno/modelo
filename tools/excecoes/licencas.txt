@@ -1,0 +1,20 @@
+# Exceções da verificação `licencas` (tools/verificacoes/licencas.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: o nome da distribuição instalada, como o achado mostra. Maiúsculas, "-", "_" e "." não
+# fazem diferença. A exceção vale para qualquer versão da distribuição.
+#
+#   pacote-exemplo | metadados sem licença; é MIT, conferida no arquivo LICENSE do pacote
+#
+# Serve para:
+#   - a distribuição que não declara a licença nos metadados, depois de conferida na fonte;
+#   - a distribuição que oferece escolha de licença, depois de confirmada a opção permissiva;
+#   - a distribuição com metadados errados, depois de conferida na fonte.
+# O motivo diz qual licença vale e onde ela foi conferida.
+#
+# Não serve para: aceitar uma dependência de licença GPL, AGPL ou LGPL, nem para calar a regra
+# por comodidade. Mudar essa regra pede uma ADR nova.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

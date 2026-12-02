@@ -1,0 +1,12 @@
+# Exceções da verificação `commits` (tools/verificacoes/commits.py).
+#
+# Formato: hash | motivo
+# A chave é o começo do hash do commit, com 7 caracteres ou mais (`git log --oneline`).
+#
+# Para que serve: o commit que já foi enviado com a mensagem fora do formato. O histórico
+# não se reescreve, então a mensagem fica como está e o motivo fica registrado aqui.
+#
+# O que este arquivo não é: não serve para pular a conferência da mensagem por comodidade.
+# O commit que ainda não foi enviado se corrige, em vez de entrar aqui.
+#
+# Quem escreve a linha é a pessoa responsável (docs/processo/guard-rails.md, "Exceções").

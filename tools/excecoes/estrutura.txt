@@ -1,0 +1,17 @@
+# Exceções da verificação `estrutura` (tools/verificacoes/estrutura.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: o caminho do arquivo ou da pasta que a verificação cobra, a partir da raiz do
+# repositório, com "/", igual ao que o achado mostra.
+#
+#   requirements.txt | este repositório só roda com o uv; a ADR que tirou os contornos diz por quê
+#
+# Serve para: o repositório que adotou o modelo e dispensou de propósito um dos arquivos que ele
+# promete. O motivo aponta a decisão (a ADR ou o log da sessão).
+#
+# Não serve para: deixar passar um arquivo que sumiu por engano, nem para calar a regra por
+# comodidade. O arquivo que as instruções e as skills apontam precisa existir.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).
