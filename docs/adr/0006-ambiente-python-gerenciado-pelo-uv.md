@@ -39,7 +39,7 @@ O uv é o caminho padrão para o ambiente Python deste repositório.
   com o `pyproject.toml`.
 - **Versão do uv:** o mínimo fica em `required-version`, na seção `[tool.uv]`.
 
-Para quem não tem o uv ou não tem terminal, valem os contornos da
+Quem não tem o uv ou não tem terminal segue os contornos, que são assunto da
 [ADR 0012](0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md).
 
 ## Consequências

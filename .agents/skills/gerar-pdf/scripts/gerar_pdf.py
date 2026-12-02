@@ -670,10 +670,10 @@ class Conversor:
             return None
         try:
             largura, altura = ImageReader(str(arquivo)).getSize()
-        except Exception as erro:  # o leitor de imagens levanta tipos variados
+        except Exception:  # o leitor de imagens levanta tipos variados
             self._avisar(
-                f"a imagem {destino!r} não foi incluída: o leitor de imagens não a abriu "
-                f"({erro}). Use PNG ou JPEG"
+                f"a imagem {destino!r} não foi incluída: o arquivo não é uma imagem que o "
+                "conversor leia. Use PNG ou JPEG"
             )
             return None
         largura, altura = largura * PIXEL, altura * PIXEL
