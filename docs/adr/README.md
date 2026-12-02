@@ -12,4 +12,20 @@ escolheu, as consequências e as referências. Para saber o que vale hoje, leia 
 A tabela abaixo é gerada. Não a edite: rode `uv run python tools/indices.py`.
 
 <!-- indice:inicio -->
+
+| Nº | Decisão | Status | Data |
+|----|---------|--------|------|
+| 0001 | [Registrar decisões com ADRs](0001-registrar-decisoes-com-adrs.md) | Aceita | 2026-12-02 |
+| 0002 | [Trabalhar em sessões com log e painel de estado](0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md) | Aceita | 2026-12-02 |
+| 0003 | [Instruções no AGENTS.md e skills em pasta neutra](0003-instrucoes-no-agents-md-e-skills-em-pasta-neutra.md) | Aceita | 2026-12-02 |
+| 0004 | [Um ramo por sessão e só o ramo principal protegido](0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md) | Aceita | 2026-12-02 |
+| 0005 | [Commits convencionais com rodapé de sessão](0005-commits-convencionais-com-rodape-de-sessao.md) | Proposta | 2026-12-02 |
+| 0006 | [Ambiente Python gerenciado pelo uv](0006-ambiente-python-gerenciado-pelo-uv.md) | Aceita | 2026-12-02 |
+| 0007 | [Só dependências de licença permissiva](0007-so-dependencias-de-licenca-permissiva.md) | Proposta | 2026-12-02 |
+| 0008 | [PDF com pypdf e reportlab](0008-pdf-com-pypdf-e-reportlab.md) | Aceita | 2026-12-02 |
+| 0009 | [Guard rails em camadas](0009-guard-rails-em-camadas.md) | Proposta | 2026-12-02 |
+| 0010 | [Licenças do modelo: MIT e CC BY](0010-licencas-do-modelo-mit-e-cc-by.md) | Aceita | 2026-12-02 |
+| 0011 | [Pontes para ferramentas por script neutro](0011-pontes-para-ferramentas-por-script-neutro.md) | Aceita | 2026-12-02 |
+| 0012 | [Contornos para trabalhar sem o uv e sem terminal](0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md) | Proposta | 2026-12-02 |
+
 <!-- indice:fim -->

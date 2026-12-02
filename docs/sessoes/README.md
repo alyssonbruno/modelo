@@ -15,4 +15,9 @@ identificado por `AAAA-MM-DD-NN` (a data e o número da sessão no dia).
 A tabela abaixo é gerada. Não a edite: rode `uv run python tools/indices.py`.
 
 <!-- indice:inicio -->
+
+| Sessão | Tema | Situação |
+|--------|------|----------|
+| [2026-12-02-01](2026-12-02-01-fundacao-do-modelo.md) | Fundação do modelo | aberta |
+
 <!-- indice:fim -->

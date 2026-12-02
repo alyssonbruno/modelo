@@ -1,0 +1,64 @@
+# ADR 0008: PDF com pypdf e reportlab
+
+- **Status:** Aceita
+- **Data:** 2026-12-02
+- **Sessão:** [2026-12-02-01](../sessoes/2026-12-02-01-fundacao-do-modelo.md)
+- **Quem decidiu:** a pessoa responsável, em resposta à pergunta da sessão; a pergunta e as
+  opções estão no log
+
+## Contexto
+
+Quem trabalha com agentes lê PDF de terceiros, como artigos e normas, e entrega documentos em
+PDF. O modelo precisa das duas coisas com o que o `uv sync` instala, igual em Linux, macOS e
+Windows, sem programa externo. Vale também a condição da pessoa responsável de não ter licença
+GPL, cujo alcance a [ADR 0007](0007-so-dependencias-de-licenca-permissiva.md) propõe. Essa
+condição tira da mesa várias bibliotecas conhecidas.
+
+## Opções consideradas
+
+Para ler:
+
+- **pypdf.** Python puro: texto por página, metadados e páginas. Não entrega tabela como tabela.
+  Escolhida.
+- **pdfplumber.** Extrai tabelas e texto com posição. Traz mais dependências. Fica opcional.
+- **Biblioteca ligada a um motor externo, sob AGPL.** Recusada pela licença.
+- **Reconhecimento de caracteres para PDF digitalizado.** Exige programa externo, instalado de
+  um jeito em cada sistema. Fica fora do modelo.
+
+Para gerar:
+
+- **reportlab com markdown-it-py e um conversor próprio.** Sem programa externo. O conversor
+  cobre só o que foi escrito para cobrir. Escolhida.
+- **Bibliotecas com licença copyleft, ou que dependem de uma.** Recusadas pela licença.
+- **Conversores que chamam um programa externo.** Recusados: a instalação muda de sistema para
+  sistema, e os conferidos têm licença copyleft.
+- **Compilador de tipografia.** Tem tipografia melhor e hifenização em português. Não lê
+  Markdown, e pediria outro conversor. Recusado como caminho principal.
+- **Impressão por navegador.** Exige um navegador instalado, que é programa externo. Recusada.
+
+## Decisão
+
+- **Ler:** pypdf, pelo script da skill [`ler-pdf`](../../.agents/skills/ler-pdf/SKILL.md). O
+  pdfplumber entra só para tabelas, num grupo opcional de dependências.
+- **Gerar:** reportlab e markdown-it-py, pelo conversor da skill
+  [`gerar-pdf`](../../.agents/skills/gerar-pdf/SKILL.md). O Markdown é a fonte. O PDF é
+  derivado e não se versiona.
+- As versões moram no [`pyproject.toml`](../../pyproject.toml) e no `uv.lock`.
+
+## Consequências
+
+- O conversor é código deste repositório, com testes. O que ele não sabe converter gera aviso.
+- A tipografia é simples, sem hifenização.
+- PDF digitalizado não é lido: o leitor avisa que a página não tem texto.
+- Texto em colunas e tabela sem borda podem sair embaralhados na leitura.
+- O pacote instalado do reportlab traz um arquivo de fonte sob GPL, que o modelo não usa. A
+  ressalva está na ADR 0007.
+
+## Referências
+
+- Bibliotecas escolhidas: pypdf (BSD-3-Clause), pdfplumber (MIT), reportlab (BSD-3-Clause) e
+  markdown-it-py (MIT). Os endereços estão no [CREDITOS.md](../../CREDITOS.md).
+- Opções recusadas, com a licença conferida em 2026-12-02: PyMuPDF (AGPL-3.0 ou comercial), borb
+  (AGPL-3.0-or-later ou comercial), markdown-pdf (AGPL-3.0-only), fpdf2 (LGPL-3.0-only),
+  xhtml2pdf (exige o svglib, LGPL-3.0-or-later), weasyprint (exige o Pyphen e o Pango), pdfkit
+  (exige o wkhtmltopdf, LGPL-3.0) e typst (Apache-2.0, não lê Markdown).
