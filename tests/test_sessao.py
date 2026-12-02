@@ -446,6 +446,23 @@ def test_situacao_com_dois_logs_abertos_e_nenhum_do_ramo(
     assert LOG in saida and f"{HOJE}-02-segundo-tema.md" in saida
 
 
+def test_situacao_e_encerrar_fora_de_repositorio_git(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    escrever(
+        tmp_path,
+        LOG,
+        f"# Sessão {ID}: Tema\n\n- **Situação:** aberta\n- **Ramo:** `{RAMO}`\n\n"
+        "## Em andamento\n\nNada.\n",
+    )
+    assert sessao.main(["situacao"], raiz=tmp_path) == 0
+    saida = capsys.readouterr().out
+    assert f"ramo: {RAMO} (o ramo atual é `nenhum`)" in saida
+    assert "Nada falta" in saida
+    assert sessao.main(["encerrar", "--rapido"], raiz=tmp_path) == 2
+    assert "não é um repositório git" in capsys.readouterr().err
+
+
 # --------------------------------------------------------------------------
 # encerrar: recusas
 # --------------------------------------------------------------------------
@@ -708,7 +725,7 @@ def test_aviso_das_verificacoes_nao_impede_o_encerramento(
         ("licencas", "", [Achado(AVISO, "licencas", "", "licença não declarada")])
     ]
     assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 0
-    capsys.readouterr()
+    assert "As verificações deixaram 1 aviso(s)" in capsys.readouterr().out
     assert campo(modelo, "Situação") == "encerrada"
 
 

@@ -173,7 +173,7 @@ CABECALHOS = {
     "cerquilha no texto": "name: a\ndescription: Use quando o item for o nº#1 da lista.\n",
     "comentário no fim": "name: a  # o nome da pasta\ndescription: Faz. Use quando X.\n",
     "comentário entre os campos": "# cabeçalho\nname: a\n\n# outro\ndescription: Faz.\n",
-    "bloco dobrado sem fim": "name: a\ndescription: >-\n  Faz isto\n  e aquilo.\n\n  Use quando X.\n",
+    "bloco dobrado sem fim": "name: a\ndescription: >-\n  Faz isto\n  e aquilo.\n\n  Use quando X.",
     "bloco dobrado": "name: a\ndescription: >\n  Faz isto\n  e aquilo.\nlicense: MIT\n",
     "bloco literal": "name: a\ndescription: |\n  Faz isto.\n  Use quando X.\n",
     "bloco literal sem fim": "name: a\ndescription: |-\n  Faz isto.\n  Use quando X.\n",
@@ -231,7 +231,18 @@ def test_ler_yaml_sem_o_pyyaml_usa_o_leitor_de_reserva(monkeypatch: pytest.Monke
 
 
 def test_yaml_simples_le_os_valores_do_cabecalho() -> None:
-    bruto = CABECALHOS["bloco dobrado sem fim"] + CABECALHOS["mapa aninhado"].split("\n", 1)[1]
+    bruto = (
+        "name: a\n"
+        "description: >-\n"
+        "  Faz isto\n"
+        "  e aquilo.\n"
+        "\n"
+        "  Use quando X.\n"
+        "metadata:\n"
+        "  origem: modelo\n"
+        '  versao: "1.0"\n'
+        "license: MIT\n"
+    )
     assert comum.yaml_simples(bruto) == {
         "name": "a",
         "description": "Faz isto e aquilo.\nUse quando X.",
@@ -312,7 +323,8 @@ def test_linhas_fora_de_codigo_com_bloco_que_nao_fecha() -> None:
         ("[`código`](a.md)", [(1, "a.md")]),
         ("[a](#secao) [b](https://example.com/x) [c](mailto:pessoa@example.com)", None),
         ("`[a](a.md)`", []),
-        ("```markdown\n[a](a.md)\n```", []),
+        ("```markdown\n[a](a.md)\n```\nfim", []),
+        ("`<!--` não abre comentário: [a](a.md) -->", [(1, "a.md")]),
         ("~~~\n[a](a.md)\n~~~\n[b](b.md)", [(4, "b.md")]),
         ("<!-- [a](a.md) -->", []),
         ("<!--\n[a](a.md)\n-->\n[b](b.md)", [(4, "b.md")]),
@@ -343,21 +355,24 @@ uv run python tools/exemplo.py  # [no exemplo](exemplo.md)
 """
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="linhas_fora_de_codigo fecha o bloco de quatro crases na cerca de três que está dentro",
-)
 def test_links_markdown_ignora_bloco_dentro_de_bloco() -> None:
     assert comum.links_markdown(BLOCO_DENTRO_DE_BLOCO) == [(1, "antes.md"), (13, "depois.md")]
+    assert list(comum.secoes(BLOCO_DENTRO_DE_BLOCO)) == ["Depois"]
+
+
+def test_cerca_com_texto_depois_nao_fecha_o_bloco() -> None:
+    texto = "```text\ndentro\n```bash\n[ainda dentro](a.md)\n```\n[fora](b.md)\n"
+    assert comum.links_markdown(texto) == [(6, "b.md")]
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="secoes fecha o bloco de quatro crases na cerca de três que está dentro",
+    reason="linhas_fora_de_codigo levanta ValueError quando nenhuma linha fica fora de bloco",
 )
-def test_secoes_ignora_titulo_em_bloco_dentro_de_bloco() -> None:
-    texto = "## Antes\n\n````markdown\n```bash\n## Dentro\n```\n````\n\n## Depois\n"
-    assert list(comum.secoes(texto)) == ["Antes", "Depois"]
+@pytest.mark.parametrize("texto", ["```text\n[a](a.md)\n```", "```text\nbloco que não fecha\n"])
+def test_linhas_fora_de_codigo_com_o_texto_todo_em_bloco(texto: str) -> None:
+    assert comum.linhas_fora_de_codigo(texto) == []
+    assert comum.links_markdown(texto) == []
 
 
 @pytest.mark.parametrize(

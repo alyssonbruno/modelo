@@ -22,6 +22,12 @@ um pacote e o que não está instalado. Fora de um ambiente virtual, os pacotes
 visíveis são os do sistema, que não são dependências deste repositório: a
 verificação não os julga e devolve um aviso de que nada foi conferido.
 
+O resultado vale para o ambiente em uso. As dependências do repositório são
+conferidas quando a verificação roda no ambiente dele: com
+`uv run python tools/verificar.py`, no encerramento da sessão e na integração
+contínua. No gancho do git, o ambiente é o do próprio gancho, que não traz
+essas dependências.
+
 A regra é a da ADR 0007 (docs/adr/). Exceções em tools/excecoes/licencas.txt,
 com o nome da distribuição como chave.
 """

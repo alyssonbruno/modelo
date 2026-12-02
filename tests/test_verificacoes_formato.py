@@ -260,6 +260,14 @@ def test_instrucoes_reprova_caminho_entre_crases_que_nao_existe(com_instrucoes: 
     assert citados == ["tools/sumiu.py", "NAO-EXISTE.md", "docs/vazia/"]
 
 
+def test_instrucoes_le_o_codigo_em_linha_antes_do_comentario(com_instrucoes: Path) -> None:
+    """Um `<!--` entre crases é texto: o que vem depois continua sendo conferido."""
+    texto = INSTRUCOES + "\nTire o `<!-- preencher` e rode `tools/sumiu.py`. <!-- `a/b.md` -->\n"
+    escrever(com_instrucoes, ARQUIVO_INSTRUCOES, texto)
+    achados = reprovacoes(instrucoes.verificar(Contexto(raiz=com_instrucoes)), "instrucoes")
+    assert [(a.linha, a.mensagem.split("`")[1]) for a in achados] == [(9, "tools/sumiu.py")]
+
+
 def test_instrucoes_aceita_nome_sem_pasta_de_arquivo_que_existe(com_instrucoes: Path) -> None:
     escrever(com_instrucoes, ARQUIVO_INSTRUCOES, INSTRUCOES + "\nReescreva o `ESTADO.md`.\n")
     assert instrucoes.verificar(Contexto(raiz=com_instrucoes)) == []

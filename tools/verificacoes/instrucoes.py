@@ -14,9 +14,9 @@ O que confere no arquivo de instruções (`tools.comum.ARQUIVO_INSTRUCOES`):
   link é skill que o agente não acha;
 - todo caminho entre crases que pareça caminho do repositório existe.
 
-"Parece caminho do repositório" o trecho entre crases sem espaço, sem curinga e
-sem marcador de preenchimento (`<nome>`, `*`, `AAAA`, `NNNN`) que termina numa
-das `EXTENSOES` ou que começa por uma pasta que existe na raiz. Um nome sem
+Um trecho entre crases parece caminho do repositório quando não tem espaço,
+curinga nem marcador de preenchimento (`<nome>`, `*`, `AAAA`, `NNNN`) e termina
+numa das `EXTENSOES` ou começa por uma pasta que existe na raiz. Um nome sem
 pasta (`ESTADO.md`) vale se algum arquivo do repositório tem esse nome. Não são
 conferidos: comandos, blocos de código, comentários HTML, caminhos dentro de
 `pastas_descartaveis` (ficam fora do git) e nomes com "/" que não começam por
@@ -43,11 +43,10 @@ from tools.comum import (
     links_markdown,
     sem_comentarios,
 )
+from tools.verificacoes.skills import ARQUIVO_DA_SKILL, pastas_de_skill
 
 NOME = "instrucoes"
 DESCRICAO = "o AGENTS.md cabe no teto, aponta todas as skills e só cita caminhos que existem"
-
-ARQUIVO_DA_SKILL = "SKILL.md"
 
 # Terminações que fazem um trecho entre crases parecer nome de arquivo.
 EXTENSOES = frozenset(
@@ -106,25 +105,23 @@ def caminho_citado(trecho: str, na_raiz: set[str]) -> tuple[str, bool] | None:
     return None
 
 
-def skills_do_repositorio(arquivos: set[str]) -> list[str]:
-    """Nomes das pastas de `.agents/skills/` que têm um SKILL.md, em ordem."""
-    prefixo = f"{PASTA_SKILLS}/"
-    nomes = set()
-    for arquivo in arquivos:
-        if arquivo.startswith(prefixo):
-            partes = arquivo[len(prefixo) :].split("/")
-            if len(partes) == 2 and partes[1] == ARQUIVO_DA_SKILL:
-                nomes.add(partes[0])
-    return sorted(nomes)
-
-
 def _trechos_entre_crases(texto: str) -> list[tuple[int, str]]:
-    """(linha, trecho) de cada código em linha, fora de bloco de código e de comentário."""
-    linhas = sem_comentarios(texto).split("\n")
+    """(linha, trecho) de cada código em linha, fora de bloco de código e de comentário.
+
+    Segue a ordem de `tools.comum.linhas_fora_de_codigo`: o código em linha vale
+    antes do comentário HTML. Um `<!--` entre crases é texto e não abre comentário.
+    """
+    linhas = texto.split("\n")
+    numeros = [numero for numero, _ in linhas_fora_de_codigo(texto)]
+    fora = "\n".join(linhas[numero - 1] for numero in numeros)
+    # Cobre o miolo de cada trecho para os comentários serem achados só fora das crases.
+    coberto = _RE_TRECHO.sub(lambda achou: "`" + "x" * len(achou.group(1)) + "`", fora)
+    sem_comentario = sem_comentarios(coberto)
     trechos = []
-    for numero, _ in linhas_fora_de_codigo(texto):
-        for achou in _RE_TRECHO.finditer(linhas[numero - 1]):
-            trechos.append((numero, achou.group(1).strip()))
+    for achou in _RE_TRECHO.finditer(fora):
+        if sem_comentario[achou.start()] == "`":  # o comentário trocaria a crase por espaço
+            linha = numeros[fora.count("\n", 0, achou.start())]
+            trechos.append((linha, achou.group(1).strip()))
     return trechos
 
 
@@ -167,7 +164,7 @@ def _tamanho(texto: str, config: dict[str, object]) -> list[Achado]:
     return achados
 
 
-def _skills(texto: str, arquivos: set[str]) -> list[Achado]:
+def _skills(ctx: Contexto, texto: str, arquivos: set[str]) -> list[Achado]:
     """Os dois sentidos: toda skill tem link, e todo link para skill existe."""
     achados = []
     apontadas = set()
@@ -188,9 +185,9 @@ def _skills(texto: str, arquivos: set[str]) -> list[Achado]:
                     linha=linha,
                 )
             )
-    for nome in skills_do_repositorio(arquivos):
+    for nome, da_skill in sorted(pastas_de_skill(ctx).items()):
         arquivo = f"{PASTA_SKILLS}/{nome}/{ARQUIVO_DA_SKILL}"
-        if arquivo not in apontadas:
+        if ARQUIVO_DA_SKILL in da_skill and arquivo not in apontadas:
             achados.append(
                 _reprovou(
                     f"a skill `{nome}` não tem link neste arquivo: o agente não fica sabendo "
@@ -241,6 +238,6 @@ def verificar(ctx: Contexto) -> list[Achado]:
     arquivos = {caminho.as_posix() for caminho in ctx.arquivos()}
     return [
         *_tamanho(texto, ctx.config),
-        *_skills(texto, arquivos),
+        *_skills(ctx, texto, arquivos),
         *_caminhos(ctx, texto, arquivos),
     ]

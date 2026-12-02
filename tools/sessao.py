@@ -27,10 +27,11 @@ As regras da sessão estão na ADR 0002
 passo, na skill `sessao` (.agents/skills/sessao/SKILL.md).
 
 Como desfazer:
-    abrir     antes de enviar o ramo: `git switch <ramo de partida>` e
-              `git branch -d <ramo da sessão>` (sem --sem-commit, o log e o índice
-              estão no commit de abertura, que some com o ramo). Os ganchos saem com
-              `uv run pre-commit uninstall`.
+    abrir     volte ao ramo de partida com `git switch <ramo>`. O ramo da sessão, com
+              o log e o commit de abertura, fica para trás e não muda o ramo
+              principal. Apagá-lo é decisão da pessoa responsável. Com --ramo-atual,
+              desfaça o commit de abertura com `git revert <commit>`. Os ganchos
+              saem com `uv run pre-commit uninstall`.
     encerrar  `git revert <commit de encerramento>` reabre o log e desfaz o índice.
 
 Códigos de saída: 0 = feito; 1 = há o que consertar (ou não há sessão aberta, em
@@ -487,20 +488,21 @@ def pendencias(raiz: Path, log: Log) -> list[str]:
     return [*_falhas_do_log(log), *_falhas_do_estado(raiz, log), *_falhas_dos_arquivos(raiz, log)]
 
 
-def _falhas_das_verificacoes(raiz: Path) -> list[str]:
+def _falhas_das_verificacoes(raiz: Path) -> tuple[list[str], int]:
+    """Roda as verificações. Devolve as falhas e o número de avisos, que não reprovam."""
     resultados, _puladas = verificar.rodar(raiz=raiz)
-    reprovados = [
-        achado for _, _, achados in resultados for achado in achados if achado.nivel == REPROVOU
-    ]
+    todos = [achado for _, _, achados in resultados for achado in achados]
+    reprovados = [achado for achado in todos if achado.nivel == REPROVOU]
+    avisos = len(todos) - len(reprovados)
     if not reprovados:
-        return []
+        return [], avisos
     linhas = [f"as verificações reprovaram ({len(reprovados)}):"]
     for achado in reprovados:
         linhas.append(f"    [{achado.verificacao}] {achado.onde()}: {achado.mensagem}")
         if achado.conserto:
             linhas.append(f"      conserto: {achado.conserto}")
     linhas.append("    Para rodá-las de novo: `uv run python tools/verificar.py`")
-    return ["\n".join(linhas)]
+    return ["\n".join(linhas)], avisos
 
 
 def _falhas_dos_programas(raiz: Path) -> list[str]:
@@ -548,7 +550,10 @@ def situacao(raiz: Path) -> int:
     ramo = ramo_atual(raiz)
     do_log = log.campos.get("Ramo", "").strip("`")
     print(f"Sessão {log.id}: {log.titulo or log.tema}")
-    print(f"  ramo: {do_log}" + ("" if do_log == ramo else f" (o ramo atual é `{ramo}`)"))
+    if do_log == ramo:
+        print(f"  ramo: {do_log}")
+    else:
+        print(f"  ramo: {do_log} (o ramo atual é `{ramo or 'nenhum'}`)")
     print(f"  log:  {log.caminho.as_posix()}")
     falhas = pendencias(raiz, log) if eh_repositorio_git(raiz) else _falhas_do_log(log)
     if not falhas:
@@ -597,7 +602,8 @@ def encerrar(opcoes: argparse.Namespace, raiz: Path) -> int:
             texto = trocar_campo(log.texto.replace("\r\n", "\n"), "Situação", "encerrada")
             gravar_texto(raiz / log.caminho, texto)
             indices.gerar(raiz)
-        falhas += _falhas_das_verificacoes(raiz)
+        das_verificacoes, avisos = _falhas_das_verificacoes(raiz)
+        falhas += das_verificacoes
         if not opcoes.rapido:
             falhas += _falhas_dos_programas(raiz)
     except BaseException:
@@ -632,6 +638,11 @@ def encerrar(opcoes: argparse.Namespace, raiz: Path) -> int:
                 "Conserte o que o commit apontou e rode de novo"
             ) from erro
         print(f"Sessão {log.id} encerrada: {log.caminho.as_posix()}")
+    if avisos:
+        print(
+            f"As verificações deixaram {avisos} aviso(s), que pedem o julgamento de uma pessoa: "
+            "`uv run python tools/verificar.py`"
+        )
     if opcoes.rapido:
         print(
             "Com --rapido, o ruff e os testes não rodaram: registre isso em 'Não verificado' "

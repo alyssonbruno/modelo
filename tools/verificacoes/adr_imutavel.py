@@ -87,6 +87,15 @@ def _primeira_diferenca(antes: list[str], agora: list[str], status: int | None) 
 
 def verificar(ctx: Contexto) -> list[Achado]:
     base = ctx.base or ""
+    if not base:
+        return [
+            _achado(
+                REPROVOU,
+                "",
+                "a verificação compara o trabalho com uma base, e nenhuma foi informada",
+                "rode `uv run python tools/verificar.py --base origin/main --so adr_imutavel`",
+            )
+        ]
     try:
         git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", raiz=ctx.raiz)
     except ErroDeUso:

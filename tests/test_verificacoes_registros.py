@@ -560,6 +560,13 @@ def test_adr_imutavel_compara_com_o_ponto_em_que_o_ramo_saiu_da_base(com_base: P
 def test_adr_imutavel_reprova_base_que_nao_existe(com_base: Path) -> None:
     achado = unico(imutavel(com_base, base="origin/nao-existe"), "não existe neste repositório")
     assert "git fetch" in achado.conserto
+    achado = unico(adr_imutavel.verificar(Contexto(raiz=com_base)), "nenhuma foi informada")
+    assert "--base" in achado.conserto
+
+
+def test_adr_imutavel_passa_em_repositorio_sem_adrs(repo: Path) -> None:
+    git(repo, "switch", "--quiet", "-c", "sessao/2026-01-15-01-tema")
+    assert imutavel(repo) == []
 
 
 def test_adr_imutavel_so_roda_com_base(com_base: Path) -> None:
