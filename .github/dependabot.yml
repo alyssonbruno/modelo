@@ -1,0 +1,37 @@
+# Atualização automática das dependências: uma vez por semana e agrupada. Sai um PR
+# para os pacotes do Python (pyproject.toml e uv.lock) e um para as ações da
+# integração contínua (.github/workflows/).
+#
+# Cada PR destes é um aviso de que há versão nova, com a mudança já proposta. Ele não
+# chega pronto para o merge, por dois motivos:
+#   - os commits dele não trazem o rodapé `Sessao:`, que a verificação `commits` exige;
+#   - os arquivos requirements*.txt, gerados do uv.lock, ficam para trás.
+# Para aceitar a atualização, abra uma sessão, refaça a mudança no ramo dela (skill
+# `uv`), regenere os arquivos de requisitos (docs/processo/contornos.md) e rode os
+# testes. O PR automático se fecha sozinho quando a versão nova chega ao ramo principal.
+#
+# O que este arquivo não atualiza: as revisões do .pre-commit-config.yaml (use
+# `uv run pre-commit autoupdate --freeze`) e a versão do uv em
+# .github/workflows/verificar.yml (`UV_VERSAO`).
+
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      acoes:
+        patterns: ["*"]

@@ -7,6 +7,7 @@ fim, as cinco rodam sobre o repositório de verdade (`RAIZ`), só para leitura.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -130,8 +131,8 @@ def test_estrutura_reprova_arquivo_ausente(completo: Path, caminho: str) -> None
 
 
 def test_estrutura_reprova_pasta_de_skills_sem_arquivo(completo: Path) -> None:
-    for arquivo in sorted((completo / PASTA_SKILLS).rglob("*"), reverse=True):
-        arquivo.unlink() if arquivo.is_file() else arquivo.rmdir()
+    shutil.rmtree(completo / PASTA_SKILLS)
+    (completo / PASTA_SKILLS).mkdir()  # a pasta vazia existe no disco, mas o git não a guarda
     achados = reprovacoes(estrutura.verificar(Contexto(raiz=completo)), "estrutura")
     assert [a.arquivo for a in achados] == [PASTA_SKILLS]
     assert "não tem nenhum arquivo" in achados[0].mensagem

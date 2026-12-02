@@ -20,7 +20,7 @@ O que confere em cada pasta de `.agents/skills/`:
 
 `NOME_MAX`, `DESCRICAO_MAX` e `COMPATIBILIDADE_MAX` são limites da especificação
 aberta. Este repositório não os escolhe: por isso ficam aqui, fora do
-pyproject.toml.
+pyproject.toml. Os autores da especificação estão no CREDITOS.md.
 
 O cabeçalho é lido por `tools.comum.frontmatter`, que usa o PyYAML se ele
 estiver instalado e um leitor de reserva se não estiver. Para a skill passar

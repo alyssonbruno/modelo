@@ -393,8 +393,9 @@ def test_main_opcao_desconhecida_devolve_dois(
 
 
 def rodar_como_script(*argumentos: str) -> subprocess.CompletedProcess[str]:
+    """Roda o executor como programa. O `-X utf8` fixa a codificação da saída no Windows."""
     return subprocess.run(
-        [sys.executable, "tools/verificar.py", *argumentos],
+        [sys.executable, "-X", "utf8", "tools/verificar.py", *argumentos],
         cwd=RAIZ,
         capture_output=True,
         text=True,
