@@ -109,7 +109,7 @@ def test_slug(texto: str, limite: int | None, esperado: str) -> None:
         assert len(resultado) <= limite
 
 
-@pytest.mark.parametrize("texto", ["", "   ", "!!!", "—"])
+@pytest.mark.parametrize("texto", ["", "   ", "!!!", "ß"])
 def test_slug_recusa_titulo_sem_letra_nem_numero(texto: str) -> None:
     with pytest.raises(ErroDeUso, match="não tem letra nem número"):
         comum.slug(texto)

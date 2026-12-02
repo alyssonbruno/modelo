@@ -87,6 +87,16 @@ def _relativo(destino: str, pasta: str) -> str:
     return posixpath.relpath(destino, pasta or ".")
 
 
+def _no_disco(caminho: Path) -> str:
+    """Diz se o caminho é "pasta" ou "arquivo" no disco, ou "" se não existe."""
+    try:
+        if caminho.is_dir():
+            return "pasta"
+        return "arquivo" if caminho.exists() else ""
+    except (OSError, ValueError):  # nome longo demais ou com caractere que o sistema recusa
+        return ""
+
+
 def problema_do_alvo(alvo: str, pasta: str, mapa: Mapa) -> tuple[str, str] | None:
     """Diz o que há de errado no alvo de um link escrito num arquivo de `pasta`.
 
@@ -130,14 +140,14 @@ def problema_do_alvo(alvo: str, pasta: str, mapa: Mapa) -> tuple[str, str] | Non
             f"o link `{alvo}` separa as pastas com `\\`, que só vale em um sistema",
             "use `/` no caminho",
         )
-    no_disco = mapa.raiz / destino
-    if no_disco.is_dir():
+    no_disco = _no_disco(mapa.raiz / destino)
+    if no_disco == "pasta":
         return (
             f"o link `{alvo}` aponta para a pasta `{destino}`, que não tem arquivo no repositório: "
             "ela está vazia ou o git a ignora",
             "aponte para um arquivo versionado ou tire o link",
         )
-    if no_disco.exists():
+    if no_disco == "arquivo":
         return (
             f"o link `{alvo}` aponta para `{destino}`, que existe no disco, mas fica fora do "
             "repositório: o git o ignora ou ele é um link simbólico",

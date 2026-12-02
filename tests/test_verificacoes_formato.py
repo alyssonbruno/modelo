@@ -584,6 +584,12 @@ def test_links_reprova(com_links: Path, alvo: str, trecho: str) -> None:
     assert f"`docs/novo.md:{alvo}`" in achados[0].conserto  # a chave da exceção vem pronta
 
 
+@pytest.mark.parametrize("alvo", ["a%00b.md", "x" * 300 + ".md", "%E0%A4%A.md", "a%20b.md"])
+def test_links_reprova_alvo_estranho_sem_quebrar(com_links: Path, alvo: str) -> None:
+    escrever(com_links, "docs/novo.md", f"[isto]({alvo})\n")
+    assert [a.linha for a in achados_dos_links(com_links)] == [1]
+
+
 def test_links_sugere_o_caminho_relativo_no_lugar_do_absoluto(com_links: Path) -> None:
     escrever(com_links, "docs/novo.md", "[isto](/LEIA.md)\n")
     assert "troque por `../LEIA.md`" in achados_dos_links(com_links)[0].conserto

@@ -115,7 +115,11 @@ def _do_nome(pasta: str, dados: dict[str, object]) -> list[DoCampo]:
     nome = _escalar(dados.get("name"))
     if nome is None:
         problemas.append(
-            ("name", "falta o campo `name`", f"acrescente `name: {pasta}` ao cabeçalho")
+            (
+                "name",
+                "falta o campo `name`, ou ele está vazio",
+                f"escreva `name: {pasta}` no cabeçalho",
+            )
         )
     elif nome != pasta:
         problemas.append(
