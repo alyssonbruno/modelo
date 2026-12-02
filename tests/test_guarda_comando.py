@@ -465,6 +465,7 @@ def test_roda_como_script_so_com_a_biblioteca_padrao() -> None:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert bloqueado.returncode == 2
@@ -474,6 +475,7 @@ def test_roda_como_script_so_com_a_biblioteca_padrao() -> None:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert (liberado.returncode, liberado.stdout, liberado.stderr) == (0, "", "")

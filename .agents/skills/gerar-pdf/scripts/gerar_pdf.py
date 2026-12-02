@@ -123,9 +123,9 @@ FONTE_MONO_PADRAO = "Courier"  # uma das fontes que todo leitor de PDF tem; não
 ESQUEMAS_DE_LINK = ("http", "https", "mailto")
 # Arquivos ao lado do indicado em --fonte, pelo sufixo do nome ("Fonte-Bold.ttf").
 SUFIXOS_DAS_VARIANTES = {
-    "negrito": ("-Bold", "Bd"),
-    "italico": ("-Italic", "-Oblique", "It"),
-    "negrito_italico": ("-BoldItalic", "-BoldOblique", "BI"),
+    "negrito": ("-Bold",),
+    "italico": ("-Italic", "-Oblique"),
+    "negrito_italico": ("-BoldItalic", "-BoldOblique"),
     "mono": ("Mono", "Mono-Regular"),
 }
 MAXIMO_DE_CARACTERES_NO_AVISO = 30

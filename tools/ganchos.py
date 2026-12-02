@@ -130,7 +130,7 @@ def refs_do_envio(ambiente: Mapping[str, str], entrada: TextIO | None) -> list[s
     referencias = []
     for linha in entrada.read().splitlines():
         partes = linha.split()
-        if len(partes) == 4:
+        if len(partes) == 4 and partes[2].startswith("refs/"):
             referencias.append(partes[2])
     return referencias
 
