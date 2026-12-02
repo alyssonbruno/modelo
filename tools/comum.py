@@ -410,23 +410,44 @@ def sem_comentarios(texto: str) -> str:
     return _RE_COMENTARIO.sub(lambda achou: re.sub(r"[^\n]", " ", achou.group(0)), texto)
 
 
-def linhas_fora_de_codigo(texto: str) -> list[tuple[int, str]]:
-    """Linhas do Markdown fora de bloco de código, sem código em linha nem comentário HTML."""
+def _linhas_com_cerca(texto: str) -> list[tuple[int, str, bool]]:
+    """Cada linha com o número e se ela está num bloco de código cercado.
+
+    As linhas da cerca contam como dentro do bloco. A cerca que fecha usa o
+    mesmo caractere da que abriu, com pelo menos o mesmo comprimento e nada
+    depois: assim um bloco de quatro crases pode trazer um de três dentro.
+    """
     saida = []
     cerca = ""
-    for numero, linha in enumerate(sem_comentarios(texto).split("\n"), start=1):
+    for numero, linha in enumerate(texto.split("\n"), start=1):
         achou = _RE_CERCA.match(linha)
         if achou:
             marca = achou.group(1)
             if not cerca:
-                cerca = marca[0] * 3
-            elif marca.startswith(cerca):
+                cerca = marca
+                saida.append((numero, linha, True))
+                continue
+            if marca[0] == cerca[0] and len(marca) >= len(cerca) and linha.strip() == marca:
                 cerca = ""
-            continue
-        if cerca:
-            continue
-        saida.append((numero, _RE_CODIGO_EM_LINHA.sub("``", linha)))
+                saida.append((numero, linha, True))
+                continue
+        saida.append((numero, linha, bool(cerca)))
     return saida
+
+
+def linhas_fora_de_codigo(texto: str) -> list[tuple[int, str]]:
+    """Linhas do Markdown fora de bloco de código, sem código em linha nem comentário HTML.
+
+    O código em linha sai antes dos comentários: um `<!--` escrito entre crases
+    é texto, e não o começo de um comentário.
+    """
+    fora = [
+        (numero, _RE_CODIGO_EM_LINHA.sub("``", linha))
+        for numero, linha, dentro in _linhas_com_cerca(texto)
+        if not dentro
+    ]
+    limpas = sem_comentarios("\n".join(linha for _, linha in fora)).split("\n")
+    return [(numero, limpa) for (numero, _), limpa in zip(fora, limpas, strict=True)]
 
 
 def links_markdown(texto: str) -> list[tuple[int, str]]:
@@ -454,16 +475,8 @@ def secoes(texto: str) -> dict[str, str]:
     mapa: dict[str, str] = {}
     atual: str | None = None
     acumulado: list[str] = []
-    cerca = ""
-    for linha in texto.split("\n"):
-        achou_cerca = _RE_CERCA.match(linha)
-        if achou_cerca:
-            marca = achou_cerca.group(1)
-            if not cerca:
-                cerca = marca[0] * 3
-            elif marca.startswith(cerca):
-                cerca = ""
-        achou = None if cerca else RE_SECAO.match(linha)
+    for _, linha, dentro in _linhas_com_cerca(texto):
+        achou = None if dentro else RE_SECAO.match(linha)
         if achou:
             if atual is not None:
                 mapa[atual] = "\n".join(acumulado).strip()
