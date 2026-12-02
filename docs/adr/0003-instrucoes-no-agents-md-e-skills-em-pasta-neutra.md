@@ -42,8 +42,7 @@ verificação `skills` confere o formato, e a `instrucoes` confere que toda skil
 
 - Ferramenta que lê o formato neutro trabalha sem ajuste. As outras pedem uma ponte.
 - Regra nova vai para uma ADR, uma skill ou um documento, e o `AGENTS.md` ganha só o ponteiro.
-- O teto é escolha deste modelo, para o arquivo continuar índice. O estudo citado abaixo não
-  mediu vantagem em arquivo curto.
+- O teto é escolha deste modelo, para o arquivo continuar índice. O estudo abaixo não o sustenta.
 - Skill que o agente não abre não foi lida. Por isso o `AGENTS.md` lista todas, com a tarefa.
 - Skill é instrução que o agente segue. Skill de terceiros se lê antes de instalar.
 
@@ -55,9 +54,7 @@ verificação `skills` confere o formato, e a `instrucoes` confere que toda skil
 - [Especificação Agent Skills](https://agentskills.io/specification), criada pela Anthropic em
   2025 e mantida na mesma fundação, sob Apache-2.0: o `SKILL.md`, os campos e os limites.
 - [How to add skills support to your agent](https://agentskills.io/client-implementation/adding-skills-support),
-  guia do mesmo projeto, sob CC BY 4.0: a pasta `.agents/skills/` como convenção entre
-  ferramentas.
+  guia do mesmo projeto, sob CC BY 4.0: a pasta `.agents/skills/` como convenção entre ferramentas.
 - Thibaud Gloaguen e outros, [Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?](https://arxiv.org/abs/2602.11988),
-  arXiv:2602.11988, 2026, sob CC BY 4.0. Sustenta instruções específicas, que não repitam o que
-  já está em outro lugar. Não sustenta "curto é melhor": relata que o comprimento do arquivo
-  não teve efeito significativo.
+  arXiv:2602.11988, 2026, sob CC BY 4.0. Sustenta instruções específicas e sem repetição. Não
+  sustenta "curto é melhor": no estudo, o comprimento do arquivo não teve efeito significativo.

@@ -11,20 +11,20 @@
 
 As ferramentas deste modelo são scripts em Python com poucas dependências. Quem copia o modelo
 precisa montar o mesmo ambiente em Linux, macOS e Windows, com as mesmas versões na própria
-máquina e na integração contínua. São quatro necessidades: instalar a versão certa do Python,
-declarar as dependências, travar as versões exatas e rodar os comandos dentro do ambiente. Nos
-projetos anteriores do autor do modelo, o uv já atende às quatro, e o prompt inicial pediu uma
-skill para ele. Nem todo ambiente tem o uv, e alguns agentes trabalham sem terminal.
+máquina e na integração contínua. Isso pede quatro coisas: obter a versão do Python que o
+projeto usa, declarar as dependências, travar as versões exatas e rodar os comandos dentro do
+ambiente. Nos projetos anteriores do autor do modelo, o uv já faz as quatro, e o prompt inicial
+pediu uma skill para ele. Nem todo ambiente tem o uv, e alguns agentes trabalham sem terminal.
 
 ## Opções consideradas
 
 - **`pip` com `venv` e arquivos de requisitos.** Dispensa instalar o uv. Não instala a versão do
   Python, e manter a trava de versões fica por conta de quem edita os arquivos. Fica como
   contorno, com os arquivos de requisitos gerados a partir do `uv.lock`.
-- **Outro gerenciador de projetos.** Atenderia às mesmas necessidades. Seria mais uma ferramenta
-  a aprender, sem ganho conhecido sobre a que a pessoa responsável já usa.
-- **O uv como caminho padrão.** Uma ferramenta para as quatro necessidades. Precisa ser
-  instalada, e é mantida por uma empresa. Escolhida.
+- **Outro gerenciador de projetos.** Faria o mesmo trabalho. Seria mais uma ferramenta a
+  aprender, sem ganho conhecido sobre a que a pessoa responsável já usa.
+- **O uv como caminho padrão.** Uma ferramenta para as quatro coisas. Precisa ser instalada, e é
+  mantida por uma empresa. Escolhida.
 
 ## Decisão
 
@@ -35,8 +35,8 @@ O uv é o caminho padrão para o ambiente Python deste repositório.
   instalado por padrão e grupos opcionais. Elas mudam por `uv add` e `uv remove`.
 - **Trava:** o `uv.lock`, versionado e nunca editado à mão.
 - **Execução:** `uv run`, que põe o ambiente em dia antes de rodar o comando.
-- **Integração contínua:** `uv sync --locked`, que falha quando o `uv.lock` não corresponde ao
-  `pyproject.toml`.
+- **Integração contínua:** `uv sync --locked`, que falha quando o `uv.lock` está em desacordo
+  com o `pyproject.toml`.
 - **Versão do uv:** o mínimo fica em `required-version`, na seção `[tool.uv]`.
 
 Para quem não tem o uv ou não tem terminal, valem os contornos da

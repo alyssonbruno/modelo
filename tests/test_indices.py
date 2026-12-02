@@ -80,7 +80,9 @@ def test_tabela_das_adrs(modelo: Path) -> None:
 
 def test_adr_com_titulo_fora_do_formato_entra_pelo_nome(modelo: Path) -> None:
     escrever(modelo, "docs/adr/0001-sem-titulo.md", "texto solto\n\n- **Status:** Proposta\n")
-    assert "| 0001 | [sem-titulo](0001-sem-titulo.md) | Proposta |  |" in indices.tabela_adrs(modelo)
+    assert "| 0001 | [sem-titulo](0001-sem-titulo.md) | Proposta |  |" in indices.tabela_adrs(
+        modelo
+    )
 
 
 def test_tabela_das_sessoes_em_ordem_de_id(modelo: Path) -> None:

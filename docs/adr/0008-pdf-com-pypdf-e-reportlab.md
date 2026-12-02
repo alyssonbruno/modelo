@@ -18,8 +18,7 @@ condição tira da mesa várias bibliotecas conhecidas.
 
 - **Ler com pypdf.** Python puro: texto por página, metadados e páginas. Não entrega tabela como
   tabela. Escolhida.
-- **Ler com pdfplumber.** Extrai tabelas e texto com posição. Traz mais dependências. Fica
-  opcional.
+- **Ler com pdfplumber.** Extrai tabelas e texto com posição. Traz mais dependências. Opcional.
 - **Ler com biblioteca ligada a um motor externo, sob AGPL.** Recusada pela licença.
 - **Ler PDF digitalizado com reconhecimento de caracteres.** Exige programa externo, instalado
   de um jeito em cada sistema. Fica fora do modelo.

@@ -30,7 +30,7 @@ do tipo "compartilha igual", entrou só como ideia.
 | Modelo de ADR em Markdown, com opções consideradas e prós e contras | Oliver Kopp, Anita Armbruster e Olaf Zimmermann | 2017 a 2024 | [Markdown Architectural Decision Records (MADR)](https://adr.github.io/madr/) | MIT OR CC0-1.0 | A seção "Opções consideradas" do [modelo de ADR](docs/adr/template.md) |
 | Caderno de laboratório em projeto computacional: registro datado do que se fez, do que se concluiu e das ideias para depois | William Stafford Noble | 2009 | [A Quick Guide to Organizing Computational Biology Projects](https://doi.org/10.1371/journal.pcbi.1000424), PLoS Computational Biology 5(7): e1000424 | Creative Commons Attribution (a página não indica a versão) | O log de sessão ([ADR 0002](docs/adr/0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md)) |
 | Dez regras de registro para o caderno de laboratório de quem trabalha só no computador | Santiago Schnell | 2015 | [Ten Simple Rules for a Computational Biologist's Laboratory Notebook](https://doi.org/10.1371/journal.pcbi.1004385), PLoS Computational Biology 11(9): e1004385 | CC BY 4.0 | A data e o contexto em cada log, o índice dos logs e o log que não se apaga (ADR 0002) |
-| Documentação escrita com as mesmas ferramentas e o mesmo fluxo do código | Eric Holscher e a comunidade Write the Docs | Sem data na página | [Docs as Code](https://www.writethedocs.org/guide/docs-as-code/) | CC BY-NC-SA 4.0 | Só a ideia: os documentos ficam em Markdown, no git, entram por PR e passam por verificações |
+| Tratar a documentação como se trata o código: versionada, revisada e testada junto com ele | Eric Holscher e a comunidade Write the Docs | Sem data na página | [Docs as code](https://www.writethedocs.org/guide/docs-as-code/) | CC BY-NC-SA 4.0 | Só a ideia: os documentos ficam em Markdown, no git, entram por PR e passam por verificações |
 | Mensagem de commit com tipo, escopo opcional e descrição | A especificação não nomeia autores; o titular no arquivo de licença do repositório é "Conventional Changelog" | Sem data na página; o arquivo de licença diz 2018 | [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) | CC BY 3.0 | O formato da mensagem ([ADR 0005](docs/adr/0005-commits-convencionais-com-rodape-de-sessao.md)). Mudanças: descrição em português, tipos num campo de configuração e os rodapés `Sessao:` e `ADR:` |
 | Diretrizes de mensagem de commit, origem da especificação acima | Projeto Angular; o titular no arquivo de licença é Google LLC | Não conferido | [CONTRIBUTING.md do projeto](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines) | MIT | Só a menção de origem (ADR 0005) |
 | Ramo curto com PR e revisão de outra pessoa antes do merge | Scott Chacon | 2011 | [GitHub Flow](https://scottchacon.com/2011/08/31/github-flow/) | Não informada | Só a ideia ([ADR 0004](docs/adr/0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md)) |
@@ -48,7 +48,7 @@ do tipo "compartilha igual", entrou só como ideia.
 | Perfil de IA generativa do mesmo referencial | NIST; autores no registro: Chloe Autio, Reva Schwartz, Jesse Dunietz, Shomik Jain, Martin Stanley, Elham Tabassi, Patrick Hall e Kamie Roberts | 2024 | [Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile](https://doi.org/10.6028/NIST.AI.600-1), NIST AI 600-1 | A mesma do item anterior | Os riscos próprios da IA generativa, entre eles a injeção de prompt (ADR 0009) |
 | Técnicas de linguagem simples | República Federativa do Brasil | 2025 | [Lei nº 15.263, de 14 de novembro de 2025](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15263.htm), que institui a Política Nacional de Linguagem Simples | Texto de lei, sem proteção autoral (Lei nº 9.610/1998, art. 8º, IV) | As técnicas da skill [`escrever-claro`](.agents/skills/escrever-claro/SKILL.md). A lei obriga a administração pública; o modelo as adota por escolha |
 | Declaração de uso de IA num trabalho, com a pessoa respondendo pelo conteúdo | International Committee of Medical Journal Editors (ICMJE) | 2026 | [Recommendations for the Conduct, Reporting, Editing, and Publication of Scholarly Work in Medical Journals](https://www.icmje.org/recommendations/) | Direitos reservados | Só a ideia: a nota de uso de IA da skill `escrever-claro` |
-| Arquivo de estilo de edição comum a vários editores | EditorConfig Team | 2019 | [EditorConfig: especificação](https://spec.editorconfig.org/) | BSD-2-Clause | O arquivo `.editorconfig`, escrito para este modelo |
+| Arquivo de estilo de edição comum a vários editores | EditorConfig Team | 2019 | [EditorConfig Specification](https://spec.editorconfig.org/) | BSD-2-Clause | O arquivo `.editorconfig`, escrito para este modelo |
 
 ## Práticas do autor do modelo
 
@@ -70,7 +70,8 @@ não têm autor externo.
 
 As oito etapas vêm do "Guia de projetos com inteligência artificial" (2026), material de um
 curso do autor. O guia apresenta o processo como síntese própria e indica duas fontes para os
-princípios por trás dele: supervisão humana, transparência e responsabilidade de quem usa a IA.
+princípios em que ele se apoia: a supervisão por uma pessoa, a transparência e a
+responsabilidade de quem usa a IA.
 
 - European Commission. [Living guidelines on the responsible use of generative AI in research](https://research-and-innovation.ec.europa.eu/document/download/2b6cf7e5-36ac-41cb-aab5-0d32050143dc_en).
   4th version. Luxembourg: Publications Office of the European Union, Oct. 2026.

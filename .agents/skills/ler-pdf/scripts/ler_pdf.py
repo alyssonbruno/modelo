@@ -43,7 +43,7 @@ INSTALAR_TABELAS = (
     "rode `uv sync --group tabelas` ou, sem o uv, `python -m pip install pdfplumber`"
 )
 
-SUBSTITUTO = "�"
+SUBSTITUTO = "\ufffd"  # o caractere de substituição do Unicode
 # Começo do arquivo que o git guarda no lugar de um arquivo grande que ele não baixou.
 MARCA_DE_PONTEIRO = b"version https://git-lfs"
 # Leitores de PDF aceitam a marca "%PDF-" em qualquer ponto deste começo do arquivo.
@@ -53,14 +53,15 @@ CAMPO_DO_SHA = "- **SHA-256:** `"
 
 AVISO_SEM_TEXTO = "> Página sem camada de texto (digitalizada?)."
 
+# Ligaduras tipográficas (U+FB00 a U+FB06) e as letras que cada uma representa.
 LIGADURAS = {
-    "ﬀ": "ff",
-    "ﬁ": "fi",
-    "ﬂ": "fl",
-    "ﬃ": "ffi",
-    "ﬄ": "ffl",
-    "ﬅ": "st",
-    "ﬆ": "st",
+    "\ufb00": "ff",
+    "\ufb01": "fi",
+    "\ufb02": "fl",
+    "\ufb03": "ffi",
+    "\ufb04": "ffl",
+    "\ufb05": "st",
+    "\ufb06": "st",
 }
 
 # Rótulo do cabeçalho e chave do dicionário de informações do PDF, na ordem de exibição.

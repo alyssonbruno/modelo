@@ -7,12 +7,11 @@
 
 ## Contexto
 
-O histórico de commits é lido por pessoas e por programas. A
-[ADR 0002](0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md) liga cada commit a uma
-sessão pelo ID, e essa ligação precisa estar na mensagem. Nos projetos anteriores do autor do
-modelo, o formato da mensagem estava só na instrução escrita. Nenhum gancho o conferia, e o
-rodapé da sessão, que um programa lia, podia faltar sem ninguém notar. O prompt inicial não
-tratou do formato da mensagem. Por isso esta ADR nasce como proposta.
+O histórico de commits é lido por pessoas e por programas. A [ADR 0002](0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md)
+liga cada commit a uma sessão pelo ID, e essa ligação precisa estar na mensagem. Nos projetos
+anteriores do autor do modelo, o formato da mensagem estava só na instrução escrita. Nenhum
+gancho o conferia, e o rodapé da sessão, que um programa lia, podia faltar sem ninguém notar. O
+prompt inicial não tratou do formato da mensagem. Por isso esta ADR nasce como proposta.
 
 ## Opções consideradas
 
@@ -47,9 +46,8 @@ ADR: NNNN
 - Uma busca no histórico acha todos os commits de uma sessão ou de uma ADR.
 - Quem contribui precisa aprender o formato. A mensagem de erro traz o conserto e um exemplo.
 - O gancho só age onde foi instalado. A integração contínua pega o que escapou.
-- Mensagem fora do formato que já foi enviada não se conserta reescrevendo o histórico. A saída
-  é pedir uma exceção à pessoa responsável, com o motivo
-  ([guard rails](../processo/guard-rails.md)).
+- Mensagem fora do formato que já foi enviada não se conserta reescrevendo o histórico: pede uma
+  exceção, com o motivo, à pessoa responsável ([guard rails](../processo/guard-rails.md)).
 
 ## Referências
 
@@ -57,7 +55,6 @@ ADR: NNNN
   CC BY 3.0: a primeira linha com tipo, escopo opcional e descrição, o `!` e os rodapés no
   formato do git. Mudanças feitas aqui: a descrição em português, os tipos num campo de
   configuração e os rodapés `Sessao:` e `ADR:`, o primeiro obrigatório.
-- A especificação declara que se baseia nas [diretrizes de commit do projeto Angular](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines),
-  sob MIT.
+- A especificação declara que se baseia nas [diretrizes de commit do projeto Angular](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines), sob MIT.
 - Os rodapés de sessão e de ADR são prática do autor do modelo
   ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill [`git-e-pr`](../../.agents/skills/git-e-pr/SKILL.md).

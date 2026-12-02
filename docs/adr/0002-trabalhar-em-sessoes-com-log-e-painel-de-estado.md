@@ -9,16 +9,15 @@
 
 ## Contexto
 
-O agente começa cada sessão sem lembrar da anterior, e a conversa não fica no repositório. Ler
-todo o histórico do git é caro, e ler só o último commit é pouco. Nos projetos anteriores do
-autor do modelo, o diário por sessão com um painel funcionou, e três falhas apareceram. O painel
-acumulou um parágrafo por sessão e virou histórico. As pendências, guardadas em dois lugares, se
-duplicaram. E o pedido da pessoa ficava só resumido, sem as palavras dela.
+O agente começa cada sessão sem lembrar da anterior, e a conversa não fica no repositório. O
+histórico inteiro do git é longo demais para reler a cada sessão, e o último commit conta pouco.
+Nos projetos anteriores do autor do modelo, o diário por sessão com um painel funcionou, e três
+falhas apareceram. O painel acumulou um parágrafo por sessão e virou histórico. As pendências,
+guardadas em dois lugares, se duplicaram. E o pedido da pessoa ficava só resumido.
 
 ## Opções consideradas
 
-- **Só o histórico do git.** Não pede trabalho. Não diz o pedido, o que foi tentado nem o que
-  falta.
+- **Só o histórico do git.** Não pede trabalho. Não diz o pedido nem o que ficou por fazer.
 - **Um diário único, que só cresce.** Simples. Fica grande, e duas sessões conflitam ao editá-lo.
 - **A memória da ferramenta de IA.** Cômoda. Muda com a ferramenta e ninguém a versiona nem revisa.
 - **Um log por sessão e um painel de estado com teto.** Separa a história do retrato de agora.
@@ -44,8 +43,7 @@ data e o número da sessão no dia. O ID liga o log, o ramo, o rodapé dos commi
 
 ## Consequências
 
-- Encerrar custa tempo: preencher o log e reescrever o painel. O encerramento recusa enquanto
-  faltar algo.
+- Encerrar custa tempo: é preciso preencher o log e reescrever o painel.
 - O painel perde a história de propósito. Quem quer a história lê os logs.
 - O pedido literal fica à vista de quem lê o repositório. A pessoa responsável precisa saber
   disso ao escrever.

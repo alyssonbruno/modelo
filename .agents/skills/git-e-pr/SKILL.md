@@ -9,10 +9,10 @@ license: Texto sob CC BY 4.0 e scripts sob MIT; ver LICENSE e LICENSE-TEXTOS.md 
 O trabalho de uma sessão chega ao ramo principal por um único PR (pull request), que só a pessoa
 responsável mescla. Esta skill mostra como manter o ramo, os commits e o PR para que o
 repositório remoto mostre sempre o estado do trabalho e para que a sessão inteira se desfaça com
-uma reversão. As regras estão na
-[ADR 0004](../../../docs/adr/0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md) (ramos e
-PR) e na [ADR 0005](../../../docs/adr/0005-commits-convencionais-com-rodape-de-sessao.md)
-(mensagens de commit).
+uma reversão. As regras de ramos e de PR estão na
+[ADR 0004](../../../docs/adr/0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md). O
+formato das mensagens de commit, que os ganchos conferem, está descrito na
+[ADR 0005](../../../docs/adr/0005-commits-convencionais-com-rodape-de-sessao.md).
 
 ## Antes de começar
 

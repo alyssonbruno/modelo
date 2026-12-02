@@ -11,9 +11,9 @@
 
 O agente não leva memória de uma sessão para a outra. Sem registro, a discussão recomeça, ou uma
 escolha pensada é desfeita por quem não sabia dela. Nos projetos anteriores do autor do modelo, o
-registro existia e falhou de três jeitos. ADRs "válidas em parte" obrigavam a cruzar várias para
-saber a regra. Uma ADR que juntava muitas decisões era reescrita inteira a cada ajuste. E números
-dentro do texto pediam ADR nova a cada mudança de valor.
+registro existia e falhou de três jeitos. Havia ADRs que valiam só em parte, e a regra ficava
+espalhada por várias. Uma ADR que juntava muitas decisões era reescrita inteira a cada ajuste. E
+números dentro do texto pediam ADR nova a cada mudança de valor.
 
 ## Opções consideradas
 
@@ -25,9 +25,8 @@ dentro do texto pediam ADR nova a cada mudança de valor.
 
 ## Decisão
 
-Cada decisão estrutural fica num arquivo de `docs/adr/`, no formato do
-[`template.md`](template.md). É estrutural a decisão cara de desfazer, ou que alguém
-questionaria ao ler o repositório. As regras:
+Cada decisão estrutural fica num arquivo de `docs/adr/`, no formato do [`template.md`](template.md).
+É estrutural a decisão cara de desfazer, ou que alguém questionaria ao ler o repositório.
 
 1. **Uma decisão por arquivo.** O nome é `NNNN-titulo.md`, com numeração sem buracos e o título
    dentro do teto de `adr_slug_max`.
@@ -54,8 +53,7 @@ questionaria ao ler o repositório. As regras:
 
 - Michael Nygard, [Documenting Architecture Decisions](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions),
   2011, sob CC0 1.0: o arquivo curto e numerado por decisão, as seções e a regra de não apagar
-  a decisão substituída. O sítio [adr.github.io](https://adr.github.io/) diz que esse artigo
-  popularizou o formato.
+  a decisão substituída. Segundo o sítio [adr.github.io](https://adr.github.io/), o artigo popularizou o formato.
 - Oliver Kopp, Anita Armbruster e Olaf Zimmermann, [MADR](https://adr.github.io/madr/), sob MIT
   ou CC0 1.0: a seção "Opções consideradas", com prós e contras.
 - Os três status com substituição por inteiro são prática do autor do modelo

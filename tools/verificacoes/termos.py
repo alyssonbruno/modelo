@@ -61,9 +61,12 @@ def expressao(termos: list[str]) -> re.Pattern[str]:
 def ocorrencias(padrao: re.Pattern[str], termos: list[str], texto: str) -> dict[str, list[int]]:
     """Termos que aparecem no texto, cada um com as linhas em que aparece."""
     achadas: dict[str, list[int]] = {}
+    # A linha se conta a partir da ocorrência anterior: uma passada só pelo texto.
+    linha, contado = 1, 0
     for achou in padrao.finditer(texto):
         termo = termos[(achou.lastindex or 1) - 1]
-        linha = texto.count("\n", 0, achou.start()) + 1
+        linha += texto.count("\n", contado, achou.start())
+        contado = achou.start()
         linhas = achadas.setdefault(termo, [])
         if not linhas or linhas[-1] != linha:
             linhas.append(linha)
@@ -112,7 +115,7 @@ def verificar(ctx: Contexto) -> list[Achado]:
     # Os mais longos primeiro: entre "nome" e "nome composto", vale o mais específico.
     termos = sorted(motivos, key=len, reverse=True)
     padrao = expressao(termos)
-    excecoes = {chave.casefold() for chave in ctx.excecoes(NOME)}
+    excecoes = {_nfc(chave).casefold() for chave in ctx.excecoes(NOME)}
     for arquivo in _arquivos_de_conteudo(ctx):
         nome = arquivo.as_posix()
         if nome == ARQUIVO_DE_TERMOS or nome.startswith(PASTA_EXCECOES + "/"):
@@ -121,7 +124,9 @@ def verificar(ctx: Contexto) -> list[Achado]:
         no_conteudo = ocorrencias(padrao, termos, _nfc(texto)) if texto else {}
         no_caminho = ocorrencias(padrao, termos, _nfc(nome))
         for termo in termos:
-            if f"{nome}:{termo}".casefold() in excecoes:
+            if termo not in no_caminho and termo not in no_conteudo:
+                continue
+            if _nfc(f"{nome}:{termo}").casefold() in excecoes:
                 continue
             motivo = motivos[termo]
             if termo in no_caminho:

@@ -150,7 +150,7 @@ def _expressao(texto: str, campo: str) -> tuple[str, str] | None:
     mostrado = texto if len(texto) <= TEXTO_NA_MENSAGEM else texto[:TEXTO_NA_MENSAGEM] + "..."
     if tem_alternativa(texto):
         return AVISO, (
-            f"oferece escolha de licença, e uma das opções é da família GPL: "
+            "oferece escolha de licença, e uma das opções é da família GPL: "
             f"`{mostrado}` (campo {campo})"
         )
     return REPROVOU, f"declara licença da família GPL: `{mostrado}` (campo {campo})"
@@ -185,13 +185,16 @@ def avaliar(distribuicoes: Iterable, excecoes: dict[str, str] | None = None) -> 
     de mentira, sem depender do que está instalado.
     """
     aceitas = {normalizar(nome) for nome in excecoes or {}}
+    vistas: set[str] = set()
     julgadas: dict[str, tuple[str, str, str]] = {}
     for distribuicao in distribuicoes:
         metadados = distribuicao.metadata
         nome = (metadados.get("Name") or "").strip() if metadados is not None else ""
         chave = normalizar(nome)
-        if not chave or chave in julgadas or chave in aceitas:
+        # Instalada em dois lugares, vale a primeira: é a que o Python importa.
+        if not chave or chave in vistas or chave in aceitas:
             continue
+        vistas.add(chave)
         resultado = julgar(metadados)
         if resultado:
             rotulo = f"{nome} {(metadados.get('Version') or '').strip()}".strip()

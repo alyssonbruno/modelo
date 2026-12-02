@@ -112,9 +112,7 @@ def test_nova_com_sessao_aberta_leva_o_link_do_log(
     saida = capsys.readouterr()
     assert saida.err == ""
     texto = (modelo / saida.out.strip()).read_text(encoding="utf-8")
-    assert (
-        f"- **Sessão:** [{HOJE}-01](../sessoes/{HOJE}-01-tema-de-teste.md)" in texto.split("\n")
-    )
+    assert f"- **Sessão:** [{HOJE}-01](../sessoes/{HOJE}-01-tema-de-teste.md)" in texto.split("\n")
     assert (modelo / "docs/sessoes" / f"{HOJE}-01-tema-de-teste.md").is_file()
 
 

@@ -7,7 +7,7 @@ O que confere:
 - valor entre aspas atribuído a um nome que contém `senha`, `password`,
   `token`, `secret`, `segredo` ou `api_key`, quando o valor parece segredo;
 - arquivo `.env` ou `.env.<algo>` no repositório. O `.env.example` pode: ele
-  leva só os nomes e valores fictícios.
+  leva só nomes e valores fictícios.
 
 Um valor parece segredo quando tem pelo menos TAMANHO_MINIMO caracteres, não
 tem espaço, mistura letras e dígitos e não é exemplo óbvio. É exemplo óbvio o
@@ -59,26 +59,26 @@ MARCAS_DE_EXEMPLO = (
 )
 # Com menos caracteres diferentes que isto, o valor é enchimento ("000000000000").
 VARIEDADE_MINIMA = 4
+# Quanto do nome cabe na mensagem do achado.
+NOME_NA_MENSAGEM = 60
 
 ARQUIVO_DE_AMBIENTE = ".env"
 ARQUIVO_DE_AMBIENTE_DE_EXEMPLO = ".env.example"
 
 _RE_CHAVE_PRIVADA = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
 
-# nome = "valor", nome: "valor", "nome": "valor", ["nome"] = "valor" e nome: tipo = "valor".
-# O nome só começa em início de palavra, para a busca seguir linear em linha longa.
+# nome = "valor", nome: "valor", "nome": "valor", ["nome"] = "valor" e nome: tipo = "valor",
+# tudo na mesma linha. O nome começa em início de palavra e é lido de uma vez só (`++`), para
+# a busca seguir linear num arquivo de uma linha só, como os gerados e os minificados.
 _RE_ATRIBUICAO = re.compile(
     r"""
     (?<![A-Za-z0-9_-])
-    (?P<nome>
-        [A-Za-z0-9_-]*
-        (?:senha|password|passwd|token|secret|segredo|api[_-]?key)
-        [A-Za-z0-9_-]*
-    )
-    ["']? \s* \]? \s*
-    (?: : \s* [A-Za-z_][A-Za-z0-9_.\[\]|,\ ]* = | [:=] )
-    \s*
-    (?P<aspa>["']) (?P<valor>[^"'\s]+) (?P=aspa)
+    (?= [A-Za-z0-9_-]*? (?:senha|password|passwd|token|secret|segredo|api[_-]?key) )
+    (?P<nome> [A-Za-z0-9_-]++ )
+    ["']? [ \t]* (?: \] [ \t]* )?
+    (?: : [ \t]* [A-Za-z_][A-Za-z0-9_.\[\]|, ]* = | [:=] )
+    [ \t]*
+    (?P<aspa>["']) (?P<valor> [^"'\s]++ ) (?P=aspa)
     """,
     re.IGNORECASE | re.VERBOSE,
 )
@@ -122,11 +122,18 @@ def no_texto(texto: str) -> list[tuple[int, str]]:
             encontrados.append((achou.start(), "cabeçalho de chave privada"))
     for achou in _RE_ATRIBUICAO.finditer(texto):
         if parece_segredo(achou.group("valor")):
-            nome = achou.group("nome")
+            nome = achou.group("nome")[:NOME_NA_MENSAGEM]
             encontrados.append(
                 (achou.start(), f"`{nome}` recebe um valor que parece segredo (valor omitido)")
             )
-    return [(texto.count("\n", 0, posicao) + 1, o_que) for posicao, o_que in sorted(encontrados)]
+    # A linha de cada achado se conta a partir do achado anterior: uma passada só pelo texto.
+    com_linha = []
+    linha, contado = 1, 0
+    for posicao, o_que in sorted(encontrados):
+        linha += texto.count("\n", contado, posicao)
+        contado = posicao
+        com_linha.append((linha, o_que))
+    return com_linha
 
 
 def _arquivos_de_conteudo(ctx: Contexto) -> list[Path]:

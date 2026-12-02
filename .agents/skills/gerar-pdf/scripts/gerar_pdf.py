@@ -43,7 +43,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import unquote
-from xml.sax.saxutils import escape, quoteattr
+from xml.sax.saxutils import escape, quoteattr, unescape
 
 try:
     import reportlab
@@ -105,6 +105,7 @@ TITULOS = {
 CALHA_DA_LISTA = 16  # espaço do marcador, à esquerda do texto do item
 RECUO_DA_CITACAO = 22
 MARCADORES = ("•", "–")  # alternam a cada nível de lista sem número
+ESPACO_SEM_QUEBRA = "\u00a0"
 MARGEM_DO_CODIGO = 6  # entre o fundo do bloco e o texto
 RECUO_DA_CONTINUACAO = 12  # das linhas que continuam uma linha de código quebrada
 TABULACAO = 4
@@ -662,7 +663,10 @@ class Conversor:
             return None
         arquivo = self.pasta / destino
         if not arquivo.is_file():
-            self._avisar(f"a imagem {destino!r} não existe em {self.pasta} e não foi incluída")
+            self._avisar(
+                f"a imagem {destino!r} não foi achada e não foi incluída: o caminho vale a "
+                "partir da pasta do Markdown"
+            )
             return None
         try:
             largura, altura = ImageReader(str(arquivo)).getSize()
@@ -708,7 +712,8 @@ class Conversor:
                 continue
             if marcador is not None:
                 # Item que não começa por texto: o marcador vai numa linha só dele.
-                vazio = Paragraph(" ", com_marcador, bulletText=marcador)
+                sozinho = self._variante(com_marcador, keepWithNext=1)
+                vazio = Paragraph(ESPACO_SEM_QUEBRA, sozinho, bulletText=marcador)
                 saida.append(self._recuar(vazio, contexto))
                 marcador = None
             if segmento is not None:
@@ -720,8 +725,19 @@ class Conversor:
     def converter(self, markdown: str) -> list[Flowable]:
         """Converte o texto em Markdown na lista de elementos do PDF."""
         analisador = MarkdownIt("commonmark").enable("table")
-        arvore = SyntaxTreeNode(analisador.parse(markdown))
-        return self._blocos(arvore.children, Contexto())
+        tokens = analisador.parse(markdown)
+        # O analisador descarta, sem avisar, o que passa do limite de aninhamento dele
+        # (e o resto do documento junto). Aqui isso vira erro, antes de gerar qualquer coisa.
+        limite = analisador.options.maxNesting
+        fundo = [token for token in tokens if token.nesting == 1 and token.level >= limite - 1]
+        if fundo:
+            linha = fundo[0].map[0] + 1 if fundo[0].map else 0
+            raise ErroDeUso(
+                f"o Markdown aninha listas ou citações fundo demais perto da linha {linha}: o "
+                "analisador descartaria o que vem depois. Reduza os níveis de aninhamento. "
+                "Nada foi gravado."
+            )
+        return self._blocos(SyntaxTreeNode(tokens).children, Contexto())
 
     def _blocos(self, nos, contexto: Contexto) -> list[Flowable]:
         saida = []
@@ -851,25 +867,23 @@ class Conversor:
         if not linhas_de_nos:
             return []
         colunas = max(len(linha.children) for linha in linhas_de_nos)
-        tamanho = CORPO_DA_CELULA[0]
         naturais = [0.0] * colunas  # largura do texto numa linha só
         minimas = [0.0] * colunas  # largura da palavra mais longa
         dados = []
         for linha in linhas_de_nos:
             celulas = []
             for coluna, celula in enumerate(linha.children):
-                cabecalho = celula.type == "th"
-                fonte = self.fontes.negrito if cabecalho else self.fontes.normal
-                conteudo = celula.children[0] if celula.children else None
-                texto = " ".join(self._texto_puro(conteudo).split()) if conteudo is not None else ""
-                naturais[coluna] = max(
-                    naturais[coluna], pdfmetrics.stringWidth(texto, fonte, tamanho)
-                )
-                for palavra in texto.split():
-                    minimas[coluna] = max(
-                        minimas[coluna], pdfmetrics.stringWidth(palavra, fonte, tamanho)
+                paragrafos, texto, fontes = self._celula(celula, contexto)
+
+                def medir(trecho: str, fontes=fontes) -> float:
+                    return max(
+                        pdfmetrics.stringWidth(trecho, fonte, CORPO_DA_CELULA[0])
+                        for fonte in fontes
                     )
-                celulas.append(self._celula(conteudo, celula, cabecalho, contexto))
+
+                naturais[coluna] = max(naturais[coluna], medir(texto))
+                minimas[coluna] = max([minimas[coluna], *map(medir, texto.split())])
+                celulas.append(paragrafos or "")
             celulas += [""] * (colunas - len(celulas))
             dados.append(celulas)
         larguras = self._larguras_das_colunas(naturais, minimas, contexto.largura, no)
@@ -897,7 +911,9 @@ class Conversor:
         )
         return [self._recuar(tabela, contexto)]
 
-    def _celula(self, conteudo, no, cabecalho: bool, contexto: Contexto):
+    def _celula(self, no, contexto: Contexto) -> tuple[list[Flowable], str, list[str]]:
+        """Parágrafos de uma célula, o texto dela sem marcas e as fontes que ela usa."""
+        cabecalho = no.type == "th"
         estilo_css = str(no.attrs.get("style", ""))
         mudancas = {}
         if "right" in estilo_css:
@@ -907,8 +923,14 @@ class Conversor:
         if cabecalho:
             mudancas["fontName"] = self.fontes.negrito
         estilo = self._variante(self._estilos["celula"], **mudancas)
+        conteudo = no.children[0] if no.children else None
         segmentos = self._linha(conteudo, contexto, negrito=cabecalho, imagens=False)
-        return [self._paragrafo(segmento, estilo) for segmento in segmentos] or ""
+        marcacao = " ".join(segmentos)
+        fontes = [self.fontes.negrito if cabecalho else self.fontes.normal]
+        if "<font " in marcacao:  # o código em linha é mais largo que o texto
+            fontes.append(self.fontes.mono)
+        texto = " ".join(unescape(_RE_MARCA.sub(" ", marcacao)).split())
+        return [self._paragrafo(segmento, estilo) for segmento in segmentos], texto, fontes
 
     def _larguras_das_colunas(self, naturais, minimas, disponivel: float, no) -> list[float]:
         """Reparte a largura: a coluna de texto curto fica justa, e a de texto longo quebra."""
@@ -963,19 +985,23 @@ def sem_cabecalho_yaml(texto: str) -> tuple[str, int]:
     return texto, 0
 
 
-def _aviso_de_cobertura(fontes: Fontes, usados: dict[str, set[str]]) -> list[str]:
-    avisos = []
+def avisos_de_cobertura(fontes: Fontes, usados: dict[str, set[str]]) -> list[str]:
+    """Um aviso para o texto e outro para o código, com os caracteres que a fonte não cobre."""
+    do_texto: set[str] = set()
+    do_codigo: set[str] = set()
     for nome, caracteres in caracteres_sem_cobertura(usados).items():
+        (do_codigo if nome == fontes.mono else do_texto).update(caracteres)
+    avisos = []
+    for onde, caracteres in (("do texto", sorted(do_texto)), ("do código", sorted(do_codigo))):
+        if not caracteres:
+            continue
         mostrados = ", ".join(_nomear(c) for c in caracteres[:MAXIMO_DE_CARACTERES_NO_AVISO])
         if len(caracteres) > MAXIMO_DE_CARACTERES_NO_AVISO:
             mostrados += f" e mais {len(caracteres) - MAXIMO_DE_CARACTERES_NO_AVISO}"
-        if nome == fontes.mono:
-            onde, como = "a fonte do código", "um quadrado"
-        else:
-            onde, como = "a fonte do texto", "um quadrado vazio"
         avisos.append(
-            f"{onde} não cobre {len(caracteres)} caractere(s), que sai(em) como {como}: "
-            f"{mostrados}. Troque-os no Markdown ou use --fonte com uma fonte que os cubra"
+            f"a fonte {onde} não cobre {len(caracteres)} caractere(s), que sai(em) como um "
+            f"quadrado: {mostrados}. Troque-os no Markdown ou use --fonte com uma fonte que "
+            "os cubra"
         )
     return avisos
 
@@ -1029,7 +1055,7 @@ def gerar(
     avisos += conversor.avisos
     usados = dict(conversor.usados)
     usados.setdefault(fontes.normal, set()).update("0123456789")  # o número da página
-    avisos += _aviso_de_cobertura(fontes, usados)
+    avisos += avisos_de_cobertura(fontes, usados)
 
     titulo_do_documento = titulo or (conversor.titulos[0] if conversor.titulos else entrada.stem)
     paginas = 0
