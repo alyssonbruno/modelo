@@ -151,7 +151,7 @@ jobs:
           echo "Resultado dos trabalhos: ${RESULTADOS}"
           for resultado in ${RESULTADOS}; do
             if [ "${resultado}" != "success" ]; then
-              echo "Um trabalho terminou em '${resultado}'. Abra o registro dele para ver o motivo."
+              echo "Um trabalho terminou em '${resultado}'. Veja o registro dele."
               exit 1
             fi
           done

@@ -76,7 +76,7 @@ def test_commit_de_merge_fica_de_fora(repo: Path) -> None:
     _ramo_da_sessao(repo)
     _commit(repo, BOA)
     git(repo, "switch", "--quiet", "main")
-    _commit(repo, BOA)
+    _commit(repo, "docs: muda o ramo principal\n\nSessao: 2026-01-14-01\n")
     git(repo, "switch", "--quiet", SESSAO)
     git(repo, "merge", "--quiet", "--no-ff", "-m", "juntando o ramo principal", "main")
     assert git(repo, "rev-list", "--merges", "--count", "main..HEAD") == "1"
