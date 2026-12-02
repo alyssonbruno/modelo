@@ -1,97 +1,79 @@
 # Adotar o modelo num repositório novo
 
-Este guia leva você da cópia do modelo até a primeira sessão de trabalho no seu repositório. Os
-passos 1 a 7 cabem a você, a pessoa responsável, e acontecem uma vez só. A ordem importa: o
-commit de preparação vai direto no ramo principal, e por isso vem antes de ligar as proteções.
+Este guia leva você, a pessoa responsável, da cópia do modelo até o merge da primeira sessão do
+seu repositório. A adoção é essa primeira sessão. Só o commit inicial vai direto no ramo
+principal. Todo o resto entra por um ramo e um PR (pull request), como qualquer trabalho.
 
-Os comandos rodam da raiz do repositório. Sem o uv ou sem terminal, siga
-[`contornos.md`](contornos.md).
+Os comandos rodam da raiz do repositório.
 
 ## 1. Crie o repositório a partir do modelo
 
-Comece sem o histórico do modelo: ele conta como o modelo foi feito, e o seu projeto tem outra
-história.
+O commit inicial é a cópia do modelo, sem nenhuma mudança. Há dois caminhos:
 
-```bash
-git clone <endereço do modelo> meu-projeto
-cd meu-projeto
-```
+- **Pelo serviço de hospedagem.** Se ele cria um repositório a partir de um modelo, use essa
+  opção e clone o repositório novo.
+- **À mão.** Clone o modelo, apague a pasta `.git` da cópia, crie um repositório vazio no
+  serviço de hospedagem e envie:
 
-Apague a pasta `.git` da cópia e crie um repositório novo no lugar:
-
-```bash
-git init --initial-branch=main
-```
-
-Se o serviço de hospedagem do repositório cria um repositório a partir de um modelo, use essa
-opção: ela também entrega uma cópia sem o histórico. Nesse caso, clone o repositório novo e siga
-do passo 2.
-
-## 2. Acerte a licença e os créditos
-
-- **`LICENSE`.** Ponha o seu nome e o ano como titular do que você vai criar, numa linha de
-  copyright nova. Mantenha a linha do autor do modelo e o texto da licença: a licença MIT pede
-  que o aviso original acompanhe as cópias do código.
-- **`LICENSE-TEXTOS.md`.** Ele continua valendo para os textos que vieram do modelo. Se os seus
-  textos tiverem outra licença, diga isso nele.
-- **`CREDITOS.md`.** Mantenha. Ele credita os autores das ideias que o seu repositório passa a
-  usar e diz como citar o modelo. Acrescente a linha de crédito do modelo: o exemplo está no
-  [`LICENSE-TEXTOS.md`](../../LICENSE-TEXTOS.md).
-
-O que cada licença pede de quem copia está na
-[ADR 0010](../adr/0010-licencas-do-modelo-mit-e-cc-by.md). Para dar outra licença ao seu
-projeto, peça na primeira sessão uma ADR que substitua essa.
-
-## 3. Tire o que é do modelo e mantenha as regras
-
-| Arquivo ou pasta | O que fazer | Por quê |
-|---|---|---|
-| Logs de `docs/sessoes/` (os arquivos `AAAA-MM-DD-NN-tema.md`) | Apague | Contam a história do modelo |
-| `docs/sessoes/ESTADO.md` | Zere (passo 4) | O painel retrata o seu projeto |
-| `README.md` | Reescreva para o seu projeto | O texto atual apresenta o modelo |
-| `name` e `description` de `[project]`, no `pyproject.toml` | Troque | Descrevem o modelo |
-| `tools/termos-vetados.txt` | Preencha, se houver nomes que nunca podem aparecer | A lista nasce vazia |
-| ADRs de `docs/adr/` | Mantenha todas | São as regras que o repositório adota |
-| `AGENTS.md`, `.agents/skills/`, `tools/`, `tests/`, `docs/processo/`, `.github/`, `.pre-commit-config.yaml` | Mantenha | São o modelo em funcionamento |
-
-Em `docs/sessoes/`, ficam o `README.md` e o `template.md`. A tabela `[tool.modelo]` do
-`pyproject.toml` também fica com esse nome: as ferramentas leem os valores dela.
-
-Dois acertos decorrem dessa limpeza:
-
-- **Links para o log apagado.** Cada ADR aponta, na linha `Sessão`, o log da sessão do modelo que
-  a criou. Tire o link e deixe o texto:
-
-  ```markdown
-  - **Sessão:** AAAA-MM-DD-NN, no repositório do modelo
+  ```bash
+  git init --initial-branch=main
+  git add -A
+  git commit -m "chore: commit inicial"
+  git remote add origin <endereço do seu repositório>
+  git push -u origin main
   ```
 
-  É a única edição que as ADRs recebem na adoção. Para achar todos os links que sobraram, rode
-  `uv run python tools/verificar.py --so links`.
-- **Nome do projeto.** Depois de trocar o `name`, rode `uv lock` e
-  `uv run python tools/requisitos.py`, para o `uv.lock` e os arquivos de requisitos
-  acompanharem.
+Faça esse commit e esse envio antes do passo 2. Com os ganchos do git ligados, toda mensagem de
+commit precisa do rodapé de sessão, e o envio direto ao ramo principal é recusado.
 
-## 4. Zere o painel de estado
+Tudo o que veio do modelo fica, inclusive os registros dele:
 
-No `docs/sessoes/ESTADO.md`, mantenha o título e os títulos das seções. Troque o conteúdo de cada
-seção por "Nada ainda." e deixe a linha de atualização assim:
+- **Os logs de sessão do modelo ficam.** Registro não se apaga, e log herdado não se edita. O
+  índice de sessões mostra as sessões do modelo e, depois, as suas.
+- **As ADRs do modelo ficam.** São as regras que o seu repositório herda. Cada uma aponta o log
+  da sessão em que nasceu, e é nele que estão a pergunta e as opções.
+- **O painel de estado fica como veio.** Ele descreve o modelo, e a primeira sessão o reescreve
+  ao encerrar, como toda sessão faz.
 
-```markdown
-**Última atualização:** nenhuma sessão ainda (repositório criado a partir do modelo)
-```
-
-Depois refaça os índices, para a tabela de sessões voltar a ficar vazia:
+## 2. Prepare o ambiente
 
 ```bash
-uv run python tools/indices.py
+uv sync
+uv run pre-commit install
+uv run pytest
+uv run python tools/verificar.py
 ```
 
-## 5. Crie as pontes para a ferramenta em uso
+Os dois primeiros comandos criam o ambiente e ligam os ganchos do git. Os dois últimos devem
+terminar sem reprovação: é o sinal de que a cópia chegou inteira. Sem o uv ou sem terminal, siga
+[`contornos.md`](contornos.md).
+
+## 3. Proteja o ramo principal
+
+Configure a regra no servidor, como diz
+[`proteger-o-ramo-principal.md`](proteger-o-ramo-principal.md). Ela é a proteção que vale mesmo
+quando as outras falham. Daqui em diante, nada entra direto no ramo principal, e quem mescla é
+você.
+
+O fluxo de integração contínua que vem em `.github/workflows/` segue o formato de um serviço de
+hospedagem. Em outro serviço, escreva o fluxo equivalente, com os mesmos passos. Se a sua
+ferramenta tem gancho de pré-execução, ligue também a guarda de comandos, como diz
+[`guard-rails.md`](guard-rails.md).
+
+## 4. Abra a primeira sessão e crie as pontes
+
+Abra a sessão você mesmo, antes de chamar o agente:
+
+```bash
+uv run python tools/sessao.py abrir adocao --titulo "Adoção do modelo"
+```
+
+O comando cria o ramo e o log da sessão. Ele exige o repositório sem alterações pendentes, e por
+isso vem antes das pontes.
 
 As instruções ficam no `AGENTS.md` e as skills em `.agents/skills/`. Se a sua ferramenta lê esses
-dois lugares, pule este passo. Se ela procura outro nome de arquivo ou outra pasta, veja na
-documentação dela quais são e crie as pontes com esses nomes:
+dois lugares, não crie ponte nenhuma. Se ela procura outro nome de arquivo ou outra pasta, veja
+na documentação dela quais são e crie as pontes com esses nomes:
 
 ```bash
 uv run python tools/pontes.py --instrucoes ferramenta.md
@@ -104,65 +86,39 @@ uv run python tools/pontes.py --skills .ferramenta/skills
   acrescente `--copiar`. A cópia não acompanha a origem: rode o mesmo comando de novo depois de
   mudar uma skill.
 
-As pontes são do seu repositório: entram no primeiro commit. O modelo não traz nenhuma, pelo
-motivo que está na [ADR 0011](../adr/0011-pontes-para-ferramentas-por-script-neutro.md). Rode
-`uv run python tools/pontes.py --help` para ver as opções.
+Com as pontes, o agente já lê o `AGENTS.md` e as skills. Elas ficam sem commit por enquanto e
+entram no primeiro commit da sessão. O modelo não traz nenhuma ponte, pelo motivo que está na
+[ADR 0011](../adr/0011-pontes-para-ferramentas-por-script-neutro.md).
 
-## 6. Confira, faça o primeiro commit e envie
+## 5. Faça a adoção pela sessão
 
-```bash
-uv sync
-uv run pytest
-uv run python tools/verificar.py
-```
+Abra a ferramenta no repositório. O agente lê o [`AGENTS.md`](../../AGENTS.md), encontra a sessão
+aberta e segue a skill [`sessao`](../../.agents/skills/sessao/SKILL.md). Peça a ele:
 
-Se algo reprovar por causa do que você tirou, a mensagem diz o arquivo e o conserto. Com tudo
-passando, crie o repositório vazio no serviço de hospedagem e envie:
+- **Licença.** No `LICENSE`, acrescentar a sua linha de copyright e manter a do autor do modelo.
+  A licença MIT pede que o aviso original acompanhe as cópias do código.
+- **README.** Reescrever o `README.md` para o seu projeto, com a linha de crédito ao modelo. O
+  exemplo está no [`LICENSE-TEXTOS.md`](../../LICENSE-TEXTOS.md). O `CREDITOS.md` fica como está.
+- **Nome do projeto (opcional).** Trocar `name` e `description` de `[project]`, no
+  `pyproject.toml`, e rodar `uv lock` e `uv run python tools/requisitos.py`. A tabela
+  `[tool.modelo]` mantém o nome: as ferramentas leem os valores dela.
+- **Pastas do produto.** Criar as pastas e registrá-las no mapa, como diz a seção seguinte.
+- **Termos vetados.** Pôr em `tools/termos-vetados.txt` os nomes que nunca podem aparecer no
+  repositório. Quem dita a lista é você.
+- **ADRs herdadas.** Leia o [índice](../adr/README.md) e diga ao agente quais valem no seu
+  repositório. As que servem ficam como estão. A que não serve é substituída por uma ADR nova,
+  pela skill [`adr`](../../.agents/skills/adr/SKILL.md), e nunca editada. As que estiverem
+  `Proposta` ainda não valem e esperam o seu aceite. A sua resposta entra no log, com as suas
+  palavras.
 
-```bash
-git add -A
-git commit -m "chore: commit inicial a partir do modelo"
-git remote add origin <endereço do seu repositório>
-git push -u origin main
-```
+O que cada licença pede de quem copia está na
+[ADR 0010](../adr/0010-licencas-do-modelo-mit-e-cc-by.md). Para dar outra licença ao seu
+projeto, peça uma ADR que substitua essa.
 
-Este é o único commit que vai direto no ramo principal e sem o rodapé de sessão: ele é anterior
-à primeira sessão. Por isso os ganchos do git só são ligados no passo 7. Se você partiu da opção
-de modelo do serviço de hospedagem, o repositório já tem um commit, e este é o segundo.
+## 6. Encerre a sessão e peça o merge
 
-## 7. Proteja o ramo principal e ligue os ganchos
-
-1. Configure a regra no servidor, como diz
-   [`proteger-o-ramo-principal.md`](proteger-o-ramo-principal.md). Ela é a proteção que vale
-   mesmo quando as outras falham.
-2. Ligue os ganchos do git na sua cópia:
-
-   ```bash
-   uv run pre-commit install
-   ```
-
-3. Se a sua ferramenta tem gancho de pré-execução, ligue a guarda de comandos, como diz
-   [`guard-rails.md`](guard-rails.md).
-
-O fluxo de integração contínua que vem em `.github/workflows/` segue o formato de um serviço de
-hospedagem. Em outro serviço, escreva o fluxo equivalente, com os mesmos passos.
-
-Daqui em diante, nada entra direto no ramo principal: toda mudança chega pelo PR (pull request)
-de uma sessão, e quem mescla é você.
-
-## 8. Faça a primeira sessão
-
-Abra a ferramenta no repositório e peça ao agente que comece pelo
-[`AGENTS.md`](../../AGENTS.md). Ele abre a sessão como manda a skill
-[`sessao`](../../.agents/skills/sessao/SKILL.md). Nessa primeira sessão, peça três coisas:
-
-1. **Confirmar ou substituir as ADRs de fundação.** Elas foram decididas para o modelo, e agora
-   quem decide é você. Leia o [índice](../adr/README.md) e diga ao agente quais valem no seu
-   repositório. A sua resposta entra no log, com as suas palavras. As que estiverem `Proposta`
-   ainda não valem e esperam o seu aceite. A que não servir é substituída por uma ADR nova. O
-   procedimento está na skill [`adr`](../../.agents/skills/adr/SKILL.md).
-2. **Preencher o painel de estado** com o objetivo do projeto e as primeiras pendências.
-3. **Registrar as pastas do produto**, como diz a seção seguinte.
+O agente reescreve o painel de estado, que passa a descrever o seu projeto, roda
+`uv run python tools/sessao.py encerrar` e envia o ramo. Você revisa o PR e mescla.
 
 ## Acrescentar as pastas do produto
 

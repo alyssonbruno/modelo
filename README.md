@@ -88,8 +88,9 @@ pode e o que não pode fazer está em [`docs/processo/guard-rails.md`](docs/proc
 ## Como adotar
 
 Para usar o modelo num repositório seu, siga
-[`docs/processo/adotar-o-modelo.md`](docs/processo/adotar-o-modelo.md). O guia diz o que trocar,
-o que apagar, o que manter e como fazer a primeira sessão.
+[`docs/processo/adotar-o-modelo.md`](docs/processo/adotar-o-modelo.md). A adoção é a primeira
+sessão do repositório novo. O guia diz como criá-lo, o que fica do modelo e o que essa sessão
+muda.
 
 ## Créditos e licença
 
