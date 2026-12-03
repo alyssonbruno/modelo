@@ -9,14 +9,18 @@ mínima não tem os arquivos que as outras verificações exigem, então
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from tests.conftest import escrever, git
-from tools import sessao
+from tools import ganchos, sessao
 from tools.comum import (
     ARQUIVO_ESTADO,
     AVISO,
@@ -325,76 +329,168 @@ def test_commit_de_abertura_que_falha_desfaz_a_abertura(
 # --------------------------------------------------------------------------
 
 
+def _ganchos_no_clone(raiz: Path) -> list[str]:
+    pasta = raiz / ".git" / "hooks"
+    return (
+        sorted(p.name for p in pasta.iterdir() if p.suffix != ".sample") if pasta.is_dir() else []
+    )
+
+
 @pytest.fixture
-def com_ganchos(modelo: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    """Põe o arquivo de configuração dos ganchos no repositório e vigia a instalação."""
-    escrever(modelo, ".pre-commit-config.yaml", "repos: []\n")
-    git(modelo, "add", ".pre-commit-config.yaml")
-    git(modelo, "commit", "--quiet", "-m", "chore: configura os ganchos")
-    estado = SimpleNamespace(chamadas=[], resposta=(0, ""))
-
-    def rodar_modulo(raiz: Path, modulo: str, *args: str) -> tuple[int | None, str]:
-        estado.chamadas.append((modulo, *args))
-        return estado.resposta
-
-    monkeypatch.setattr(sessao, "_rodar_modulo", rodar_modulo)
-    return estado
+def clone(modelo: Path) -> Path:
+    """A cópia do modelo, com a pasta de ganchos do próprio clone."""
+    # Uma configuração global de ganchos não pode desviar o teste.
+    git(modelo, "config", "core.hooksPath", (modelo / ".git" / "hooks").as_posix())
+    return modelo
 
 
-def test_abrir_instala_os_ganchos_que_faltam(
-    modelo: Path, com_ganchos: SimpleNamespace, capsys: pytest.CaptureFixture[str]
+@pytest.fixture
+def clone_que_passa(clone: Path) -> Path:
+    """Clone em que os ganchos têm como passar, sem depender do repositório de verdade.
+
+    Fica sem as verificações (a cópia mínima não tem tudo o que elas cobram), e o
+    lançador acha no `.venv` da cópia um atalho para o Python que roda os testes.
+    """
+    for modulo in (clone / "tools" / "verificacoes").glob("*.py"):
+        if modulo.name != "__init__.py":
+            modulo.unlink()
+    escrever(clone, "ruff.toml", 'exclude = ["tools"]\n')
+    if os.name == "nt":
+        atalho = clone / ".venv" / "Scripts" / "python.exe"
+        atalho.parent.mkdir(parents=True)
+        shutil.copy2(sys.executable, atalho)
+    else:
+        python = Path(sys.executable).as_posix()
+        atalho = escrever(clone, ".venv/bin/python", f'#!/bin/sh\nexec "{python}" "$@"\n')
+        atalho.chmod(0o755)
+    git(clone, "add", "-A")
+    git(clone, "commit", "--quiet", "-m", "chore: prepara a cópia de teste")
+    return clone
+
+
+def test_abrir_instala_os_ganchos_e_o_commit_de_abertura_passa_por_eles_sem_rede(
+    clone_que_passa: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
-    assert com_ganchos.chamadas == [("pre_commit", "install")]
+    """Achado s1: com o gerenciador antigo, o primeiro commit baixava os ganchos da rede."""
+    for variavel in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY"):
+        monkeypatch.setenv(variavel, "http://127.0.0.1:9")  # porta morta: nada sai daqui
+    assert sessao.main(["abrir", TEMA], raiz=clone_que_passa) == 0
     assert "Ganchos do git instalados." in capsys.readouterr().out
-
-
-def test_abrir_sem_ganchos_nao_instala(
-    modelo: Path, com_ganchos: SimpleNamespace, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 0
-    assert com_ganchos.chamadas == []
+    assert _ganchos_no_clone(clone_que_passa) == sorted(ganchos.GANCHOS)
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone_que_passa) == 0
     capsys.readouterr()
+    assert git(clone_que_passa, "log", "-1", "--format=%s").startswith("docs(sessao): abre")
+    # Os ganchos ficaram valendo: o commit seguinte, fora do formato, é recusado pelo git.
+    recusado = subprocess.run(
+        ["git", "commit", "--allow-empty", "-m", "ajustes"],
+        cwd=clone_que_passa,
+        capture_output=True,
+        check=False,
+    )
+    assert recusado.returncode != 0
 
 
-def test_abrir_nao_reinstala_gancho_que_ja_existe(
-    modelo: Path, com_ganchos: SimpleNamespace, capsys: pytest.CaptureFixture[str]
+def test_abrir_sem_ganchos_nao_instala(clone: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=clone) == 0
+    assert _ganchos_no_clone(clone) == []
+    assert "Ganchos do git instalados." not in capsys.readouterr().out
+
+
+def test_abrir_com_os_ganchos_em_dia_nao_grava_nem_anuncia(
+    clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    escrever(modelo, ".git/hooks/pre-commit", "#!/bin/sh\nexit 0\n")
-    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
-    assert com_ganchos.chamadas == []
-    capsys.readouterr()
+    ganchos.instalar(clone)
+    assert sessao.main(["abrir", TEMA, "--sem-commit"], raiz=clone) == 0
+    assert "Ganchos do git instalados." not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    ("resposta", "aviso"),
-    [((1, "erro de instalação"), "erro de instalação"), ((None, ""), "não está instalado")],
-    ids=["falhou", "nao-instalado"],
-)
-def test_falha_ao_instalar_os_ganchos_so_avisa(
-    modelo: Path,
-    com_ganchos: SimpleNamespace,
-    capsys: pytest.CaptureFixture[str],
-    resposta: tuple[int | None, str],
-    aviso: str,
+def test_abrir_nao_sobrescreve_gancho_alheio_e_avisa(
+    clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    com_ganchos.resposta = resposta
-    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
+    alheio = escrever(clone, ".git/hooks/pre-commit", "#!/bin/sh\nexit 0\n")
+    alheio.chmod(0o755)
+    assert sessao.main(["abrir", TEMA], raiz=clone) == 0
     erro = capsys.readouterr().err
-    assert "aviso:" in erro and aviso in erro
-    assert "uv run pre-commit install" in erro
-    assert git(modelo, "log", "-1", "--format=%s").startswith("docs(sessao): abre a sessão")
+    assert "aviso:" in erro and "os ganchos do git não foram instalados" in erro
+    assert "--forcar" in erro, "o aviso diz o que fazer"
+    assert alheio.read_text(encoding="utf-8") == "#!/bin/sh\nexit 0\n"
+    assert _ganchos_no_clone(clone) == ["pre-commit"]
+    assert git(clone, "log", "-1", "--format=%s").startswith("docs(sessao): abre a sessão")
 
 
-def test_sem_arquivo_de_configuracao_nao_ha_ganchos_a_instalar(
-    modelo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+def test_falha_ao_gravar_os_ganchos_so_avisa(
+    clone: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def nao_pode_rodar(*args: object) -> tuple[int, str]:
-        raise AssertionError("não havia gancho a instalar")
+    def sem_permissao(raiz: Path, forcar: bool = False) -> dict:
+        raise PermissionError("pasta só de leitura")
 
-    monkeypatch.setattr(sessao, "_rodar_modulo", nao_pode_rodar)
-    assert sessao.main(["abrir", TEMA], raiz=modelo) == 0
+    monkeypatch.setattr(ganchos, "instalar", sem_permissao)
+    assert sessao.main(["abrir", TEMA], raiz=clone) == 0
+    erro = capsys.readouterr().err
+    assert "aviso:" in erro and "pasta só de leitura" in erro
+    assert "tools/ganchos.py instalar" in erro
+    assert git(clone, "log", "-1", "--format=%s").startswith("docs(sessao): abre a sessão")
+
+
+def test_abertura_desfeita_leva_junto_os_ganchos_que_ela_instalou(
+    clone: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Achado s1: a abertura era desfeita e os ganchos ficavam, travando a tentativa seguinte."""
+    antes = git(clone, "rev-parse", "HEAD")
+
+    def commit_recusado(*args: object, **kwargs: object) -> None:
+        raise ErroDeUso("`git commit` falhou: o gancho recusou")
+
+    monkeypatch.setattr(sessao, "_commit", commit_recusado)
+    assert sessao.main(["abrir", TEMA], raiz=clone) == 2
+    erro = capsys.readouterr().err
+    assert "a abertura foi desfeita" in erro and "também foram retirados" in erro
+    assert _ganchos_no_clone(clone) == []
+    assert git(clone, "branch", "--show-current") == "main"
+    assert git(clone, "rev-parse", "HEAD") == antes
+    assert git(clone, "status", "--porcelain", "--untracked-files=all") == ""
+    # A saída que a mensagem oferece destrava de verdade.
+    monkeypatch.undo()
+    assert sessao.main(["abrir", TEMA, "--sem-commit", "--sem-ganchos"], raiz=clone) == 0
+
+
+def test_abertura_desfeita_nao_tira_gancho_que_ja_estava_la(
+    clone: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ganchos.instalar(clone)
+    velho = clone / ".git" / "hooks" / "pre-push"
+    antigo = f"#!/bin/sh\n# {ganchos.MARCA_DO_LANCADOR}: versão antiga\nexit 0\n"
+    velho.write_text(antigo, encoding="utf-8")
+
+    def commit_recusado(*args: object, **kwargs: object) -> None:
+        raise ErroDeUso("`git commit` falhou: o gancho recusou")
+
+    monkeypatch.setattr(sessao, "_commit", commit_recusado)
+    assert sessao.main(["abrir", TEMA], raiz=clone) == 2
     capsys.readouterr()
+    assert _ganchos_no_clone(clone) == sorted(ganchos.GANCHOS), "os que já estavam ficam"
+    assert velho.read_text(encoding="utf-8") == antigo, "o regravado volta ao que era"
+
+
+def test_abrir_com_ramos_protegidos_no_tipo_errado(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Achado f4: texto vale como lista de um item; outro tipo é erro, e não lista vazia."""
+    arquivo = modelo / "pyproject.toml"
+    texto = arquivo.read_text(encoding="utf-8")
+    assert 'ramos_protegidos = ["main"]' in texto
+    arquivo.write_text(
+        texto.replace('ramos_protegidos = ["main"]', "ramos_protegidos = 7"), encoding="utf-8"
+    )
+    git(modelo, "commit", "--quiet", "-am", "chore: muda a configuração")
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 2
+    assert "lista de textos" in capsys.readouterr().err
+    arquivo.write_text(
+        texto.replace('ramos_protegidos = ["main"]', 'ramos_protegidos = "main"'), encoding="utf-8"
+    )
+    git(modelo, "commit", "--quiet", "-am", "chore: muda a configuração de novo")
+    assert sessao.main(["abrir", TEMA, "--ramo-atual", "--sem-ganchos"], raiz=modelo) == 2
+    assert "é ramo protegido" in capsys.readouterr().err
 
 
 # --------------------------------------------------------------------------

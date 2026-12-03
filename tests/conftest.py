@@ -3,6 +3,11 @@
 Os testes nunca mexem no repositório de verdade: quem precisa de git usa a
 fixture `repo` (repositório vazio) ou `modelo` (cópia mínima do modelo), as duas
 em pasta temporária. `RAIZ` aponta o repositório de verdade, só para leitura.
+
+A cópia `modelo` tem um pyproject.toml próprio (`PYPROJECT_DE_TESTE`), com os
+valores de fábrica de `[tool.modelo]`. Quem adota o modelo muda esses valores
+no pyproject.toml de verdade, e os testes das ferramentas não podem quebrar por
+isso: eles testam a ferramenta, e não a configuração de cada repositório.
 """
 
 from __future__ import annotations
@@ -17,6 +22,32 @@ from types import ModuleType
 import pytest
 
 RAIZ = Path(__file__).resolve().parent.parent
+
+
+# Os valores de fábrica que os testes esperam. Mudar o pyproject.toml de verdade não muda este.
+PYPROJECT_DE_TESTE = """[project]
+name = "modelo-de-teste"
+version = "0"
+requires-python = ">=3.11"
+
+[tool.modelo]
+ramos_protegidos = ["main"]
+prefixo_do_ramo_de_sessao = "sessao/"
+instrucoes_max_bytes = 8000
+instrucoes_max_colunas = 160
+estado_max_linhas = 150
+skill_max_linhas = 500
+adr_slug_max = 60
+commit_primeira_linha_max = 100
+tipos_de_commit = [
+    "feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert",
+]
+dominios_de_exemplo = ["example.com", "example.org", "example.net", ".example", ".test", ".invalid"]
+pastas_descartaveis = [
+    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "build", "dist", "tmp", "saida",
+]
+comandos_de_mesclar = ["gh pr merge", "glab mr merge"]
+"""
 
 
 def git(raiz: Path, *args: str) -> str:
@@ -77,13 +108,14 @@ def repo(tmp_path: Path) -> Path:
 def modelo(tmp_path: Path) -> Path:
     """Cópia mínima do modelo num repositório git temporário, no ramo main.
 
-    Traz o pyproject.toml, as ferramentas de tools/, os modelos e os índices de
-    docs/adr e docs/sessoes (sem ADRs nem logs) e um ESTADO.md mínimo. Serve
-    para testar as ferramentas de sessão, de ADR e de índice de ponta a ponta.
+    Traz um pyproject.toml próprio do teste (`PYPROJECT_DE_TESTE`), as ferramentas
+    de tools/, os modelos e os índices de docs/adr e docs/sessoes (sem ADRs nem
+    logs) e um ESTADO.md mínimo. Serve para testar as ferramentas de sessão, de
+    ADR e de índice de ponta a ponta.
     """
     raiz = tmp_path / "modelo"
     raiz.mkdir()
-    shutil.copy2(RAIZ / "pyproject.toml", raiz / "pyproject.toml")
+    escrever(raiz, "pyproject.toml", PYPROJECT_DE_TESTE)
     shutil.copytree(
         RAIZ / "tools",
         raiz / "tools",

@@ -155,6 +155,55 @@ def test_estrutura_reprova_arquivo_que_o_git_ignora(repo: Path) -> None:
     assert "git check-ignore" in achados[0].conserto
 
 
+def _com_configuracao(raiz: Path, linhas: str) -> list[Achado]:
+    escrever(raiz, "pyproject.toml", f'[project]\nname = "teste"\n\n[tool.modelo]\n{linhas}')
+    return estrutura.verificar(Contexto(raiz=raiz))
+
+
+@pytest.mark.parametrize(
+    ("linha", "trecho"),
+    [
+        ('ramos_protegidos = "main"', "uma lista de textos"),
+        ("ramos_protegidos = [1, 2]", "uma lista de textos"),
+        ('tipos_de_commit = "feat"', "uma lista de textos"),
+        ("comandos_de_mesclar = false", "uma lista de textos"),
+        ("marcas_que_desligam_a_ci = 0", "uma lista de textos"),
+        ('commit_primeira_linha_max = "100"', "um número inteiro maior que zero"),
+        ("estado_max_linhas = true", "um número inteiro maior que zero"),
+        ("arquivo_grande_max_kb = 0", "um número inteiro maior que zero"),
+        ("adr_slug_max = 60.5", "um número inteiro maior que zero"),
+        ('prefixo_do_ramo_de_sessao = ["sessao/"]', "um texto"),
+    ],
+)
+def test_estrutura_reprova_chave_da_configuracao_com_o_tipo_errado(
+    completo: Path, linha: str, trecho: str
+) -> None:
+    """Achado f4: o valor no tipo errado desligava a proteção sem nenhuma verificação acusar."""
+    chave = linha.split(" = ")[0]
+    (achado,) = reprovacoes(_com_configuracao(completo, f"# comentário\n{linha}\n"), "estrutura")
+    assert achado.arquivo == "pyproject.toml" and achado.linha == 6
+    assert f"`{chave}`" in achado.mensagem and trecho in achado.mensagem
+    assert f"{chave} = " in achado.conserto, "o conserto mostra um valor válido"
+
+
+def test_estrutura_aceita_a_configuracao_com_os_tipos_certos(completo: Path) -> None:
+    linhas = (
+        'ramos_protegidos = ["main", "producao"]\n'
+        "tipos_de_commit = []\n"
+        "commit_primeira_linha_max = 72\n"
+        'prefixo_do_ramo_de_sessao = "trabalho/"\n'
+        'marcas_que_desligam_a_ci = ["***SEM-CI***"]\n'
+        "arquivo_grande_max_kb = 2000\n"
+        'chave_de_outro_repositorio = {qualquer = "coisa"}\n'
+    )
+    assert _com_configuracao(completo, linhas) == []
+
+
+def test_a_configuracao_do_repositorio_de_verdade_tem_os_tipos_certos() -> None:
+    achados = [a for a in estrutura.verificar(Contexto(raiz=RAIZ)) if a.arquivo == "pyproject.toml"]
+    assert achados == [], "\n".join(f"{a.mensagem} Conserto: {a.conserto}" for a in achados)
+
+
 def test_estrutura_aceita_excecao_com_motivo(completo: Path) -> None:
     (completo / "requirements.txt").unlink()
     (completo / "CREDITOS.md").unlink()
@@ -303,7 +352,7 @@ NA_RAIZ = {"docs", "tools", ".agents", "AGENTS.md", "pyproject.toml"}
         ("pasta-nova/arquivo.toml", ("pasta-nova/arquivo.toml", True)),
         ("ESTADO.md", ("ESTADO.md", False)),
         ("uv.lock", ("uv.lock", False)),
-        (".pre-commit-config.yaml", (".pre-commit-config.yaml", False)),
+        (".exemplo-de-config.yaml", (".exemplo-de-config.yaml", False)),
         # Não parecem: comando, opção, marcador, curinga, endereço, nome de fora.
         ("uv run python tools/sessao.py abrir <tema>", None),
         ("--base", None),

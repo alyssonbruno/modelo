@@ -108,7 +108,7 @@ def test_repositorio_de_verdade_passa(modulo):
 def conferir_lista_de_termos(raiz: Path) -> None:
     """O que a lista de termos vetados tem de cumprir, vazia ou preenchida."""
     _termos_lidos, sem_motivo = termos.ler_termos(raiz)
-    assert sem_motivo == [], "linha sem motivo em tools/termos-vetados.txt: escreva `termo | motivo`"
+    assert sem_motivo == [], f"linha sem motivo em {termos.ARQUIVO_DE_TERMOS}: {sem_motivo}"
     assert (raiz / termos.ARQUIVO_DE_TERMOS).read_text(encoding="utf-8").startswith("#")
 
 
@@ -419,7 +419,7 @@ def test_segredos_le_a_pasta_marcada_como_copia_de_ponte(repo):
 
 
 def test_segredos_ve_o_arquivo_de_nome_fora_do_utf8(repo):
-    """O nome em outra codificação (comum em pacote vindo de outro sistema) não esconde o arquivo."""
+    """O nome em outra codificação, comum em pacote vindo de outro sistema, não esconde o arquivo."""
     (repo / "docs").mkdir()
     try:
         with open(os.path.join(os.fsencode(repo), b"docs/relat\xf3rio.md"), "wb") as arquivo:

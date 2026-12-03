@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import RAIZ, escrever, git
+from tests.conftest import PYPROJECT_DE_TESTE, RAIZ, escrever, git
 from tools import comum
 from tools.comum import (
     AVISO,
@@ -46,6 +46,15 @@ def test_configuracao_poe_o_pyproject_sobre_os_padroes(tmp_path: Path) -> None:
     assert valores["ramos_protegidos"] == ["principal"]
     assert valores["extra"] == 7
     assert valores["skill_max_linhas"] == comum.PADROES["skill_max_linhas"]
+
+
+def test_copia_de_teste_tem_configuracao_propria(modelo: Path) -> None:
+    """Os testes não dependem dos valores que cada repositório põe em [tool.modelo]."""
+    assert (modelo / "pyproject.toml").read_text(encoding="utf-8") == PYPROJECT_DE_TESTE
+    assert comum.configuracao(modelo) == comum.PADROES, (
+        "PYPROJECT_DE_TESTE (tests/conftest.py) e PADROES (tools/comum.py) trazem os valores "
+        "de fábrica e mudam juntos"
+    )
 
 
 def test_configuracao_aceita_pyproject_sem_a_tabela(tmp_path: Path) -> None:

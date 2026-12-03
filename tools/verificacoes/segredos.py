@@ -88,7 +88,9 @@ def _do_conteudo(nome: str, local: int | str | None, tipo: str) -> Achado:
 
 def verificar(ctx: Contexto) -> list[Achado]:
     achados = []
-    for nome, (deteccoes, _motivo) in dados_sensiveis.varrer_repositorio(ctx.com_as_copias()).items():
+    # Com as cópias: um `.ponte` criado à mão não esconde um segredo.
+    varredura = dados_sensiveis.varrer_repositorio(ctx.com_as_copias())
+    for nome, (deteccoes, _motivo) in varredura.items():
         # Duas credenciais do mesmo tipo na mesma linha viram um achado só.
         credenciais = dict.fromkeys(
             (deteccao.local, deteccao.tipo)

@@ -51,7 +51,7 @@ if __package__ in (None, ""):
     # Chamado como script: põe a raiz no caminho para `import tools...` funcionar.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools import indices, verificar
+from tools import ganchos, indices, verificar
 from tools.comum import (
     ARQUIVO_ESTADO,
     INDICE_ADR,
@@ -81,7 +81,6 @@ from tools.comum import (
     trocar_campo,
 )
 
-ARQUIVO_DOS_GANCHOS = ".pre-commit-config.yaml"
 SECAO_EM_ANDAMENTO = "Em andamento"
 NADA_EM_ANDAMENTO = "Nada."
 LINHA_DO_ESTADO = "**Última atualização:**"
@@ -135,8 +134,11 @@ def _aviso(texto: str) -> None:
 
 
 def _lista(config: dict[str, object], chave: str) -> list[str]:
-    valor = config.get(chave, [])
-    return [str(item) for item in valor] if isinstance(valor, list) else [str(valor)]
+    """Lista de textos de [tool.modelo], com a mesma leitura dos ganchos.
+
+    Um texto sozinho vale como lista de um item, e outro tipo é erro de uso.
+    """
+    return ganchos.lista_de_textos(config, chave)
 
 
 def _rodar_modulo(raiz: Path, modulo: str, *args: str) -> tuple[int | None, str]:
@@ -259,29 +261,26 @@ def _texto_do_log(raiz: Path, valores: dict[str, str]) -> str:
     return RE_CAMPO_DO_MODELO.sub(lambda achou: valores[achou.group(1)], modelo)
 
 
-def _instalar_ganchos(raiz: Path) -> None:
-    """Instala os ganchos do git se o repositório os configura e eles faltam."""
-    if not (raiz / ARQUIVO_DOS_GANCHOS).is_file():
-        return
-    destino = Path(git("rev-parse", "--git-path", "hooks/pre-commit", raiz=raiz))
-    if not destino.is_absolute():
-        destino = raiz / destino
-    if destino.exists():
-        return
-    codigo, saida = _rodar_modulo(raiz, "pre_commit", "install")
-    if codigo == 0:
+def _instalar_ganchos(raiz: Path) -> dict[Path, bytes | None]:
+    """Instala os ganchos do git que faltam (tools/ganchos.py), sem rede e sem o uv.
+
+    Devolve o que a instalação gravou, para desfazê-la se a abertura falhar.
+    Gancho que não é desta ferramenta fica como está: a abertura avisa e segue.
+    """
+    try:
+        gravados = ganchos.instalar(raiz)
+    except ErroDeUso as erro:
+        _aviso(f"os ganchos do git não foram instalados: {erro}")
+        return {}
+    except OSError as erro:
+        _aviso(
+            f"não consegui gravar os ganchos do git ({erro}), e eles ficaram desligados. "
+            "Rode `uv run python tools/ganchos.py instalar` para ver o erro"
+        )
+        return {}
+    if gravados:
         print("Ganchos do git instalados.")
-    elif codigo is None:
-        _aviso(
-            f"o pre-commit não está instalado, e os ganchos do git ficaram desligados: "
-            f"{COMO_INSTALAR} e depois rode `uv run pre-commit install`"
-        )
-    else:
-        detalhe = saida.splitlines()[-1] if saida else f"código {codigo}"
-        _aviso(
-            f"não consegui instalar os ganchos do git ({detalhe}). "
-            "Rode `uv run pre-commit install` para ver o erro"
-        )
+    return gravados
 
 
 def abrir(opcoes: argparse.Namespace, raiz: Path) -> int:
@@ -380,8 +379,7 @@ def abrir(opcoes: argparse.Namespace, raiz: Path) -> int:
         git("switch", "--quiet", "-c", ramo, raiz=raiz)
     gravar_texto(raiz / caminho, texto)
     indices.gerar(raiz)
-    if not opcoes.sem_ganchos:
-        _instalar_ganchos(raiz)
+    ganchos_gravados = {} if opcoes.sem_ganchos else _instalar_ganchos(raiz)
     if not opcoes.sem_commit:
         try:
             _commit(
@@ -399,8 +397,15 @@ def abrir(opcoes: argparse.Namespace, raiz: Path) -> int:
                 volta = [partida] if partida else ["--detach", commit]
                 git("switch", "--quiet", *volta, raiz=raiz, conferir=False)
                 git("branch", "--quiet", "-d", ramo, raiz=raiz, conferir=False)
+            # Os ganchos que esta chamada gravou saem junto: o clone volta ao que era.
+            ganchos.desfazer_instalacao(ganchos_gravados)
+            dos_ganchos = (
+                " Os ganchos do git que esta chamada instalou também foram retirados."
+                if ganchos_gravados
+                else ""
+            )
             raise ErroDeUso(
-                f"o commit de abertura falhou, e a abertura foi desfeita. {erro}\n"
+                f"o commit de abertura falhou, e a abertura foi desfeita.{dos_ganchos} {erro}\n"
                 "Conserte o que o commit apontou e abra de novo. Para abrir sem o commit e "
                 "fazê-lo depois, use --sem-commit"
             ) from erro
@@ -496,8 +501,7 @@ def base_de_comparacao(raiz: Path) -> str | None:
     a base: as mensagens dos commits da sessão e a regra de que ADR aceita não se
     edita. Sem remoto, devolve None, e essas duas ficam para a integração contínua.
     """
-    protegidos = configuracao(raiz).get("ramos_protegidos", [])
-    for ramo in protegidos if isinstance(protegidos, list) else []:
+    for ramo in _lista(configuracao(raiz), "ramos_protegidos"):
         referencia = f"refs/remotes/origin/{ramo}"
         if git("rev-parse", "--verify", "--quiet", referencia, raiz=raiz, conferir=False):
             return f"origin/{ramo}"

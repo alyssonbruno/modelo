@@ -430,8 +430,8 @@ def problemas_da_mensagem(
 # --------------------------------------------------------------------------
 
 _LANCADOR = """#!/bin/sh
-# {marca}: gancho {gancho}, gravado por `tools/ganchos.py instalar`. Não edite:
-# a ferramenta regrava este arquivo. O que o gancho faz está em tools/ganchos.py.
+# {marca}: gancho {gancho}, gravado por `tools/ganchos.py instalar`. Nao edite:
+# a ferramenta regrava este arquivo. O que o gancho faz esta em tools/ganchos.py.
 raiz=$(git rev-parse --show-toplevel) || exit 1
 ferramenta="$raiz/tools/ganchos.py"
 if [ ! -f "$ferramenta" ]; then

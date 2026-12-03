@@ -1,4 +1,4 @@
-"""Existem os arquivos e as pastas que o modelo promete.
+"""Existem os arquivos e as pastas que o modelo promete, e a configuração tem os tipos certos.
 
 Uso:
     uv run python tools/verificar.py --so estrutura
@@ -13,12 +13,23 @@ segue um ponteiro quebrado.
 Um arquivo que só existe no disco de uma pessoa (ignorado pelo git) ou que é
 link simbólico não chega a quem clona, e por isso conta como ausente.
 
+Confere também o tipo de cada chave conhecida de `[tool.modelo]`, no
+pyproject.toml: lista de textos, número inteiro maior que zero ou texto, como o
+valor de fábrica. As ferramentas leem esses valores para proteger o ramo
+principal e para medir os tetos. O valor no tipo errado (`ramos_protegidos =
+"main"`, em vez de uma lista) é erro fácil de quem edita o arquivo, e não pode
+passar calado. Chave que as ferramentas não conhecem não é conferida.
+
 Exceções em tools/excecoes/estrutura.txt (chave: o caminho, como está aqui),
-para o repositório que dispensou um desses arquivos de propósito.
+para o repositório que dispensou um desses arquivos de propósito. O tipo de uma
+chave não tem exceção: o conserto é no pyproject.toml.
 """
 
 from __future__ import annotations
 
+import json
+
+from tools import ganchos
 from tools.comum import (
     ARQUIVO_ESTADO,
     ARQUIVO_INSTRUCOES,
@@ -26,15 +37,19 @@ from tools.comum import (
     INDICE_SESSOES,
     MODELO_ADR,
     MODELO_LOG,
+    PADROES,
     PASTA_EXCECOES,
     PASTA_SKILLS,
     REPROVOU,
     Achado,
     Contexto,
 )
+from tools.verificacoes import formato
 
 NOME = "estrutura"
-DESCRICAO = "existem os arquivos e as pastas que o modelo promete"
+DESCRICAO = (
+    "existem os arquivos e as pastas que o modelo promete, e a configuração tem os tipos certos"
+)
 
 RECUPERAR = "recupere o arquivo do histórico do git ou do modelo de origem"
 
@@ -77,10 +92,69 @@ PASTAS: list[tuple[str, str, str]] = [
     ),
 ]
 
+ARQUIVO_DA_CONFIGURACAO = "pyproject.toml"
+
+# Chaves de [tool.modelo] com o valor de fábrica fora de `PADROES` (tools/comum.py):
+# quem as lê é o módulo que guarda o valor.
+PADROES_A_MAIS: dict[str, object] = {
+    "marcas_que_desligam_a_ci": list(ganchos.MARCAS_QUE_DESLIGAM_A_CI),
+    "arquivo_grande_max_kb": formato.ARQUIVO_GRANDE_MAX_KB,
+}
+
 DISPENSA = (
     f"se o repositório dispensou este caminho de propósito, a pessoa responsável registra a "
     f"exceção em {PASTA_EXCECOES}/{NOME}.txt, com o motivo"
 )
+
+
+def _tipo_esperado(padrao: object) -> tuple[str, str]:
+    """O nome do tipo de uma chave e o valor de fábrica escrito em TOML, pelo valor de fábrica."""
+    if isinstance(padrao, list | tuple):
+        return "uma lista de textos", json.dumps(list(padrao), ensure_ascii=False)
+    if isinstance(padrao, int) and not isinstance(padrao, bool):
+        return "um número inteiro maior que zero", str(padrao)
+    return "um texto", json.dumps(padrao, ensure_ascii=False)
+
+
+def _tipo_certo(valor: object, padrao: object) -> bool:
+    if isinstance(padrao, list | tuple):
+        return isinstance(valor, list) and all(isinstance(item, str) for item in valor)
+    if isinstance(padrao, int) and not isinstance(padrao, bool):
+        return isinstance(valor, int) and not isinstance(valor, bool) and valor > 0
+    return isinstance(valor, str)
+
+
+def tipos_da_configuracao(ctx: Contexto) -> list[Achado]:
+    """Um achado para cada chave conhecida de [tool.modelo] com o valor no tipo errado."""
+    linhas = (ctx.texto(ARQUIVO_DA_CONFIGURACAO) or "").split("\n")
+    achados = []
+    for chave, padrao in {**PADROES, **PADROES_A_MAIS}.items():
+        if chave not in ctx.config or _tipo_certo(ctx.config[chave], padrao):
+            continue
+        esperado, exemplo = _tipo_esperado(padrao)
+        linha = next(
+            (
+                numero
+                for numero, texto in enumerate(linhas, start=1)
+                if texto.split("=")[0].strip() == chave
+            ),
+            None,
+        )
+        achados.append(
+            Achado(
+                nivel=REPROVOU,
+                verificacao=NOME,
+                arquivo=ARQUIVO_DA_CONFIGURACAO,
+                linha=linha,
+                mensagem=(
+                    f"`{chave}`, em [tool.modelo], precisa ser {esperado}, e está como "
+                    f"`{ctx.config[chave]!r}`: as ferramentas não leem o valor como quem o "
+                    "escreveu esperava"
+                ),
+                conserto=f"corrija o valor. O de fábrica é `{chave} = {exemplo}`",
+            )
+        )
+    return achados
 
 
 def verificar(ctx: Contexto) -> list[Achado]:
@@ -133,4 +207,5 @@ def verificar(ctx: Contexto) -> list[Achado]:
                 conserto=f"{conserto}; {DISPENSA}",
             )
         )
+    achados.extend(tipos_da_configuracao(ctx))
     return achados

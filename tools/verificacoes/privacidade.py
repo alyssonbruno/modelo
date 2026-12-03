@@ -106,7 +106,9 @@ def verificar(ctx: Contexto) -> list[Achado]:
             )
         )
 
-    for nome, (deteccoes, motivo) in dados_sensiveis.varrer_repositorio(ctx.com_as_copias()).items():
+    # Com as cópias: um `.ponte` criado à mão não esconde uma pasta de dados.
+    varredura = dados_sensiveis.varrer_repositorio(ctx.com_as_copias())
+    for nome, (deteccoes, motivo) in varredura.items():
         if motivo and motivo != dados_sensiveis.FORMATO_NAO_LIDO:
             achados.append(
                 Achado(

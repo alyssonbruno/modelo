@@ -5,6 +5,10 @@ commit de `<base>..HEAD`, fora os de merge, passa pelas mesmas regras do gancho
 commit-msg (`problemas_da_mensagem`, em tools/ganchos.py). Assim, o commit feito
 num clone sem os ganchos instalados aparece na integração contínua.
 
+Aqui a mensagem é a que o git gravou: a linha que começa por `#` é texto, e não
+comentário, e nenhuma mensagem é de merge (o `git log --no-merges` já os tirou).
+Só a reversão que o próprio git escreve dispensa o formato.
+
 Exceções em tools/excecoes/commits.txt. A chave é o começo do hash do commit.
 Elas existem para o commit que já foi enviado: o histórico não se reescreve.
 """
@@ -29,9 +33,21 @@ def commits_desde(base: str, raiz: Path) -> list[tuple[str, str]]:
     """Pares (hash, mensagem) dos commits de `base..HEAD`, do mais antigo ao mais novo.
 
     Os commits de merge ficam de fora: quem escreve a mensagem deles é o git.
+
+    A base é conferida antes: um valor que não é commit (ou que começa por `-`,
+    e o git leria como opção) vira ErroDeUso, sem chegar ao `git log`.
     """
+    if base.startswith("-"):
+        raise ErroDeUso(f"`{base}` começa por hífen e não é uma referência do git")
+    git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}", raiz=raiz)
     saida = git(
-        "log", "--no-merges", "--reverse", "--format=%H%x1f%B%x1e", f"{base}..HEAD", raiz=raiz
+        "log",
+        "--no-merges",
+        "--reverse",
+        "--format=%H%x1f%B%x1e",
+        "--end-of-options",
+        f"{base}..HEAD",
+        raiz=raiz,
     )
     commits = []
     for registro in saida.split("\x1e"):
@@ -76,8 +92,8 @@ def verificar(ctx: Contexto) -> list[Achado]:
     for hash_do_commit, mensagem in commits:
         if any(hash_do_commit.startswith(chave) for chave in chaves):
             continue
-        problemas = ganchos.problemas_da_mensagem(mensagem, ctx.config)
-        primeira = (ganchos.linhas_da_mensagem(mensagem) or [""])[0]
+        problemas = ganchos.problemas_da_mensagem(mensagem, ctx.config, do_historico=True)
+        primeira = (ganchos.linhas_da_mensagem(mensagem, com_comentarios=False) or [""])[0]
         for problema in problemas:
             achados.append(
                 Achado(

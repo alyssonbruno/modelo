@@ -1,0 +1,27 @@
+# Exceções da verificação `historico` (tools/verificacoes/historico.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: `hash:arquivo`, como o achado mostra.
+#   - hash: o começo do hash do commit, com 7 caracteres ou mais (`git log --oneline`).
+#   - arquivo: o caminho a partir da raiz do repositório, com "/".
+#
+#   0a1b2c3d4e:docs/exemplos/configuracao.md | token trocado na origem no mesmo dia
+#
+# Serve para: o commit que já foi enviado com um dado pessoal ou um segredo, depois que a pessoa
+# responsável tratou o caso (trocou a credencial na origem, avisou quem precisava saber, decidiu
+# se reescreve ou não o histórico). O motivo diz o que foi feito.
+#
+# Não serve para: calar o achado antes de tratar o caso. A exceção não tira o dado do histórico
+# nem desfaz o vazamento.
+#
+# Nunca copie o valor para este arquivo: a chave é o lugar, e o motivo descreve sem repetir.
+#
+# A exceção vale enquanto o commit está no ramo. Depois do merge ela sobra, a verificação avisa,
+# e a linha se apaga.
+#
+# As exceções de tools/excecoes/privacidade.txt e de tools/excecoes/segredos.txt também valem
+# para o histórico: o que elas aceitam no arquivo não reprova de novo aqui.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

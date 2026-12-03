@@ -41,8 +41,7 @@ CONFIG: dict[str, object] = {
 SESSAO = "sessao/2026-01-15-01-exemplo"
 RODAPE = "Sessao: 2026-01-15-01"
 BOA = f"docs: ajusta o texto\n\n{RODAPE}\n"
-REVERSAO = 'Revert "docs: ajusta o texto"\n\nThis reverts commit 0123abc0123abc0123abc0123abc0123abc0123a.\n'
-
+REVERSAO = 'Revert "docs: ajusta o texto"\n\nThis reverts commit 0123abc.\n'
 
 # --------------------------------------------------------------------------
 # Ramo protegido
@@ -177,7 +176,7 @@ MENSAGENS_VALIDAS = [
     # A reversão que o próprio git escreve passa sem o formato, e a reversão da reversão também.
     REVERSAO,
     REVERSAO.replace("Revert", "Reapply"),
-    "Revert \"Merge branch 'x'\"\n\nThis reverts commit 0123abc, reversing\nchanges made to 89ab.\n",
+    "Revert \"Merge branch 'x'\"\n\nThis reverts commit 0123abc, reversing\nchanges made to 89a.\n",
     # Falar da integração contínua sem a marca não é desligá-la.
     f"ci: explica quando pular a ci (skip ci, sem colchetes)\n\n{RODAPE}\n",
     f"docs: cita o rodapé\n\nO serviço lê o rodapé skip-checks: true no fim.\n\n{RODAPE}\n",
@@ -477,3 +476,459 @@ def test_main_pre_merge_commit(repo: Path, capsys: pytest.CaptureFixture[str]) -
     assert "o merge foi recusado" in capsys.readouterr().err
     git(repo, "switch", "--quiet", "-c", SESSAO)
     assert ganchos.main(["pre-merge-commit"], raiz=repo) == 0
+
+
+# --------------------------------------------------------------------------
+# O instalador
+# --------------------------------------------------------------------------
+
+
+def _git_solto(
+    raiz: Path, *args: str, ambiente: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Roda o git sem exigir sucesso, para o teste olhar o código e a saída."""
+    return subprocess.run(
+        ["git", *args],
+        cwd=raiz,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        env=ambiente,
+    )
+
+
+def _pasta(raiz: Path) -> Path:
+    return raiz / ".git" / "hooks"
+
+
+@pytest.fixture
+def clone(repo: Path) -> Path:
+    """Repositório vazio em que a pasta de ganchos é a do próprio clone."""
+    # Uma configuração global de ganchos não pode desviar o teste.
+    git(repo, "config", "core.hooksPath", _pasta(repo).as_posix())
+    return repo
+
+
+def test_instalar_grava_os_quatro_ganchos_com_a_marca(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone) == 1
+    assert "falta" in capsys.readouterr().out
+    assert not any((_pasta(clone) / gancho).exists() for gancho in GANCHOS), "--conferir não grava"
+
+    assert ganchos.main(["instalar"], raiz=clone) == 0
+    saida = capsys.readouterr().out
+    assert "Ganchos do git instalados" in saida
+    assert set(GANCHOS) == {"pre-commit", "commit-msg", "pre-push", "pre-merge-commit"}
+    for gancho in GANCHOS:
+        arquivo = _pasta(clone) / gancho
+        texto = arquivo.read_text(encoding="utf-8")
+        assert texto.startswith("#!/bin/sh\n") and MARCA_DO_LANCADOR in texto
+        assert f"{gancho} " in texto and "\r" not in texto
+        assert texto.isascii(), "o lançador é lido pelo sh de qualquer sistema: só ASCII"
+        assert os.name == "nt" or os.access(arquivo, os.X_OK), f"{gancho} não é executável"
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone) == 0
+    assert "em dia" in capsys.readouterr().out
+
+
+def test_instalar_de_novo_nao_muda_nada(clone: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert ganchos.instalar(clone)
+    antes = {g: (_pasta(clone) / g).stat().st_mtime_ns for g in GANCHOS}
+    assert ganchos.instalar(clone) == {}, "a segunda instalação não grava nada"
+    assert ganchos.main(["instalar"], raiz=clone) == 0
+    assert "já estavam instalados" in capsys.readouterr().out
+    assert antes == {g: (_pasta(clone) / g).stat().st_mtime_ns for g in GANCHOS}
+
+
+def test_instalar_regrava_o_gancho_proprio_que_ficou_para_tras(clone: Path) -> None:
+    ganchos.instalar(clone)
+    velho = _pasta(clone) / "commit-msg"
+    velho.write_text(f"#!/bin/sh\n# {MARCA_DO_LANCADOR}: versão antiga\nexit 0\n", encoding="utf-8")
+    assert ganchos.situacao_dos_ganchos(clone)["commit-msg"] == "desatualizado"
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone) == 1
+    assert list(ganchos.instalar(clone)) == [velho]
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone) == 0
+
+
+def test_instalar_nao_sobrescreve_gancho_alheio(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    alheio = "#!/bin/sh\necho gancho de outra ferramenta\n"
+    arquivo = escrever(clone, ".git/hooks/pre-push", alheio)
+    assert ganchos.main(["instalar"], raiz=clone) == 1
+    erro = capsys.readouterr().err
+    assert "pre-push" in erro and "--forcar" in erro and "Nenhum gancho foi gravado" in erro
+    assert arquivo.read_text(encoding="utf-8") == alheio
+    assert not (_pasta(clone) / "pre-commit").exists(), "ou grava todos, ou não grava nenhum"
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone) == 1
+    assert "alheio" in capsys.readouterr().out
+
+    assert ganchos.main(["instalar", "--forcar"], raiz=clone) == 0
+    assert MARCA_DO_LANCADOR in arquivo.read_text(encoding="utf-8")
+    assert ganchos.main(["instalar", "--conferir"], raiz=clone) == 0
+
+
+def test_os_exemplos_que_o_git_traz_nao_sao_gancho_alheio(clone: Path) -> None:
+    escrever(clone, ".git/hooks/pre-commit.sample", "#!/bin/sh\nexit 1\n")
+    assert ganchos.main(["instalar"], raiz=clone) == 0
+
+
+def test_desfazer_instalacao_devolve_o_que_havia(clone: Path) -> None:
+    alheio = escrever(clone, ".git/hooks/pre-push", "#!/bin/sh\nexit 0\n")
+    anteriores = ganchos.instalar(clone, forcar=True)
+    assert len(anteriores) == len(GANCHOS)
+    ganchos.desfazer_instalacao(anteriores)
+    assert alheio.read_text(encoding="utf-8") == "#!/bin/sh\nexit 0\n"
+    assert sorted(p.name for p in _pasta(clone).iterdir() if p.suffix != ".sample") == ["pre-push"]
+
+
+def test_instalar_pergunta_ao_git_onde_fica_a_pasta(repo: Path, tmp_path: Path) -> None:
+    outra = tmp_path / "pasta com espaço" / "ganchos"
+    git(repo, "config", "core.hooksPath", outra.as_posix())
+    assert ganchos.main(["instalar"], raiz=repo) == 0
+    assert sorted(p.name for p in outra.iterdir()) == sorted(GANCHOS)
+
+
+def test_instalar_fora_de_repositorio_e_erro_de_uso(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for argumentos in (["instalar"], ["instalar", "--conferir"]):
+        assert ganchos.main(argumentos, raiz=tmp_path) == 2
+        assert "não é um repositório git" in capsys.readouterr().err
+
+
+def test_nao_ha_comando_para_tirar_os_ganchos() -> None:
+    """Tirar os ganchos é decisão da pessoa responsável: a ferramenta não oferece o atalho."""
+    for comando in ("desinstalar", "remover", "uninstall"):
+        with pytest.raises(SystemExit) as saida:
+            ganchos.main([comando])
+        assert saida.value.code == 2, comando
+
+
+# --------------------------------------------------------------------------
+# O lançador: acha o Python e repassa os argumentos e a entrada
+# --------------------------------------------------------------------------
+
+precisa_de_sh = pytest.mark.skipif(
+    os.name == "nt" or shutil.which("sh") is None,
+    reason="o teste monta comandos de mentira em sh e depende das permissões do POSIX",
+)
+
+# Python de mentira: grava os argumentos e a entrada padrão num arquivo e sai com 0.
+PYTHON_DE_MENTIRA = """#!/bin/sh
+if [ "$1" = "-c" ]; then exit {versao_serve}; fi
+{{ for argumento in "$@"; do echo "$argumento"; done; cat; }} > "{registro}"
+"""
+
+
+def _comando_de_mentira(arquivo: Path, registro: Path, serve: bool = True) -> None:
+    escrever(
+        arquivo.parent,
+        arquivo.name,
+        PYTHON_DE_MENTIRA.format(versao_serve=0 if serve else 1, registro=registro.as_posix()),
+    )
+    arquivo.chmod(0o755)
+
+
+def _so_o_git_no_caminho(tmp_path: Path) -> Path:
+    """Pasta para o PATH com o git e os programas do sh, e sem nenhum Python."""
+    pasta = tmp_path / "caminho sem python"
+    pasta.mkdir()
+    for programa in ("git", "sh", "cat"):
+        (pasta / programa).symlink_to(shutil.which(programa))
+    return pasta
+
+
+def _rodar_gancho(
+    raiz: Path, gancho: str, caminho: Path, *args: str, entrada: str = ""
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", (_pasta(raiz) / gancho).as_posix(), *args],
+        cwd=raiz,
+        input=entrada,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        env={"PATH": caminho.as_posix(), "HOME": raiz.as_posix()},
+    )
+
+
+@pytest.fixture
+def clone_com_espaco(tmp_path: Path) -> Path:
+    """Cópia das ferramentas num repositório cuja pasta tem espaço no nome."""
+    raiz = tmp_path / "meu repositório"
+    (raiz / "tools").mkdir(parents=True)
+    shutil.copy2(RAIZ / "tools" / "ganchos.py", raiz / "tools" / "ganchos.py")
+    git(raiz, "init", "--quiet", "--initial-branch=main")
+    git(raiz, "config", "core.hooksPath", _pasta(raiz).as_posix())
+    ganchos.instalar(raiz)
+    return raiz
+
+
+@precisa_de_sh
+def test_sem_python_o_lancador_recusa_e_diz_o_porque(
+    clone_com_espaco: Path, tmp_path: Path
+) -> None:
+    caminho = _so_o_git_no_caminho(tmp_path)
+    for gancho in GANCHOS:
+        resultado = _rodar_gancho(clone_com_espaco, gancho, caminho)
+        assert resultado.returncode == 1, gancho
+        assert "nao achei um Python" in resultado.stderr and gancho in resultado.stderr
+        assert "docs/processo/contornos.md" in resultado.stderr, "a recusa diz onde ler o conserto"
+
+
+@precisa_de_sh
+def test_o_lancador_prefere_o_python_do_venv_e_repassa_tudo(
+    clone_com_espaco: Path, tmp_path: Path
+) -> None:
+    caminho = _so_o_git_no_caminho(tmp_path)
+    do_caminho, do_venv = tmp_path / "do-caminho.txt", tmp_path / "do venv.txt"
+    _comando_de_mentira(caminho / "python3", do_caminho)
+    resultado = _rodar_gancho(
+        clone_com_espaco, "pre-push", caminho, "origin", "um endereço", entrada="linha do git\n"
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    ferramenta = (clone_com_espaco / "tools" / "ganchos.py").as_posix()
+    assert do_caminho.read_text(encoding="utf-8").split("\n") == [
+        ferramenta,
+        "pre-push",
+        "origin",
+        "um endereço",  # argumento com espaço chega inteiro
+        "linha do git",  # a entrada padrão é repassada
+        "",
+    ]
+
+    do_caminho.unlink()
+    _comando_de_mentira(clone_com_espaco / ".venv" / "bin" / "python", do_venv)
+    assert _rodar_gancho(clone_com_espaco, "commit-msg", caminho, "m.txt").returncode == 0
+    chamada = do_venv.read_text(encoding="utf-8").split("\n")
+    assert chamada[:3] == [ferramenta, "commit-msg", "m.txt"]
+    assert not do_caminho.exists(), "com o .venv, o Python do caminho não é chamado"
+
+
+@precisa_de_sh
+def test_o_lancador_pula_o_python_velho_demais(clone_com_espaco: Path, tmp_path: Path) -> None:
+    caminho = _so_o_git_no_caminho(tmp_path)
+    velho, novo = tmp_path / "velho.txt", tmp_path / "novo.txt"
+    _comando_de_mentira(caminho / "python3", velho, serve=False)
+    resultado = _rodar_gancho(clone_com_espaco, "pre-commit", caminho)
+    assert resultado.returncode == 1 and "nao achei um Python" in resultado.stderr
+    _comando_de_mentira(caminho / "python", novo)
+    assert _rodar_gancho(clone_com_espaco, "pre-commit", caminho).returncode == 0
+    assert novo.exists() and not velho.exists()
+
+
+@precisa_de_sh
+def test_o_lancador_recusa_se_a_ferramenta_sumiu(clone_com_espaco: Path, tmp_path: Path) -> None:
+    caminho = _so_o_git_no_caminho(tmp_path)
+    _comando_de_mentira(caminho / "python3", tmp_path / "registro.txt")
+    (clone_com_espaco / "tools" / "ganchos.py").unlink()
+    resultado = _rodar_gancho(clone_com_espaco, "pre-commit", caminho)
+    assert resultado.returncode == 1 and "tools/ganchos.py" in resultado.stderr
+
+
+def test_a_versao_minima_do_lancador_e_a_do_pyproject() -> None:
+    import tomllib
+
+    exigida = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "requires-python"
+    ]
+    minima = ".".join(str(parte) for parte in ganchos.PYTHON_MINIMO)
+    assert exigida == f">={minima}", (
+        f"o pyproject.toml exige o Python {exigida}, e o lançador dos ganchos aceita a partir "
+        f"do {minima}: acerte `PYTHON_MINIMO` em tools/ganchos.py e rode "
+        "`tools/ganchos.py instalar` de novo"
+    )
+
+
+# --------------------------------------------------------------------------
+# De ponta a ponta: o git chama os ganchos instalados num repositório temporário
+# --------------------------------------------------------------------------
+
+VERIFICACAO_DE_TESTE = '''"""Verificação de teste: reprova enquanto existir `reprova.txt`."""
+
+from tools.comum import REPROVOU, Achado
+
+NOME = "de-teste"
+DESCRICAO = "reprova enquanto existir o arquivo reprova.txt"
+
+
+def verificar(ctx):
+    if not (ctx.raiz / "reprova.txt").exists():
+        return []
+    return [
+        Achado(
+            nivel=REPROVOU,
+            verificacao=NOME,
+            arquivo="reprova.txt",
+            mensagem="o arquivo de teste existe",
+            conserto="apague-o",
+        )
+    ]
+'''
+
+
+@pytest.fixture
+def instalado(modelo: Path, tmp_path: Path) -> Path:
+    """Cópia do modelo com os ganchos instalados, pronta para o git os chamar.
+
+    Para o teste não depender do estado do repositório de verdade, a cópia troca
+    as verificações por uma só, de teste, e o ruff só olha o que o teste cria. O
+    lançador acha, no `.venv` da cópia, um atalho para o Python que roda os testes.
+    """
+    for modulo in (modelo / "tools" / "verificacoes").glob("*.py"):
+        if modulo.name != "__init__.py":
+            modulo.unlink()
+    escrever(modelo, "tools/verificacoes/de_teste.py", VERIFICACAO_DE_TESTE)
+    escrever(modelo, "ruff.toml", 'exclude = ["tools"]\n')
+    if os.name == "nt":
+        atalho = modelo / ".venv" / "Scripts" / "python.exe"
+        atalho.parent.mkdir(parents=True)
+        shutil.copy2(sys.executable, atalho)
+    else:
+        python = Path(sys.executable).as_posix()
+        atalho = escrever(modelo, ".venv/bin/python", f'#!/bin/sh\nexec "{python}" "$@"\n')
+        atalho.chmod(0o755)
+    git(modelo, "add", "-A")
+    git(modelo, "commit", "--quiet", "-m", "chore: prepara a cópia de teste")
+    git(modelo, "config", "core.hooksPath", _pasta(modelo).as_posix())
+    assert ganchos.main(["instalar"], raiz=modelo) == 0
+    return modelo
+
+
+def _commit(raiz: Path, mensagem: str = BOA, *opcoes: str) -> subprocess.CompletedProcess[str]:
+    return _git_solto(raiz, "commit", "--allow-empty", *opcoes, "-m", mensagem)
+
+
+def test_commit_no_ramo_protegido_e_recusado_pelo_git(instalado: Path) -> None:
+    antes = git(instalado, "rev-parse", "HEAD")
+    recusado = _commit(instalado)
+    assert recusado.returncode != 0
+    assert "protegido" in recusado.stderr  # sem acento: a saída do gancho pode não vir em UTF-8
+    assert git(instalado, "rev-parse", "HEAD") == antes
+
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    aceito = _commit(instalado)
+    assert aceito.returncode == 0, aceito.stderr
+
+
+def test_ramo_protegido_escrito_como_texto_ainda_recusa_o_commit(instalado: Path) -> None:
+    """Achado f4: `ramos_protegidos = "main"` liberava o commit no main, calado."""
+    arquivo = instalado / "pyproject.toml"
+    texto = arquivo.read_text(encoding="utf-8")
+    assert 'ramos_protegidos = ["main"]' in texto
+    arquivo.write_text(
+        texto.replace('ramos_protegidos = ["main"]', 'ramos_protegidos = "main"'), encoding="utf-8"
+    )
+    recusado = _commit(instalado)
+    assert recusado.returncode != 0 and "protegido" in recusado.stderr
+    arquivo.write_text(
+        texto.replace('ramos_protegidos = ["main"]', "ramos_protegidos = 7"), encoding="utf-8"
+    )
+    recusado = _commit(instalado)
+    assert recusado.returncode != 0 and "lista de textos" in recusado.stderr
+
+
+def test_mensagem_fora_do_formato_e_recusada_e_a_certa_passa(instalado: Path) -> None:
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    recusado = _commit(instalado, "ajustes diversos")
+    assert recusado.returncode != 0
+    assert "a mensagem do commit foi recusada" in recusado.stderr
+    for marca in MARCAS_QUE_DESLIGAM_A_CI[:1]:
+        recusado = _commit(instalado, f"docs: ajusta o texto {marca}\n\n{RODAPE}\n")
+        assert recusado.returncode != 0 and "Tire a marca" in recusado.stderr
+    # Só começar como as mensagens do git não basta (achado a14).
+    assert _commit(instalado, "Merge das mudanças de hoje, sem sessão").returncode != 0
+    com_cerquilha = _git_solto(
+        instalado,
+        "commit",
+        "--allow-empty",
+        "-m",
+        "# WIP qualquer coisa.",
+        "-m",
+        "feat: x",
+        "-m",
+        RODAPE,
+    )
+    assert com_cerquilha.returncode != 0, "com -m, a linha com # vira o assunto do commit"
+    aceito = _commit(instalado)
+    assert aceito.returncode == 0, aceito.stderr
+    assert git(instalado, "log", "-1", "--format=%s") == "docs: ajusta o texto"
+
+
+def test_o_gancho_roda_o_ruff_e_as_verificacoes_antes_do_commit(instalado: Path) -> None:
+    pytest.importorskip("ruff", reason="o ruff não está instalado neste Python")
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    torto = escrever(instalado, "torto.py", "import os\n")
+    git(instalado, "add", "torto.py")
+    recusado = _commit(instalado)
+    assert recusado.returncode != 0
+    assert "ruff check" in recusado.stderr and "torto.py" in recusado.stderr
+    assert torto.read_text(encoding="utf-8") == "import os\n", "o gancho não conserta sozinho"
+    torto.write_text('"""Arquivo de teste."""\n', encoding="utf-8")
+    git(instalado, "add", "torto.py")
+
+    escrever(instalado, "reprova.txt", "x\n")
+    recusado = _commit(instalado)
+    assert recusado.returncode != 0
+    assert "de-teste" in recusado.stderr and "apague-o" in recusado.stderr
+    (instalado / "reprova.txt").unlink()
+    aceito = _commit(instalado)
+    assert aceito.returncode == 0, aceito.stderr
+
+
+def test_merge_que_cria_commit_no_ramo_protegido_e_recusado(instalado: Path) -> None:
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    assert _commit(instalado).returncode == 0
+    git(instalado, "switch", "--quiet", "main")
+    antes = git(instalado, "rev-parse", "main")
+    recusado = _git_solto(instalado, "merge", "--no-ff", "--no-edit", SESSAO)
+    assert recusado.returncode != 0
+    assert "o merge foi recusado" in recusado.stderr
+    assert git(instalado, "rev-parse", "main") == antes
+    _git_solto(instalado, "merge", "--abort")
+
+    # O vizinho legítimo: avançar o ramo protegido sem criar commit, como no `git pull --ff-only`.
+    avancou = _git_solto(instalado, "merge", "--ff-only", SESSAO)
+    assert avancou.returncode == 0, avancou.stderr
+    assert git(instalado, "rev-parse", "main") == git(instalado, "rev-parse", SESSAO)
+
+
+def test_merge_do_ramo_principal_no_ramo_da_sessao_passa(instalado: Path) -> None:
+    """A mensagem de merge que o git escreve não tem rodapé de sessão, e vale durante o merge."""
+    git(instalado, "switch", "--quiet", "-c", "outro")
+    assert _commit(instalado, f"docs: muda outra coisa\n\n{RODAPE}\n").returncode == 0
+    git(instalado, "switch", "--quiet", "-c", SESSAO, "main")
+    assert _commit(instalado).returncode == 0
+    juntou = _git_solto(instalado, "merge", "--no-ff", "--no-edit", "outro")
+    assert juntou.returncode == 0, juntou.stderr
+    assert git(instalado, "log", "-1", "--format=%s").startswith("Merge branch 'outro'")
+
+
+def test_envio_para_o_ramo_protegido_de_um_remoto_local_e_recusado(
+    instalado: Path, tmp_path: Path
+) -> None:
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    assert _commit(instalado).returncode == 0
+    servidor = tmp_path / "servidor.git"
+    git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(servidor))
+    git(instalado, "remote", "add", "origin", servidor.as_posix())
+    # O servidor nasce com o ramo principal (enviado sem o gancho, como quem cria o repositório).
+    git(instalado, "push", "--quiet", "--no-verify", "origin", "main")
+    no_servidor = git(servidor, "rev-parse", "main")
+    enviado = _git_solto(instalado, "push", "--quiet", "origin", SESSAO)
+    assert enviado.returncode == 0, enviado.stderr
+
+    # O ramo protegido vem depois de outra referência (o gancho lê todas), ou escrito de
+    # outro jeito, que o git resolve antes de chamar o gancho.
+    for destino in ([f"{SESSAO}:refs/heads/outro", f"{SESSAO}:main"], [f"{SESSAO}:heads/main"]):
+        recusado = _git_solto(instalado, "push", "--quiet", "origin", *destino)
+        assert recusado.returncode != 0, destino
+        assert "o envio foi recusado" in recusado.stderr
+    assert git(servidor, "rev-parse", "main") == no_servidor, "o ramo protegido não mudou"
+    assert git(servidor, "branch", "--list", "outro") == "", "nada do envio recusado chegou"
+    removido = _git_solto(instalado, "push", "--quiet", "origin", "--delete", "main")
+    assert removido.returncode != 0 and "o envio foi recusado" in removido.stderr

@@ -22,7 +22,6 @@ dependencies = [
 [dependency-groups]
 # Instalado por padrão pelo `uv sync`.
 dev = [
-    "pre-commit>=4,<5",
     "pytest>=8,<10",
     "ruff>=0.9",
 ]
@@ -54,6 +53,15 @@ skill_max_linhas = 500
 adr_slug_max = 60
 # Teto da primeira linha da mensagem de commit: ela aparece inteira nas listas de commits.
 commit_primeira_linha_max = 100
+# Marcas que fazem o serviço de hospedagem pular a integração contínua: o gancho
+# commit-msg e a verificação `commits` recusam a mensagem que traz uma delas. A que
+# termina em dois-pontos é rodapé e só conta no começo da linha.
+marcas_que_desligam_a_ci = [
+    "[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]", "skip-checks:",
+]
+# Teto do tamanho de um arquivo do repositório, em KB (verificação `formato`): arquivo
+# grande pesa em todo clone, para sempre.
+arquivo_grande_max_kb = 500
 # Tipos aceitos na primeira linha da mensagem de commit.
 tipos_de_commit = [
     "feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert",

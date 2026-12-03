@@ -2,15 +2,19 @@
 
 Os valores que o varredor acusa como achado (um CPF de dígitos certos, um
 número de cartão que passa na conferência, um e-mail fora dos domínios de
-exemplo, um valor com cara de segredo, um cabeçalho de chave) são montados em
-tempo de execução. Assim este arquivo não dispara as verificações `privacidade`
-e `segredos` quando elas rodam no repositório.
+exemplo, um valor com cara de segredo, um token, um cabeçalho de chave) são
+montados em tempo de execução. Assim este arquivo não dispara as verificações
+`privacidade` e `segredos` quando elas rodam no repositório.
+
+O telefone e o CEP dos exemplos não são de lugar nenhum: o código de área não
+está em uso, e o CEP é só zeros.
 """
 
 from __future__ import annotations
 
 import io
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -18,6 +22,7 @@ import pytest
 
 from tests.conftest import RAIZ, escrever, git
 from tools import dados_sensiveis as varredor
+from tools.comum import Contexto
 from tools.dados_sensiveis import (
     ACHADO,
     CREDENCIAL,
@@ -29,6 +34,7 @@ from tools.dados_sensiveis import (
     SIGILO,
     VINCULADO,
     Ocorrencia,
+    Parte,
     Regras,
 )
 
@@ -38,7 +44,16 @@ BASE_DO_CPF = "".join(str(digito) for digito in (3, 1, 4, 1, 5, 9, 2, 6, 5))
 TRACOS = "-" * 5
 CABECALHO_DE_CHAVE = TRACOS + "BEGIN " + "OPENSSH " + "PRIVATE " + "KEY" + TRACOS
 VALOR_LONGO = "q7Xw2" + "Lm9Zp4" + "Rt8Kv"
-CELULAR = "(63) 91234-5678"
+# Valor de senha curto demais para ser achado: fica como indício.
+VALOR_CURTO = VALOR_LONGO[:10]
+# Token de 40 caracteres, com maiúsculas, minúsculas e dígitos intercalados.
+TOKEN = VALOR_LONGO * 2 + VALOR_LONGO[:8]
+# Três partes separadas por ponto, as duas primeiras com o começo de um objeto codificado.
+PARTE_DE_TOKEN_ASSINADO = "ey" + "J" + VALOR_LONGO
+TOKEN_ASSINADO = ".".join([PARTE_DE_TOKEN_ASSINADO, PARTE_DE_TOKEN_ASSINADO, VALOR_LONGO])
+# Trinta e dois dígitos hexadecimais, como os tokens que só têm minúsculas e dígitos.
+TOKEN_HEXADECIMAL = "".join(format((7 * indice + 3) % 16, "x") for indice in range(32))
+CELULAR = "(29) 91234-5678"
 PALAVRA_DE_SAUDE = "quimioterapia"
 
 
@@ -74,6 +89,10 @@ def em_grupos(numero: str, separador: str = " ") -> str:
 
 CPF = digitos_do_cpf(BASE_DO_CPF)
 CPF_PONTUADO = pontuar(CPF)
+CPF_COM_ESPACOS = f"{CPF[:3]} {CPF[3:6]} {CPF[6:9]} {CPF[9:]}"
+# CPF que começa por zero: a planilha que o guarda como número come os zeros.
+CPF_COM_UM_ZERO = digitos_do_cpf("0" + BASE_DO_CPF[:8])
+CPF_COM_DOIS_ZEROS = digitos_do_cpf("00" + BASE_DO_CPF[:7])
 CARTAO = numero_de_cartao()
 ATRIBUICAO = "senha" + ' = "' + VALOR_LONGO + '"'
 
@@ -164,14 +183,23 @@ def test_dominio_de_exemplo(dominio, esperado):
         (f"documento {CPF_PONTUADO}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)),
         (f"CPF: {CPF}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)),
         (f"cpf;{CPF[:9]}-{CPF[9:]}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)),
+        (f"CPF: {CPF_COM_ESPACOS}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)),
+        (f"CPF {CPF_PONTUADO[:11]} - {CPF[9:]}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)),
+        (f"CPF {CPF_PONTUADO[:11]}/{CPF[9:]}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)),
+        (f"número {CPF}", (INDICIO, IDENTIFICADOR, varredor.TIPO_CPF_POSSIVEL)),
+        (f"documento {CPF_COM_ESPACOS}", (INDICIO, IDENTIFICADOR, varredor.TIPO_CPF_POSSIVEL)),
+        ('{"documento": "' + CPF + '"}', (INDICIO, IDENTIFICADOR, varredor.TIPO_CPF_POSSIVEL)),
         (f"pago com {em_grupos(CARTAO)}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CARTAO)),
         (f"pago com {em_grupos(CARTAO, '-')}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CARTAO)),
         (f"cartão final {CARTAO}", (ACHADO, IDENTIFICADOR, varredor.TIPO_CARTAO)),
         (f"ligar para {CELULAR}", (INDICIO, IDENTIFICADOR, varredor.TIPO_CELULAR)),
-        ("ligar para +55 63 91234 5678", (INDICIO, IDENTIFICADOR, varredor.TIPO_CELULAR)),
+        ("ligar para +55 29 91234 5678", (INDICIO, IDENTIFICADOR, varredor.TIPO_CELULAR)),
+        ("ligar para 29 9 1234-5678", (INDICIO, IDENTIFICADOR, varredor.TIPO_CELULAR)),
+        ("ligar para (029) 91234-5678", (INDICIO, IDENTIFICADOR, varredor.TIPO_CELULAR)),
+        ("ligar para 029 91234.5678", (INDICIO, IDENTIFICADOR, varredor.TIPO_CELULAR)),
         ("data de nascimento: 05/03/1990", (INDICIO, IDENTIFICADOR, varredor.TIPO_NASCIMENTO)),
         ("nascida em 5 de março de 1990", (INDICIO, IDENTIFICADOR, varredor.TIPO_NASCIMENTO)),
-        ("CEP 77000-000", (INDICIO, IDENTIFICADOR, varredor.TIPO_CEP)),
+        ("CEP 00000-000", (INDICIO, IDENTIFICADOR, varredor.TIPO_CEP)),
         ("fez QUIMIOTERAPIA em maio", (INDICIO, SENSIVEL, "termo de saúde")),
         ("tem plano\nde saúde", (INDICIO, SENSIVEL, "termo de saúde")),
         ("declarou a religião", (INDICIO, SENSIVEL, "termo de religião")),
@@ -192,20 +220,24 @@ def test_cada_tipo_acusa(texto, esperado):
         TRACOS + "BEGIN ... PRIVATE " + "KEY" + TRACOS,
         'senha = "<sua-senha-aqui>"',
         'token_type = "paragraph_open"',
-        "if token == " + '"' + VALOR_LONGO + '":',
         "contato: pessoa@example.com e aluna@escola.example",
         "documento " + pontuar(errar(CPF)),
         "CPF: " + errar(CPF),
-        "número " + CPF,
+        "número " + errar(CPF),
+        "documento " + errar(CPF_COM_ESPACOS),
+        # Colados a letras, os onze dígitos são pedaço de um código, e não um número solto.
+        "resumo a" + CPF + "f",
+        "matrícula " + CPF[1:],
         "CPF: 000.000.000-00 e 77777777777",
         "pago com " + em_grupos(errar(CARTAO)),
         "protocolo " + CARTAO,
         "cartão " + "5" * 16,
         "sequência " + em_grupos(CARTAO) + " 9012",
-        "ligar para 63912345678",
+        "ligar para 29912345678",
+        "valores 29 9 1234 e 5678",
         "ramal 3212-5678",
         "reunião em 05/03/1990",
-        "código 77000-000",
+        "código 00000-000",
         "a quimioterapias e a superquimioterapia",
         "o CID da tabela",
         "cidade A12",
@@ -218,7 +250,40 @@ def test_cada_tipo_nao_acusa(texto):
 def test_cpf_sem_pontuacao_vale_com_o_rotulo_no_cabecalho_da_tabela():
     tabela = f"nome;cpf;turma\nPessoa de Teste;{CPF};A\nOutra Pessoa;{errar(CPF)};B\n"
     assert [(o.linha, o.tipo) for o in varrer(tabela)] == [(2, varredor.TIPO_CPF)]
-    assert varrer(tabela.replace("cpf", "matricula")) == []
+    # Sem o rótulo, os onze dígitos de conta certa pedem o julgamento de uma pessoa.
+    sem_rotulo = varrer(tabela.replace("cpf", "matricula"))
+    assert [(o.linha, o.nivel, o.tipo) for o in sem_rotulo] == [
+        (2, INDICIO, varredor.TIPO_CPF_POSSIVEL)
+    ]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        f"# Inscritos\n\n| Nome | CPF |\n|---|---|\n| Pessoa de Teste | {CPF} |",
+        f"sep=;\nNome;CPF\nPessoa de Teste;{CPF}",
+        f"Relatório da turma\nCPF:\n{CPF}",
+        f"Pessoa de Teste, {CPF}\n\nA segunda coluna é o CPF.",
+    ],
+)
+def test_cpf_vale_com_o_rotulo_em_qualquer_linha_da_mesma_parte(texto):
+    assert tipos(varrer(texto + "\n")) == [(ACHADO, IDENTIFICADOR, varredor.TIPO_CPF)]
+    # O número de conta errada continua passando, com rótulo e tudo.
+    assert varrer(texto.replace(CPF, errar(CPF)) + "\n") == []
+
+
+def test_cpf_sem_os_zeros_da_frente_vale_na_parte_rotulada():
+    sem_um_zero = CPF_COM_UM_ZERO.lstrip("0")
+    sem_dois_zeros = CPF_COM_DOIS_ZEROS.lstrip("0")
+    assert (len(sem_um_zero), len(sem_dois_zeros)) == (10, 9)
+    tabela = f"Nome;CPF\nPessoa de Teste;{sem_um_zero}\nOutra Pessoa;{sem_dois_zeros}\n"
+    assert [(o.linha, o.nivel, o.tipo) for o in varrer(tabela)] == [
+        (2, ACHADO, varredor.TIPO_CPF),
+        (3, ACHADO, varredor.TIPO_CPF),
+    ]
+    # Sem o rótulo, dez dígitos são só um número; e a conta errada não vale nem rotulada.
+    assert varrer(tabela.replace("CPF", "Matrícula")) == []
+    assert varrer(f"Nome;CPF\nPessoa de Teste;{errar(sem_um_zero)}\n") == []
 
 
 def test_termo_sensivel_sozinho_e_indicio_e_junto_de_identificador_e_achado():
@@ -233,13 +298,153 @@ def test_termo_sensivel_sozinho_e_indicio_e_junto_de_identificador_e_achado():
     ]
 
 
-def test_arquivo_env_e_credencial_pelo_nome(tmp_path):
-    escrever(tmp_path, ".env", "NOME=valor\n")
-    escrever(tmp_path, ".env.example", "NOME=valor-ficticio\n")
-    achadas, motivo = varredor.varrer_arquivo(tmp_path / ".env", REGRAS)
-    assert tipos(achadas) == [(ACHADO, CREDENCIAL, varredor.TIPO_ARQUIVO_ENV)]
-    assert (achadas[0].linha, motivo) == (None, None)
-    assert varredor.varrer_arquivo(tmp_path / ".env.example", REGRAS) == ([], None)
+def so_achados(texto: str, nome: str = "t.txt") -> list[tuple[str, str, str]]:
+    """O que as verificações do repositório veem: o motor sem os indícios."""
+    deteccoes = varredor.examinar([Parte(None, texto)], nome, REGRAS, indicios=False)
+    return [(d.nivel, d.categoria, d.tipo) for d in deteccoes]
+
+
+@pytest.mark.parametrize(
+    ("texto", "tipo"),
+    [
+        (f"senha: {VALOR_LONGO}", varredor.TIPO_VALOR_LONGO),
+        (f"    SENHA_DO_BANCO: {VALOR_LONGO}", varredor.TIPO_VALOR_LONGO),
+        (f"DB_PASSWORD={VALOR_LONGO}", varredor.TIPO_VALOR_LONGO),
+        (f"SMTP_PASS={VALOR_LONGO}", varredor.TIPO_VALOR_LONGO),
+        (f"password = {VALOR_LONGO}", varredor.TIPO_VALOR_LONGO),
+        (f"servico_secret_access_key = {TOKEN}", varredor.TIPO_VALOR_LONGO),
+        (f"export TOKEN_DO_SERVICO={TOKEN}", varredor.TIPO_VALOR_LONGO),
+        (f"//registro.example/:_authToken={TOKEN}", varredor.TIPO_VALOR_LONGO),
+        (f"senha: {VALOR_LONGO}  # a de produção", varredor.TIPO_VALOR_LONGO),
+        (f"https://api.example/v1?api_key={VALOR_LONGO}&pagina=2", varredor.TIPO_VALOR_LONGO),
+        (f"token: {TOKEN_HEXADECIMAL}", varredor.TIPO_VALOR_LONGO),
+        (f"<senha>{VALOR_LONGO}</senha>", varredor.TIPO_VALOR_LONGO),
+        (f'curl -H "Authorization: Bearer {TOKEN}" https://api.example', varredor.TIPO_AUTORIZACAO),
+        (f"Authorization: bearer {TOKEN_ASSINADO}", varredor.TIPO_AUTORIZACAO),
+        (f"2026-01-01 entrada aceita {TOKEN_ASSINADO}", varredor.TIPO_TOKEN_ASSINADO),
+        (f"postgres://admin:{VALOR_LONGO}@banco.interno/base", varredor.TIPO_ENDERECO_COM_SENHA),
+    ],
+)
+def test_credencial_sem_aspas_e_achado(texto, tipo):
+    assert tipos(varrer("linha de cima\n" + texto + "\n")) == [(ACHADO, CREDENCIAL, tipo)]
+    assert varrer("linha de cima\n" + texto + "\n")[0].linha == 2
+    assert so_achados(texto + "\n") == [(ACHADO, CREDENCIAL, tipo)]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        # Código: o que vem depois do sinal é uma expressão, e não o valor.
+        'token = os.environ["TOKEN_DE_ACESSO"]',
+        "token = proximo_token(fila, 2)",
+        "senha = ler_senha_v2()",
+        "if token == valor_esperado_2:",
+        'senha: str = ""',
+        "token: str | None = None",
+        # Referência a um valor guardado em outro lugar.
+        "token: ${{ secrets.TOKEN_DO_SERVICO }}",
+        "password: ${SENHA_DO_BANCO_1}",
+        "DB_PASSWORD=$SENHA_DO_BANCO_1",
+        "senha: <sua-senha-aqui-123>",
+        # O nome fala de senha ou de token, mas o valor é outra coisa.
+        "token_file: /run/secrets/token-do-servico-1",
+        "PWD=/home/pessoa1/projeto",
+        "token_expires_at: 2026-12-31T23:59:59Z",
+        "max_tokens: 4096",
+        "secretName: certificado-tls-2024-producao",
+        "tokenizers==0.15.2",
+        "--token-cor: #a1b2c3d4;",
+        # Cabeçalho de autorização sem o valor.
+        "Authorization: Bearer <token>",
+        "Authorization: Bearer $TOKEN_DO_SERVICO",
+        "o cabeçalho Bearer leva o token de acesso",
+        # Endereço sem senha de verdade.
+        "https://usuario:senha@servidor.example/caminho",
+        "https://conta-de-servico:${TOKEN}@servidor.example/grupo/projeto.git",
+        "https://servidor.example:8080/caminho",
+        "ssh://git@servidor.example:22/grupo/projeto.git",
+        # Parece o começo de um token assinado, e não tem as três partes.
+        "começa por " + PARTE_DE_TOKEN_ASSINADO,
+        # Palavra longa que só tem minúsculas e dígitos: soma de conferência, e não token.
+        "sha256:" + TOKEN_HEXADECIMAL * 2,
+        "a classe ControladorDeListaDePessoasV2 herda de outra",
+    ],
+)
+def test_vizinho_legitimo_da_credencial_nao_e_acusado(texto):
+    assert varrer(texto + "\n") == []
+
+
+@pytest.mark.parametrize(
+    ("texto", "tipo"),
+    [
+        ('{"senha": "' + VALOR_CURTO + '"}', varredor.TIPO_VALOR_DUVIDOSO),
+        (f"senha: {VALOR_CURTO}", varredor.TIPO_VALOR_DUVIDOSO),
+        ("DB_PASSWORD=minha_frase_123", varredor.TIPO_VALOR_DUVIDOSO),
+        ("token: codigoDoServico2Antigo", varredor.TIPO_VALOR_DUVIDOSO),
+        (f"A senha do painel é {VALOR_LONGO}.", varredor.TIPO_VALOR_DUVIDOSO),
+        (f"machine servidor login pessoa password {VALOR_LONGO}", varredor.TIPO_VALOR_DUVIDOSO),
+        ("if token == " + '"' + VALOR_LONGO + '":', varredor.TIPO_VALOR_DUVIDOSO),
+        ("mysql://root:root@banco.interno/base", varredor.TIPO_ENDERECO_COM_SENHA),
+        (f"O valor é {TOKEN} mesmo.", varredor.TIPO_PALAVRA_LONGA),
+    ],
+)
+def test_credencial_que_pede_julgamento_e_indicio(texto, tipo):
+    assert tipos(varrer(texto + "\n")) == [(INDICIO, CREDENCIAL, tipo)]
+    # As verificações do repositório só veem os achados: o indício não as reprova.
+    assert so_achados(texto + "\n") == []
+
+
+def test_senha_em_tabela_vale_com_o_rotulo_no_cabecalho():
+    tabela = f"usuario;senha\npessoa;{VALOR_LONGO}\n"
+    assert [(o.linha, o.nivel, o.tipo) for o in varrer(tabela)] == [
+        (2, INDICIO, varredor.TIPO_VALOR_DUVIDOSO)
+    ]
+    assert varrer(tabela.replace("senha", "turma")) == []
+
+
+def test_endereco_com_senha_nao_sai_tambem_como_e_mail():
+    endereco = f"postgres://admin:{VALOR_LONGO}@banco.interno/base"
+    assert [o.tipo for o in varrer(endereco + "\n")] == [varredor.TIPO_ENDERECO_COM_SENHA]
+    # O e-mail de verdade na mesma linha continua sendo achado.
+    junto = varrer(f"{endereco} avisar {EMAIL}\n")
+    assert [o.tipo for o in junto] == [varredor.TIPO_ENDERECO_COM_SENHA, varredor.TIPO_EMAIL]
+
+
+@pytest.mark.parametrize(
+    ("nome", "esperado"),
+    [
+        (".env", (ACHADO, varredor.TIPO_ARQUIVO_ENV)),
+        (".env.local", (ACHADO, varredor.TIPO_ARQUIVO_ENV)),
+        ("producao.env", (ACHADO, varredor.TIPO_ARQUIVO_ENV)),
+        ("servico/Producao.ENV", (ACHADO, varredor.TIPO_ARQUIVO_ENV)),
+        (".envrc", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        (".netrc", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        (".npmrc", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        (".pgpass", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        ("credentials.json", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        ("config/secrets.yaml", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        ("Senhas.txt", (INDICIO, varredor.TIPO_NOME_DE_SEGREDO)),
+        (".env.example", None),
+        ("producao.env.example", None),
+        ("ambiente.md", None),
+        ("envelope.txt", None),
+        ("docs/senha-esquecida.md", None),
+        ("tools/verificacoes/segredos.py", None),
+    ],
+)
+def test_arquivo_com_nome_de_segredo(tmp_path, nome, esperado):
+    arquivo = escrever(tmp_path, nome, "NOME=valor\n")
+    achadas, motivo = varredor.varrer_arquivo(arquivo, REGRAS)
+    assert motivo is None
+    if esperado is None:
+        assert achadas == []
+        return
+    assert [(o.nivel, o.categoria, o.tipo, o.linha) for o in achadas] == [
+        (esperado[0], CREDENCIAL, esperado[1], None)
+    ]
+    # O indício pelo nome não chega às verificações do repositório; o achado chega.
+    vistos = [d.nivel for d in varredor.examinar([], arquivo.as_posix(), REGRAS, indicios=False)]
+    assert vistos == ([ACHADO] if esperado[0] == ACHADO else [])
 
 
 def test_varrer_texto_usa_a_lista_do_repositorio_quando_nao_recebe_regras():
@@ -354,6 +559,99 @@ def test_planilha_leva_o_texto_da_celula_para_a_linha_dela(tmp_path):
     ]
 
 
+def test_planilha_com_titulo_antes_do_cabecalho_e_cpf_gravado_como_numero(tmp_path):
+    textos = ["Relatório de inscritos", "Nome", "CPF", "Pessoa de Teste", CPF]
+    compartilhados = "<sst>" + "".join(f"<si><t>{texto}</t></si>" for texto in textos) + "</sst>"
+
+    def linha(numero: int, valor: str) -> str:
+        """Linha com o nome numa célula de texto e o valor numa célula de número."""
+        return (
+            f'<row r="{numero}"><c r="A{numero}" t="s"><v>3</v></c>'
+            f'<c r="B{numero}"><v>{valor}</v></c></row>'
+        )
+
+    folha = (
+        "<worksheet><sheetData>"
+        '<row r="1"><c r="A1" t="s"><v>0</v></c></row>'
+        '<row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2" t="s"><v>2</v></c></row>'
+        '<row r="3"><c r="A3" t="s"><v>3</v></c><c r="B3" t="s"><v>4</v></c></row>'
+        + linha(4, CPF_COM_UM_ZERO.lstrip("0"))
+        + linha(5, CPF_COM_DOIS_ZEROS.lstrip("0"))
+        + linha(6, errar(CPF_COM_UM_ZERO).lstrip("0"))
+        + "</sheetData></worksheet>"
+    )
+    planilha = pacote(
+        tmp_path / "inscritos.xlsx",
+        {"xl/sharedStrings.xml": compartilhados, "xl/worksheets/sheet1.xml": folha},
+    )
+    achadas, motivo = varredor.varrer_arquivo(planilha, REGRAS)
+    assert motivo is None
+    assert [(o.linha, o.nivel, o.tipo) for o in achadas] == [
+        (f"xl/worksheets/sheet1.xml:{numero}", ACHADO, varredor.TIPO_CPF) for numero in (3, 4, 5)
+    ]
+
+
+def test_documento_com_titulo_antes_da_tabela_de_cpf(tmp_path):
+    def celula(texto: str) -> str:
+        return f"<w:tc><w:p><w:r><w:t>{texto}</w:t></w:r></w:p></w:tc>"
+
+    corpo = (
+        '<w:document xmlns:w="w"><w:body>'
+        "<w:p><w:r><w:t>Lista de inscritos</w:t></w:r></w:p><w:tbl>"
+        f"<w:tr>{celula('Nome')}{celula('CPF')}</w:tr>"
+        f"<w:tr>{celula('Pessoa de Teste')}{celula(CPF)}</w:tr>"
+        "</w:tbl></w:body></w:document>"
+    )
+    documento = pacote(tmp_path / "inscritos.docx", {"word/document.xml": corpo})
+    achadas, motivo = varredor.varrer_arquivo(documento, REGRAS)
+    assert motivo is None
+    assert [(o.linha, o.nivel, o.tipo) for o in achadas] == [
+        ("word/document.xml:3", ACHADO, varredor.TIPO_CPF)
+    ]
+
+
+def test_documento_de_escritorio_com_senha_sem_aspas(tmp_path):
+    corpo = (
+        '<w:document xmlns:w="w"><w:body>'
+        "<w:p><w:r><w:t>Acesso ao painel</w:t></w:r></w:p>"
+        f"<w:p><w:r><w:t>senha: {VALOR_LONGO}</w:t></w:r></w:p>"
+        "</w:body></w:document>"
+    )
+    documento = pacote(tmp_path / "acesso.docx", {"word/document.xml": corpo})
+    achadas, motivo = varredor.varrer_arquivo(documento, REGRAS)
+    assert motivo is None
+    assert [(o.linha, o.nivel, o.tipo) for o in achadas] == [
+        ("word/document.xml:2", ACHADO, varredor.TIPO_VALOR_LONGO)
+    ]
+
+
+# Entradas que faziam as expressões do varredor custar o quadrado do tamanho: um documento
+# pequeno prendia o commit por minutos. Com o custo linear, cada uma leva centésimos de segundo.
+ENTRADAS_GRANDES = {
+    "CID seguido de espaços": lambda: varredor.varrer_texto("laudo cid" + " " * 200_000, "t", REGRAS),
+    "marca que não fecha": lambda: varredor._sem_marcas("<" + "a" * 200_000),
+    "marcas que não fecham": lambda: varredor._sem_marcas("<a " * 60_000),
+    "textos de planilha sem fim": lambda: list(
+        varredor._RE_TEXTO_COMPARTILHADO.finditer("<si>" * 60_000)
+    ),
+    "células de planilha sem valor": lambda: varredor._RE_CELULA_DE_TEXTO.sub(
+        "", '<c t="s"/>' * 60_000
+    ),
+    "nomes de senha sem valor": lambda: varredor.varrer_texto("senha " * 60_000, "t", REGRAS),
+    "começos de token assinado": lambda: varredor.varrer_texto("ey" + "J" * 200_000, "t", REGRAS),
+    "endereços sem fim": lambda: varredor.varrer_texto("://a:" * 60_000, "t", REGRAS),
+    "palavra enorme": lambda: varredor.varrer_texto("senha: " + "aB3" * 70_000, "t", REGRAS),
+    "dígitos com espaços": lambda: varredor.varrer_texto("CPF " + "123 " * 60_000, "t", REGRAS),
+}
+
+
+@pytest.mark.parametrize("caso", list(ENTRADAS_GRANDES))
+def test_entrada_grande_nao_prende_o_varredor(caso):
+    inicio = time.perf_counter()
+    ENTRADAS_GRANDES[caso]()
+    assert time.perf_counter() - inicio < 2, "a expressão voltou a custar o quadrado da entrada"
+
+
 def test_documento_em_formato_aberto_e_tabela_numa_linha_so(tmp_path):
     conteudo = (
         "<office:document-content><office:body><office:text><table:table>"
@@ -444,8 +742,15 @@ LINHAS_DO_ARQUIVO_CHEIO = [
     ATRIBUICAO,
     CABECALHO_DE_CHAVE,
     f"Telefone: {CELULAR}",
-    "Nascimento: 05/03/1990, CEP 77000-000",
+    "Nascimento: 05/03/1990, CEP 00000-000",
     f"Fez {PALAVRA_DE_SAUDE}, CID C50.9",
+    f"DB_PASSWORD={VALOR_LONGO}",
+    f"Authorization: Bearer {TOKEN}",
+    f"postgres://admin:{VALOR_LONGO}@banco.interno/base",
+    f"entrada aceita {TOKEN_ASSINADO}",
+    '{"senha": "' + VALOR_CURTO + '"}',
+    f"solto no texto: {TOKEN_HEXADECIMAL.upper()}{TOKEN}",
+    f"documento {CPF_COM_ESPACOS}",
 ]
 VALORES_DO_ARQUIVO_CHEIO = [
     CPF,
@@ -457,10 +762,19 @@ VALORES_DO_ARQUIVO_CHEIO = [
     CARTAO[-4:],
     VALOR_LONGO,
     VALOR_LONGO[:6],
+    VALOR_LONGO[-6:],
+    VALOR_CURTO,
+    TOKEN,
+    TOKEN_ASSINADO,
+    PARTE_DE_TOKEN_ASSINADO,
+    TOKEN_HEXADECIMAL.upper(),
+    "admin",
+    "banco.interno",
+    CPF_COM_ESPACOS,
     CELULAR,
     "91234",
     "05/03/1990",
-    "77000",
+    "00000-000",
     PALAVRA_DE_SAUDE,
     "C50",
 ]
@@ -481,10 +795,17 @@ def test_nenhum_valor_aparece_na_saida(tmp_path, capsys):
     assert f"{nome}:5  achado  credencial: senha, token ou chave com valor longo" in saida.out
     assert f"{nome}:6  achado  credencial: cabeçalho de chave privada" in saida.out
     assert f"{nome}:7  indício  identificador: telefone celular" in saida.out
-    assert f"{nome}:9  achado  sensivel: termo de saúde{VINCULADO}" in saida.out
-    assert "  credencial: 2 achados" in saida.out
-    assert "  identificador: 4 achados, 3 indícios" in saida.out
-    assert "  sensivel: 2 achados" in saida.out
+    assert f"{nome}:9  achado  sensível: termo de saúde{VINCULADO}" in saida.out
+    assert f"{nome}:10  achado  credencial: senha, token ou chave com valor longo" in saida.out
+    assert f"{nome}:11  achado  credencial: token em cabeçalho de autorização" in saida.out
+    assert f"{nome}:12  achado  credencial: endereço com usuário e senha" in saida.out
+    assert f"{nome}:13  achado  credencial: token assinado (JWT)" in saida.out
+    assert f"{nome}:14  indício  credencial: possível senha, token ou chave" in saida.out
+    assert f"{nome}:15  indício  credencial: palavra longa com cara de token" in saida.out
+    assert f"{nome}:16  achado  identificador: CPF" in saida.out
+    assert "  credencial: 6 achados, 2 indícios" in saida.out
+    assert "  identificador: 5 achados, 3 indícios" in saida.out
+    assert "  sensível: 2 achados" in saida.out
     assert "não substitui a leitura da pessoa" in saida.out
 
 
@@ -572,7 +893,7 @@ def test_preparados_le_o_conteudo_que_vai_entrar_no_commit(modelo, capsys):
     assert varredor.main(["--preparados"], raiz=modelo) == 1
     saida = capsys.readouterr().out
     assert "docs/contato.md:1  achado  identificador: e-mail" in saida
-    assert "docs/relato.md:1  indício  sensivel: termo de saúde" in saida
+    assert "docs/relato.md:1  indício  sensível: termo de saúde" in saida
     assert "docs/fora.md" not in saida
     assert EMAIL not in saida
 
@@ -593,8 +914,8 @@ def test_caminho_pedido_e_sempre_varrido_e_as_excecoes_valem_no_arquivo_delas(mo
     lista = modelo / varredor.ARQUIVO_DE_TERMOS
     gerado = escrever(modelo, "requirements.txt", f"pacote=={EMAIL}\n")
 
-    # A lista de termos e o arquivo gerado ficam fora das verificações do repositório,
-    # mas quem os pede pelo nome recebe a varredura deles.
+    # O arquivo gerado tem os identificadores dispensados nas verificações do repositório,
+    # mas quem o pede pelo nome recebe a varredura inteira dele, como a de qualquer arquivo.
     assert varredor.main([str(contato), str(ajustes), str(lista), str(gerado)], raiz=modelo) == 1
     saida = capsys.readouterr().out
     assert "Resumo (4 arquivos):" in saida
@@ -617,6 +938,63 @@ def test_caminho_pedido_e_sempre_varrido_e_as_excecoes_valem_no_arquivo_delas(mo
     assert EMAIL not in saida
     # Para a função, que não conhece o repositório, a exceção não vale.
     assert varredor.varrer_arquivo(contato)[0] != []
+
+
+def test_so_os_dois_arquivos_de_excecao_ficam_fora_da_conferencia():
+    assert varredor.fora_da_conferencia("tools/excecoes/privacidade.txt")
+    assert varredor.fora_da_conferencia("tools/excecoes/segredos.txt")
+    for nome in (
+        "tools/excecoes/alunos.md",
+        "tools/excecoes/termos.txt",
+        "tools/excecoes/README.md",
+        "tools/excecoes/privacidade.txt.md",
+        "tools/termos-sensiveis.txt",
+        ".agents/skills/proteger-dados/SKILL.md",
+        ".agents/skills/proteger-dados/assets/alunos.md",
+        "docs/tools/excecoes/privacidade.txt",
+    ):
+        assert not varredor.fora_da_conferencia(nome), nome
+
+
+def test_varredura_do_repositorio_le_a_skill_a_lista_de_termos_e_a_pasta_das_excecoes(repo):
+    conteudo = f"Pessoa de Teste;{CPF_PONTUADO};{EMAIL}\n{CABECALHO_DE_CHAVE}\n"
+    plantados = [
+        ".agents/skills/proteger-dados/assets/alunos.md",
+        "tools/excecoes/alunos.md",
+        "docs/alunos.md",
+    ]
+    for caminho in plantados:
+        escrever(repo, caminho, conteudo)
+    escrever(repo, varredor.ARQUIVO_DE_TERMOS, f"saude | febre\n# dúvidas com {EMAIL}\n")
+    # A chave da exceção repete o endereço aceito: só por isso o arquivo dela fica de fora.
+    escrever(
+        repo,
+        "tools/excecoes/privacidade.txt",
+        f"docs/alunos.md:{EMAIL} | endereço público de atendimento\n",
+    )
+    escrever(repo, "tools/excecoes/segredos.txt", "docs/alunos.md:2 | chave de demonstração\n")
+
+    resultado = varredor.varrer_repositorio(Contexto(raiz=repo))
+    assert "tools/excecoes/privacidade.txt" not in resultado
+    assert "tools/excecoes/segredos.txt" not in resultado
+    tipos_de = {nome: [d.tipo for d in deteccoes] for nome, (deteccoes, _) in resultado.items()}
+    for caminho in plantados[:2]:
+        assert tipos_de[caminho] == [
+            varredor.TIPO_CPF,
+            varredor.TIPO_EMAIL,
+            varredor.TIPO_CHAVE_PRIVADA,
+        ], caminho
+    assert tipos_de[varredor.ARQUIVO_DE_TERMOS] == [varredor.TIPO_EMAIL]
+    # No arquivo que tem exceção registrada, só fica o que a exceção não cobre.
+    assert tipos_de["docs/alunos.md"] == [varredor.TIPO_CPF]
+
+
+def test_o_que_saiu_da_isencao_passa_sem_ela(capsys):
+    """A skill, a lista de termos e a pasta das exceções deste repositório não têm achado."""
+    caminhos = [".agents/skills/proteger-dados", varredor.ARQUIVO_DE_TERMOS, "tools/excecoes"]
+    presentes = [str(RAIZ / caminho) for caminho in caminhos if (RAIZ / caminho).exists()]
+    assert presentes, "nenhum dos caminhos existe: o teste não conferiu nada"
+    assert varredor.main(["--so-achados", *presentes], raiz=RAIZ) == 0, capsys.readouterr().out
 
 
 def test_nenhum_arquivo_lido_nunca_e_sucesso(tmp_path, monkeypatch, capsys):

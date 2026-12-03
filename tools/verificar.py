@@ -81,6 +81,11 @@ def rodar(
     Cada resultado é (nome, descrição, achados). Uma verificação que levanta
     exceção vira um achado de reprovação, para que as outras rodem até o fim.
     """
+    if base is not None and (not base.strip() or base.startswith("-")):
+        raise ErroDeUso(
+            f"`--base` pede uma referência do git (ramo, etiqueta ou hash), e recebeu `{base}`. "
+            "Exemplo: `--base origin/main`"
+        )
     disponiveis = modulos()
     nomes = [m.NOME for m in disponiveis]
     if so:

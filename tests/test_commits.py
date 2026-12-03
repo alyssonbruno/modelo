@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from conftest import RAIZ, escrever, git
 
 from tools import verificar
-from tools.comum import REPROVOU, Contexto
+from tools.comum import REPROVOU, Contexto, ErroDeUso, eh_repositorio_git
+from tools.ganchos import MARCAS_QUE_DESLIGAM_A_CI
 from tools.verificacoes import commits
 
 SESSAO = "sessao/2026-01-15-01-exemplo"
@@ -130,6 +132,61 @@ def test_o_executor_pula_sem_base_e_roda_com_base(repo: Path) -> None:
     assert verificar.veredito(achados) == REPROVOU
 
 
+def test_mensagem_que_so_comeca_como_as_do_git_reprova(repo: Path) -> None:
+    """Achado a14: o `git log --no-merges` já tira os merges; o que sobra é commit comum."""
+    _ramo_da_sessao(repo)
+    de_merge = _commit(repo, "Merge das mudanças de hoje, sem sessão")
+    com_cerquilha = _commit(repo, "# WIP qualquer coisa.\n\nfeat: x\n\nSessao: 2026-01-15-01\n")
+    assert git(repo, "log", "-1", "--format=%s") == "# WIP qualquer coisa."
+    de_rebase = _commit(repo, "fixup! docs: ajusta o texto")
+    achados = _verificar(repo)
+    for commit in (de_merge, com_cerquilha, de_rebase):
+        assert any(commit[:10] in achado.mensagem for achado in achados), commit
+    assert any("# WIP qualquer coisa." in achado.mensagem for achado in achados)
+
+
+def test_reversao_e_reversao_da_reversao_que_o_git_escreve_passam(repo: Path) -> None:
+    _ramo_da_sessao(repo)
+    escrever(repo, "a.txt", "a\n")
+    git(repo, "add", "a.txt")
+    _commit(repo, BOA)
+    git(repo, "revert", "--no-edit", "HEAD")
+    git(repo, "revert", "--no-edit", "HEAD")
+    assuntos = git(repo, "log", "--format=%s", "main..HEAD").split("\n")
+    assert assuntos[0].startswith(("Reapply ", "Revert ")) and assuntos[1].startswith("Revert ")
+    assert _verificar(repo) == []
+
+
+def test_commit_com_marca_que_desliga_a_integracao_continua_reprova(repo: Path) -> None:
+    _ramo_da_sessao(repo)
+    marca = MARCAS_QUE_DESLIGAM_A_CI[0]
+    marcado = _commit(repo, f"docs: ajusta o texto {marca}\n\nSessao: 2026-01-15-01\n")
+    (achado,) = _verificar(repo)
+    assert marcado[:10] in achado.mensagem and "Tire a marca" in achado.mensagem
+    # O commit já enviado não se reescreve: a exceção, com o motivo, o deixa passar.
+    escrever(repo, "tools/excecoes/commits.txt", f"{marcado[:8]} | feito antes da regra\n")
+    assert _verificar(repo) == []
+
+
+def test_base_que_comeca_por_hifen_nao_vira_opcao_do_git(repo: Path) -> None:
+    """Achado f8: `--base=--output=x` fazia o `git log` gravar um arquivo e não conferir nada."""
+    _ramo_da_sessao(repo)
+    _commit(repo, RUIM)
+    alvo = repo / "injetado"
+    base = f"--output={alvo.as_posix()}"
+    (achado,) = _verificar(repo, base=base)
+    assert achado.nivel == REPROVOU and "não consegui listar os commits" in achado.mensagem
+    with pytest.raises(ErroDeUso, match="--base"):
+        verificar.rodar(raiz=repo, base=base, so=["commits"])
+    assert verificar.main(["--so", "commits", f"--base={base}"], raiz=repo) == 2
+    assert list(repo.glob("injetado*")) == [], "o valor de --base virou opção do git"
+    # O vizinho legítimo: a base pode ser um hash, um ramo ou uma referência com barra.
+    assert verificar.main(["--so", "commits", "--base", "main"], raiz=repo) == 1
+    assert _verificar(repo, base=git(repo, "rev-parse", "HEAD")) == []
+
+
 def test_no_repositorio_de_verdade_as_excecoes_sao_validas() -> None:
     """Só leitura: com a base no próprio HEAD não há commits, e sobram só as chaves."""
+    if not eh_repositorio_git(RAIZ):
+        pytest.skip("esta cópia do modelo não é um repositório git")
     assert commits.verificar(Contexto(raiz=RAIZ, base="HEAD")) == []
