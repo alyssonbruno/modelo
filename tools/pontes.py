@@ -23,6 +23,10 @@ script só grava por cima do que ele mesmo gerou (o arquivo com o comentário de
 ponte, a pasta com o arquivo .ponte). Diante de outro arquivo ou de outra pasta,
 ele para, explica e não grava nada.
 
+O link simbólico entra no commit como link. Numa cópia do repositório que não
+cria links, o git grava no lugar dele um arquivo de texto com o alvo. O script
+reconhece esse arquivo e diz o que fazer: apagá-lo e rodar de novo com --copiar.
+
 Como desfazer: apague o arquivo de ponte, o link ou a pasta copiada. Os três
 são gerados: o AGENTS.md e a pasta .agents/skills não mudam.
 
@@ -60,6 +64,8 @@ FRASE = (
 )
 # Arquivo que marca uma pasta como cópia gerada por --copiar.
 ARQUIVO_PONTE = ".ponte"
+# Acima deste tamanho (em bytes), um arquivo não é o alvo de um link gravado pelo git.
+TAMANHO_MAXIMO_DE_ALVO = 4096
 
 
 def _relativo(raiz: Path, caminho: Path) -> str:
@@ -167,6 +173,38 @@ def _origem_e_destino(raiz: Path, pasta: str) -> tuple[Path, Path]:
     return origem, destino
 
 
+def _link_gravado_como_arquivo(destino: Path, origem: Path) -> bool:
+    """Diz se o destino é o link para as skills que o git gravou como arquivo de texto.
+
+    No clone que não cria links simbólicos (o padrão de alguns sistemas, ou a
+    configuração `core.symlinks=false`), o git grava no lugar do link um arquivo
+    cujo conteúdo é o alvo dele.
+    """
+    if destino.is_symlink() or not destino.is_file():
+        return False
+    if destino.stat().st_size > TAMANHO_MAXIMO_DE_ALVO:
+        return False
+    alvo = (ler_texto(destino) or "").removesuffix("\n").removesuffix("\r")
+    if not alvo or "\n" in alvo or "\0" in alvo:
+        return False
+    try:
+        return (destino.parent / alvo).resolve() == origem
+    except (OSError, ValueError):
+        return False
+
+
+def _erro_de_link_gravado(relativo: str) -> ErroDeUso:
+    return ErroDeUso(
+        f"{relativo} é um link simbólico que o git gravou como arquivo de texto, porque esta "
+        "cópia do repositório não cria links (acontece em alguns sistemas sem uma permissão "
+        "a mais, ou com a configuração `core.symlinks=false` do git). A ferramenta não acha "
+        f"as skills por ele. Para ter a pasta de verdade, apague o arquivo {relativo} e rode: "
+        f"{COMANDO} --skills {relativo} --copiar. A cópia não acompanha a origem: refaça-a "
+        "com o mesmo comando depois de mudar uma skill. Se a equipe usa sistemas que não "
+        "criam links, leve a cópia para o commit no lugar do link."
+    )
+
+
 def ligar_skills(raiz: Path, pasta: str) -> str:
     """Cria o link simbólico relativo de `pasta` para as skills. Devolve o que fez."""
     raiz = raiz.resolve()
@@ -187,6 +225,8 @@ def ligar_skills(raiz: Path, pasta: str) -> str:
         destino.unlink()
         refeito = True
     elif destino.exists():
+        if _link_gravado_como_arquivo(destino, origem):
+            raise _erro_de_link_gravado(relativo)
         if (destino / ARQUIVO_PONTE).is_file():
             raise ErroDeUso(
                 f"{relativo} é uma cópia feita com --copiar. Para refazer a cópia, rode "
@@ -227,6 +267,8 @@ def copiar_skills(raiz: Path, pasta: str) -> str:
         )
     refeita = False
     if destino.exists():
+        if _link_gravado_como_arquivo(destino, origem):
+            raise _erro_de_link_gravado(relativo)
         if not (destino.is_dir() and (destino / ARQUIVO_PONTE).is_file()):
             raise ErroDeUso(
                 f"{relativo} já existe e não tem o arquivo {ARQUIVO_PONTE}: não foi este "

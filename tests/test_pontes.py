@@ -334,6 +334,43 @@ def test_copiar_recusa_substituir_pasta_sem_o_arquivo_ponte(raiz: Path, capsys) 
     assert "não tem o arquivo .ponte" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("modo", [[], ["--copiar"]], ids=["ligar", "copiar"])
+@pytest.mark.parametrize("fim", ["", "\n"], ids=["como-o-git-grava", "com-quebra-de-linha"])
+def test_reconhece_o_link_que_o_git_gravou_como_arquivo(
+    raiz: Path, modo: list[str], fim: str, capsys
+) -> None:
+    """No clone que não cria links, a ponte chega como um arquivo com o alvo do link."""
+    arquivo = raiz / ".ferramenta" / "skills"
+    arquivo.parent.mkdir()
+    arquivo.write_bytes(f"../.agents/skills{fim}".encode())
+
+    assert pontes.main(["--skills", ".ferramenta/skills", *modo], raiz=raiz) == 2
+
+    assert arquivo.is_file() and arquivo.read_bytes() == f"../.agents/skills{fim}".encode()
+    erro = capsys.readouterr().err
+    assert "link simbólico que o git gravou como arquivo" in erro
+    assert "apague o arquivo" in erro
+    assert "tools/pontes.py --skills .ferramenta/skills --copiar" in erro
+    assert "skills suas" not in erro
+
+
+@pytest.mark.parametrize("modo", [[], ["--copiar"]], ids=["ligar", "copiar"])
+@pytest.mark.parametrize(
+    "texto", ["../outra-pasta", "minhas anotações\n", "../.agents/skills\nmais uma linha\n"]
+)
+def test_arquivo_comum_no_destino_nao_e_tomado_por_link_gravado(
+    raiz: Path, modo: list[str], texto: str, capsys
+) -> None:
+    escrever(raiz, ".ferramenta/skills", texto)
+
+    assert pontes.main(["--skills", ".ferramenta/skills", *modo], raiz=raiz) == 2
+
+    assert conteudo(raiz / ".ferramenta" / "skills") == texto
+    erro = capsys.readouterr().err
+    assert "link simbólico que o git gravou" not in erro
+    assert "não é uma ponte" in erro or "não tem o arquivo .ponte" in erro
+
+
 def test_copiar_recusa_trocar_um_link_pela_copia(raiz: Path, com_links: None, capsys) -> None:
     assert pontes.main(["--skills", ".ferramenta/skills"], raiz=raiz) == 0
     capsys.readouterr()
