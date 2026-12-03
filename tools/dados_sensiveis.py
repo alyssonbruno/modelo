@@ -32,7 +32,8 @@ Níveis: "achado" é o formato que se confere, com pouca chance de engano;
 O termo sensível vira achado quando o mesmo arquivo traz um identificador do
 nível achado: é dado sensível vinculado a uma pessoa. "Rotulado" quer dizer que
 a linha, ou a primeira linha do texto (o cabeçalho de uma tabela), nomeia o
-dado: "cartão", "nascimento", "CEP", "senha".
+dado: "cartão", "nascimento", "CEP", "senha". Para a senha vale também a linha
+escrita logo acima: o nome numa linha e o valor na seguinte.
 
 Credencial. O varredor reconhece estes formatos:
 
@@ -41,19 +42,22 @@ Credencial. O varredor reconhece estes formatos:
   composto ("DB_PASS"): `nome = "valor"`, `"nome": "valor"`, `nome: valor`,
   `NOME=valor`, `export NOME=valor`, `?nome=valor` e `<nome>valor</nome>`.
   Entre aspas, é achado o valor de 12 caracteres ou mais, com letras e dígitos,
-  que não é exemplo óbvio nem referência a outro lugar ("${NOME}"). Sem aspas,
-  o que vem depois do sinal pode ser código, e por isso o achado pede mais: os
-  dígitos no meio das letras, como no valor que uma máquina sorteia. O valor de
-  8 a 11 caracteres e o valor sem aspas com cara de nome ("minha_frase_123")
-  ficam como indício, quando o nome é de senha ou o valor mistura minúscula,
-  maiúscula e dígito;
+  que não é exemplo óbvio nem referência a outro lugar ("${NOME}", "$NOME").
+  Sem aspas, o que vem depois do sinal pode ser código, e por isso o achado
+  pede mais: os dígitos no meio das letras, como no valor que uma máquina
+  sorteia. O valor de 8 a 11 caracteres e o valor sem aspas com cara de nome
+  ("minha_frase_123") ficam como indício, quando o nome é de senha ou o valor
+  mistura minúscula, maiúscula e dígito;
+- o par dos manifestos de implantação, `name: NOME` e, na linha seguinte ou
+  depois da vírgula, `value: valor`: vale como a atribuição ao NOME;
 - o cabeçalho de autorização: "Bearer" e o token, e `Authorization: Basic` com o
   usuário e a senha codificados;
 - o token assinado (JWT), solto no texto;
 - o endereço `esquema://usuario:senha@servidor`;
 - como indício, a palavra de 24 caracteres ou mais com minúscula, maiúscula e
-  dígitos no meio, e a palavra com cara de senha na linha que fala de senha ou
-  sob um cabeçalho que fala de senha;
+  dígitos no meio, e a palavra com cara de senha na linha que fala de senha, na
+  linha logo abaixo dela (`senha:` e o valor embaixo, o bloco `senha: |`, o
+  título "Senha do painel") ou sob um cabeçalho que fala de senha;
 - pelo nome do arquivo: `.env`, `.env.<algo>` e todo nome terminado em `.env`
   são achado (menos o `.env.example`); os nomes de NOMES_DE_SEGREDO (`.netrc`,
   `.npmrc`, `credentials*`, `secrets*`, `senhas*` e outros) são indício.
@@ -78,15 +82,24 @@ O que continua passando, sem ocorrência nenhuma:
   "pin", "cookie"), e "pass" ou "pwd" quando são o nome inteiro;
 - o valor que traz uma marca de exemplo ("test", "example", "fake", "xxxx" e
   as outras de MARCAS_DE_EXEMPLO), mesmo que seja de verdade;
+- o valor lido como referência a outro lugar: o que traz "${...}", "{...}" ou
+  "<...>", o que começa por "$(" e o que começa por "$" e tem cara de nome de
+  variável ("$SENHA_DO_BANCO_1"). A senha que começa por "$" só é vista quando
+  tem os dígitos no meio das letras;
 - o valor sem aspas que começa por "/", "./" ou "~": é lido como caminho de
   arquivo. O que tem parêntese, colchete, chave, "<" ou ">" (lido como código)
   e o que começa por sinal de comparação ou de comentário, por data ou por
   número de versão não são achado: só saem, como indício, se a palavra tiver
   cara de senha ou de token;
 - a senha em texto corrido ou em tabela, longe da palavra "senha": só valem a
-  linha e a primeira linha do texto. E, mesmo perto, só é indício a palavra que
-  mistura minúscula, maiúscula e dígito e que tem os dígitos no meio das letras
-  ou um sinal como "@" ("A senha é Brasil2024" passa; "Brasil@2024" é indício);
+  linha, a linha escrita logo acima (com até uma linha em branco no meio) e a
+  primeira linha do texto. Passam a segunda linha de um bloco `senha: |` e a
+  tabela cujo cabeçalho não é a primeira linha nem a de cima. E, mesmo perto,
+  só é indício a palavra que mistura minúscula, maiúscula e dígito e que tem os
+  dígitos no meio das letras ou um sinal como "@" ("A senha é Brasil2024"
+  passa; "Brasil@2024" é indício);
+- o par `name:` e `value:` com outra linha escrita no meio, ou com o `value:`
+  antes do `name:`;
 - o token solto de menos de 24 caracteres, o que só tem minúsculas e dígitos
   (hexadecimal) ou só maiúsculas e dígitos, o que vem depois do nome de uma soma
   de conferência ("sha256=") e o que está numa sequência de mais de 512
@@ -96,12 +109,14 @@ O que continua passando, sem ocorrência nenhuma:
 Lê texto, documentos de escritório em pacote compactado (.docx, .xlsx, .pptx,
 .odt, .ods, .odp) e, com o pypdf instalado, PDF. Em PDF, a página vem no lugar
 da linha. Em documento de escritório, vêm a parte interna e a linha do texto
-tirado dela: são lidas as partes em XML, em HTML e em texto. O que o varredor
+tirado dela: são lidas as partes em XML, em HTML e em texto, em UTF-8, em
+Latin-1 e, com a marca de ordem dos bytes, em UTF-16 e UTF-32. O que o varredor
 não lê sai como "não lido", com o motivo: imagem e outro binário, texto em
 UTF-16 ou UTF-32 sem a marca de ordem dos bytes, PDF digitalizado ou com senha,
 as páginas sem texto de um PDF e, de dentro de um documento, as imagens, os
-objetos embutidos e as outras partes que ele não lê (um vídeo, uma macro). A
-imagem posta numa página de PDF que tem texto ele não percebe.
+objetos embutidos e as outras partes que ele não lê (um vídeo, uma macro, uma
+parte de nome de texto que não é texto). A imagem posta numa página de PDF que
+tem texto ele não percebe.
 
 O varredor ajuda, mas não substitui a leitura da pessoa. Ele não vê nomes
 próprios, não entende o contexto e erra para os dois lados: acusa texto que só
@@ -388,6 +403,25 @@ _RE_ATRIBUICAO = re.compile(
     """,
     re.IGNORECASE | re.VERBOSE,
 )
+# O par dos manifestos de implantação: `name: NOME` numa linha e `value: valor` na seguinte,
+# ou os dois na mesma linha, separados por vírgula. Vale como a atribuição ao NOME. As duas
+# chaves são minúsculas, e o nome e os espaços são lidos de uma vez só (`++`, `*+`), para a
+# busca seguir linear.
+_RE_PAR_DE_NOME_E_VALOR = re.compile(
+    r"""
+    (?<![A-Za-z0-9_-]) name ["']? [ \t]*+ : [ \t]*+ ["']?
+    (?= [A-Za-z0-9_.-]*? (?i: """
+    + _NOME_DE_CREDENCIAL
+    + r""" ) )
+    (?P<nome> [A-Za-z0-9_.-]++ ) ["']?
+    [ \t]*+ ,? [ \t]*+ (?: \r?\n [ \t]*+ )?
+    (?P<chave> ["']? value ["']? [ \t]*+ : ) [ \t]*+
+    (?: (?P<aspa>["']) (?P<valor> [^"'\s]++ ) (?P=aspa)
+      | (?P<solto> [^\s"'`=<>~!&|\#] [^\s"'`]*+ )
+    )
+    """,
+    re.VERBOSE,
+)
 # <nome>valor</nome>, em arquivo de configuração escrito em XML.
 _RE_ELEMENTO = re.compile(
     r"<(?=[A-Za-z0-9_.:-]*?"
@@ -433,8 +467,10 @@ _RE_CAMINHO_DE_CODIGO = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 # Palavra solta, candidata a senha na linha que fala de senha. Os sinais de atribuição
 # separam: o que vem depois de ":" ou "=" já foi conferido como atribuição.
 _RE_PALAVRA_SOLTA = re.compile(r"[^\s\"'`<>()\[\]{},;|=:]" + _ou_mais(TAMANHO_CURTO))
-# Referência a um valor guardado em outro lugar, em vez do valor.
-_RE_REFERENCIA = re.compile(r"^\$|\{[^{}]*\}|<[^<>]*>|%\([^()]*\)|^[A-Za-z][A-Za-z0-9+.-]*://")
+# Referência a um valor guardado em outro lugar, em vez do valor. O "$" seguido de um nome
+# ("$NOME", "$1") é conferido à parte, em `_exemplo_ou_referencia`: a senha também pode
+# começar por "$".
+_RE_REFERENCIA = re.compile(r"^\$[{(]|\{[^{}]*\}|<[^<>]*>|%\([^()]*\)|^[A-Za-z][A-Za-z0-9+.-]*://")
 # Sem aspas, o que vem depois do sinal pode não ser um valor: uma chamada ou um índice de
 # código, um caminho de arquivo, uma data ou uma versão.
 _RE_EXPRESSAO = re.compile(r"[()\[\]{}<>]")
@@ -451,8 +487,10 @@ _USUARIOS_DE_SERVICO = frozenset({"git"})
 
 # Onze dígitos, com ou sem a pontuação do CPF: os grupos podem vir separados por ponto ou
 # por espaço, e os dois últimos por hífen ou barra, com espaços em volta. Com a pontuação
-# inteira é achado; sem ela, é achado na parte rotulada e indício fora dela.
-_RE_CPF = re.compile(r"(?<![\d.])\d{3}[ .]?\d{3}[ .]?\d{3}[ \t]*[-/]?[ \t]*\d{2}(?!\d)")
+# inteira é achado; sem ela, é achado na parte rotulada e indício fora dela. Os espaços são
+# lidos de uma vez só (`*+`): com nove dígitos e uma linha de espaços, a busca repartia os
+# espaços entre os dois trechos de todos os jeitos, e o custo era o quadrado do tamanho.
+_RE_CPF = re.compile(r"(?<![\d.])\d{3}[ .]?\d{3}[ .]?\d{3}[ \t]*+[-/]?[ \t]*+\d{2}(?!\d)")
 _RE_CPF_PONTUADO = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
 # Nove ou dez dígitos: o CPF que perdeu os zeros da frente ao ser guardado como número numa
 # planilha. Só vale na parte rotulada.
@@ -498,6 +536,8 @@ _RE_PALAVRA = re.compile(r"[a-z0-9]+")
 # Quanto da linha, antes e depois do valor, se lê atrás do rótulo.
 _JANELA_ANTES = 300
 _JANELA_DEPOIS = 100
+# Quantas linhas em branco podem ficar entre o rótulo e a palavra da linha de baixo.
+_LINHAS_EM_BRANCO = 1
 
 # --------------------------------------------------------------------------
 # Tipos
@@ -699,8 +739,13 @@ def ler_as_excecoes(raiz: Path = RAIZ) -> Excecoes:
 
 
 def _exemplo_ou_referencia(valor: str) -> bool:
-    """Diz se o valor é exemplo óbvio ou aponta um valor guardado em outro lugar."""
-    if _RE_REFERENCIA.search(valor):
+    """Diz se o valor é exemplo óbvio ou aponta um valor guardado em outro lugar.
+
+    O que começa por "$" é o nome de uma variável ("$SENHA_DO_BANCO", "$1"),
+    menos quando o resto tem os dígitos no meio das letras, como o valor que
+    uma máquina sorteia: aí é a própria senha, que começa por "$".
+    """
+    if _RE_REFERENCIA.search(valor) or (valor.startswith("$") and not _sorteado(valor)):
         return True
     minusculo = valor.lower()
     return any(marca in minusculo for marca in MARCAS_DE_EXEMPLO)
@@ -890,6 +935,10 @@ class _Texto:
         self._inicios: list[int] | None = None
         primeira = _RE_PRIMEIRA_LINHA.search(texto)
         self.cabecalho = primeira.group(0)[: _JANELA_ANTES + _JANELA_DEPOIS] if primeira else ""
+        # O que já se conferiu do cabeçalho e da linha de cima: a resposta é a mesma para
+        # todas as palavras da linha, e numa linha cheia delas a conta se repetia.
+        self._no_cabecalho: dict[re.Pattern[str], bool] = {}
+        self._em_cima: dict[tuple[int, re.Pattern[str]], bool] = {}
 
     def _linhas(self) -> list[int]:
         if self._inicios is None:
@@ -899,14 +948,44 @@ class _Texto:
     def numero(self, posicao: int) -> int:
         return bisect_right(self._linhas(), posicao)
 
-    def rotulada(self, inicio: int, fim: int, rotulo: re.Pattern[str]) -> bool:
-        """Diz se a linha do valor, ou a primeira linha do texto, traz o rótulo."""
+    def rotulada(
+        self, inicio: int, fim: int, rotulo: re.Pattern[str], de_cima: bool = False
+    ) -> bool:
+        """Diz se a linha do valor, ou a primeira linha do texto, traz o rótulo.
+
+        Com `de_cima`, vale também o rótulo na linha escrita logo acima: o
+        nome numa linha e o valor na seguinte.
+        """
         inicios = self._linhas()
         indice = bisect_right(inicios, inicio) - 1
         fim_da_linha = inicios[indice + 1] - 1 if indice + 1 < len(inicios) else len(self.texto)
         de = max(inicios[indice], inicio - _JANELA_ANTES)
         ate = min(fim_da_linha, fim + _JANELA_DEPOIS)
-        return bool(rotulo.search(self.texto, de, ate) or rotulo.search(self.cabecalho))
+        if rotulo.search(self.texto, de, ate):
+            return True
+        if rotulo not in self._no_cabecalho:
+            self._no_cabecalho[rotulo] = bool(rotulo.search(self.cabecalho))
+        if self._no_cabecalho[rotulo]:
+            return True
+        if not de_cima:
+            return False
+        if (indice, rotulo) not in self._em_cima:
+            self._em_cima[indice, rotulo] = self._rotulada_em_cima(indice, rotulo)
+        return self._em_cima[indice, rotulo]
+
+    def _rotulada_em_cima(self, indice: int, rotulo: re.Pattern[str]) -> bool:
+        """Diz se a linha escrita logo acima da linha `indice` traz o rótulo.
+
+        Pula as linhas em branco, até _LINHAS_EM_BRANCO, e lê só o fim da linha,
+        do tamanho da janela: o custo não depende do tamanho do texto.
+        """
+        inicios = self._linhas()
+        for acima in range(indice - 1, max(indice - 2 - _LINHAS_EM_BRANCO, -1), -1):
+            fim = inicios[acima + 1] - 1
+            de = max(inicios[acima], fim - _JANELA_ANTES - _JANELA_DEPOIS)
+            if self.texto[de:fim].strip():
+                return bool(rotulo.search(self.texto, de, fim))
+        return False
 
 
 class _Trechos:
@@ -1017,14 +1096,27 @@ def _credenciais(
     def tipo_do(nivel: str) -> str:
         return TIPO_VALOR_LONGO if nivel == ACHADO else TIPO_VALOR_DUVIDOSO
 
-    passada = []
-    for achou in _RE_ATRIBUICAO.finditer(texto):
+    def nivel_do(achou: re.Match[str]) -> str | None:
+        """Nível do valor de uma atribuição, que vem no grupo `valor` ou no `solto`."""
         com_aspas = achou.group("valor") is not None
         valor = achou.group("valor") if com_aspas else achou.group("solto")
-        nivel = _nivel_da_atribuicao(achou.group("nome"), valor, com_aspas)
+        return _nivel_da_atribuicao(achou.group("nome"), valor, com_aspas)
+
+    passada = []
+    for achou in _RE_ATRIBUICAO.finditer(texto):
+        nivel = nivel_do(achou)
         if nivel:
             passada.append((*achou.span(), nivel, tipo_do(nivel)))
     acusar(passada)
+
+    if "value" in texto:
+        passada = []
+        for achou in _RE_PAR_DE_NOME_E_VALOR.finditer(texto):
+            nivel = nivel_do(achou)
+            if nivel:
+                # A ocorrência fica na linha do valor, que é a que a pessoa tem de ver.
+                passada.append((achou.start("chave"), achou.end(), nivel, tipo_do(nivel)))
+        acusar(passada)
 
     if "</" in texto:
         passada = []
@@ -1085,7 +1177,11 @@ def _em_endereco(texto: str, inicio: int) -> bool:
 
 
 def _senhas_rotuladas(texto: str, lido: _Texto, tomados: _Trechos, fora: _Trechos) -> list[_Bruta]:
-    """Palavras com cara de senha na linha, ou sob o cabeçalho, que fala de senha: indícios."""
+    """Palavras com cara de senha perto de quem fala de senha: indícios.
+
+    Perto é a mesma linha, a linha escrita logo acima (o nome numa linha e o
+    valor na seguinte) e a primeira linha do texto (o cabeçalho de uma tabela).
+    """
     if not _RE_ROTULO_SENHA.search(texto):
         return []
     brutas: list[_Bruta] = []
@@ -1096,7 +1192,7 @@ def _senhas_rotuladas(texto: str, lido: _Texto, tomados: _Trechos, fora: _Trecho
             _cara_de_senha(palavra)
             and tomados.livre(achou.start(), fim)
             and fora.livre(achou.start(), fim)
-            and lido.rotulada(achou.start(), fim, _RE_ROTULO_SENHA)
+            and lido.rotulada(achou.start(), fim, _RE_ROTULO_SENHA, de_cima=True)
             and not _em_endereco(texto, achou.start())
         ):
             brutas.append((achou.start(), fim, INDICIO, CREDENCIAL, TIPO_VALOR_DUVIDOSO, ""))
@@ -1364,10 +1460,11 @@ def _extensao_para_a_mensagem(nome: str) -> str:
 def _partes_do_pacote(dados: bytes) -> Leitura:
     """Texto das partes de um documento de escritório, lido com o `zipfile`.
 
-    Lê as partes de marcas e as de texto (PARTES_COM_MARCAS e PARTES_DE_TEXTO).
-    As imagens, os objetos embutidos e as outras partes que não são lidas
-    entram no motivo, que diz quantas são. Só ficam de fora da conta as partes
-    sem conteúdo do documento (PARTES_SEM_CONTEUDO).
+    Lê as partes de marcas e as de texto (PARTES_COM_MARCAS e PARTES_DE_TEXTO),
+    na codificação que `_texto_de` reconhece. As imagens, os objetos embutidos
+    e as outras partes que não são lidas, inclusive a de nome de texto que não
+    é texto, entram no motivo, que diz quantas são. Só ficam de fora da conta
+    as partes sem conteúdo do documento (PARTES_SEM_CONTEUDO).
     """
     invalido = "não é um pacote compactado válido (documento protegido por senha ou corrompido?)"
     try:
@@ -1393,7 +1490,14 @@ def _partes_do_pacote(dados: bytes) -> Leitura:
                 if restante < 0:
                     grande = "o conteúdo do documento é grande demais para o varredor"
                     return Leitura([], grande, lido=False)
-                brutos.append((membro.filename, conteudo.decode("utf-8", errors="replace")))
+                texto_da_parte = _texto_de(conteudo)
+                if texto_da_parte is None:
+                    # Bytes que não são texto, ou UTF-16 sem a marca de ordem: a parte tem
+                    # nome de texto, e o varredor não consegue ler o que ela traz.
+                    total_de_outras += 1
+                    outras.add(_extensao_para_a_mensagem(membro.filename))
+                    continue
+                brutos.append((membro.filename, texto_da_parte))
     except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError):
         return Leitura([], invalido, lido=False)
 

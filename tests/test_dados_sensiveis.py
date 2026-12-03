@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import io
+import string
 import sys
 import time
 import zipfile
@@ -56,6 +57,8 @@ TOKEN_ASSINADO = ".".join([PARTE_DE_TOKEN_ASSINADO, PARTE_DE_TOKEN_ASSINADO, VAL
 TOKEN_HEXADECIMAL = "".join(format((7 * indice + 3) % 16, "x") for indice in range(32))
 # Usuário e senha codificados, como vão no cabeçalho de autorização do tipo "Basic".
 USUARIO_E_SENHA = base64.b64encode(f"pessoa:{VALOR_LONGO}".encode()).decode("ascii")
+# Senha que uma pessoa escolhe: uma palavra, um sinal e um ano.
+SENHA_ESCOLHIDA = "Brasil" + ARROBA + "2024"
 CELULAR = "(29) 91234-5678"
 PALAVRA_DE_SAUDE = "quimioterapia"
 
@@ -148,6 +151,9 @@ def test_soma_de_cartao_confere_no_numero_certo_e_falha_no_de_digito_trocado():
         ("000000000000000000", False),
         ("<seu-token-de-acesso-1>", False),
         ("${TOKEN_DO_SERVICO_1}", False),
+        ("$TOKEN_DO_SERVICO_1", False),
+        ("$(ler_a1b2c3d4e5f6)", False),
+        ("$" + VALOR_LONGO, True),
         ("https://servico.example/token/1", False),
         ("valor-de-exemplo-123", False),
     ],
@@ -287,6 +293,8 @@ def test_cpf_sem_os_zeros_da_frente_vale_na_parte_rotulada():
     # Sem o rótulo, dez dígitos são só um número; e a conta errada não vale nem rotulada.
     assert varrer(tabela.replace("CPF", "Matrícula")) == []
     assert varrer(f"Nome;CPF\nPessoa de Teste;{errar(sem_um_zero)}\n") == []
+    # Colados a letras, os dez dígitos são pedaço de um código.
+    assert varrer(f"Nome;CPF\nPessoa de Teste;lote{sem_um_zero}a\n") == []
 
 
 def test_termo_sensivel_sozinho_e_indicio_e_junto_de_identificador_e_achado():
@@ -337,12 +345,17 @@ def so_achados(texto: str, nome: str = "t.txt") -> list[tuple[str, str, str]]:
         (f"https://api.example/v1?api_key={VALOR_LONGO}&pagina=2", varredor.TIPO_VALOR_LONGO),
         (f"token: {TOKEN_HEXADECIMAL}", varredor.TIPO_VALOR_LONGO),
         (f"<senha>{VALOR_LONGO}</senha>", varredor.TIPO_VALOR_LONGO),
+        # A senha que começa por "$" não é referência a uma variável: o resto dela é sorteado.
+        (f"DB_PASSWORD=${VALOR_LONGO}", varredor.TIPO_VALOR_LONGO),
+        ('senha: "$' + VALOR_LONGO + '"', varredor.TIPO_VALOR_LONGO),
         (f'curl -H "Authorization: Bearer {TOKEN}" https://api.example', varredor.TIPO_AUTORIZACAO),
         (f"Authorization: bearer {TOKEN_ASSINADO}", varredor.TIPO_AUTORIZACAO),
         (f"Authorization: Basic {USUARIO_E_SENHA}", varredor.TIPO_AUTORIZACAO),
         (f"headers = {{'authorization': 'basic {USUARIO_E_SENHA}'}}", varredor.TIPO_AUTORIZACAO),
         (f"2026-01-01 entrada aceita {TOKEN_ASSINADO}", varredor.TIPO_TOKEN_ASSINADO),
         (f"postgres://admin:{VALOR_LONGO}@banco.interno/base", varredor.TIPO_ENDERECO_COM_SENHA),
+        # No endereço o formato não deixa dúvida: a senha de 8 a 11 caracteres já é achado.
+        (f"postgres://admin:{VALOR_CURTO}@banco.interno/base", varredor.TIPO_ENDERECO_COM_SENHA),
     ],
 )
 def test_credencial_sem_aspas_e_achado(texto, tipo):
@@ -365,9 +378,15 @@ def test_credencial_sem_aspas_e_achado(texto, tipo):
         "token: ${{ secrets.TOKEN_DO_SERVICO }}",
         "password: ${SENHA_DO_BANCO_1}",
         "DB_PASSWORD=$SENHA_DO_BANCO_1",
+        'senha: "$SENHA_DO_BANCO_1"',
+        'senha: "$$SENHA_DO_BANCO_1"',
+        'token: "$(ler_o_token_a1b2c3d4)"',
+        "DB_PASSWORD=$1",
         "senha: <sua-senha-aqui-123>",
         # O nome fala de senha ou de token, mas o valor é outra coisa.
         "token_file: /run/secrets/token-do-servico-1",
+        "senha_file: /run/segredos/banco-1a2b3c4d",
+        "senha_file = segredos/banco-1a2b3c4d.txt;",
         "PWD=/home/pessoa1/projeto",
         "token_expires_at: 2026-12-31T23:59:59Z",
         "max_tokens: 4096",
@@ -378,7 +397,9 @@ def test_credencial_sem_aspas_e_achado(texto, tipo):
         "Authorization: Bearer <token>",
         "Authorization: Bearer $TOKEN_DO_SERVICO",
         "o cabeçalho Bearer leva o token de acesso",
+        "Authorization: Bearer " + string.ascii_lowercase,
         "Authorization: Basic <usuario-e-senha-codificados>",
+        "o modo basic configuracao2024ok vale para o servidor",
         "a forma Basic leva usuario-e-senha-codificados-em-base64 no cabeçalho",
         "authorization = base64.b64encode(credenciais)",
         # Endereço sem senha de verdade.
@@ -386,6 +407,7 @@ def test_credencial_sem_aspas_e_achado(texto, tipo):
         "https://conta-de-servico:${TOKEN}@servidor.example/grupo/projeto.git",
         "https://servidor.example:8080/caminho",
         "ssh://git@servidor.example:22/grupo/projeto.git",
+        "ftp://anonimo:-@servidor.example/publico",
         # Parece o começo de um token assinado, e não tem as três partes.
         "começa por " + PARTE_DE_TOKEN_ASSINADO,
         # Palavra longa que não é token: a soma de conferência, o nome de classe com versão e
@@ -395,11 +417,18 @@ def test_credencial_sem_aspas_e_achado(texto, tipo):
         "pacote/tokens.py,sha256=" + TOKEN + ",1234",
         "integridade sha512-" + TOKEN + "/" + TOKEN + "+" + TOKEN + "==",
         "a classe ControladorDeListaDePessoasV2 herda de outra",
+        # Só minúsculas e dígitos, ou só maiúsculas e dígitos: um resumo, um código de commit.
+        "o resumo é " + TOKEN_HEXADECIMAL,
+        "o pedido " + TOKEN_HEXADECIMAL.upper() + " foi aceito",
         '<img src="data:image/png;base64,' + (TOKEN + "+" + TOKEN + "/") * 8 + '">',
         # Linha que fala de senha e traz um caminho de código ou um endereço.
         "chave = modulo.Classe2Privada.de_bytes_v3(secret)",
         "a senha se troca em https://ajuda.interno/pagina?aba=Guia-1-do-arquivo#leiame",
         "regex = '(^(?:[a-z0-9.+-]*)://)(?:[^:]+(?::[^@]*)?@)?servidor'",
+        # Perto da palavra "senha", a palavra sem sinal e com os dígitos num canto só é nome
+        # de coisa, e a que traz marca de exemplo é exemplo.
+        "A senha é Brasil2024",
+        "troque a senha Exemplo1Forte2Longa3 pela sua",
         # "pass" e "pwd" sozinhos não são nome de senha.
         "PASS: verificacao-do-caso-2-concluida",
     ],
@@ -416,6 +445,7 @@ def test_vizinho_legitimo_da_credencial_nao_e_acusado(texto):
         ("DB_PASSWORD=minha_frase_123", varredor.TIPO_VALOR_DUVIDOSO),
         ("token: codigoDoServico2Antigo", varredor.TIPO_VALOR_DUVIDOSO),
         (f"A senha do painel é {VALOR_LONGO}.", varredor.TIPO_VALOR_DUVIDOSO),
+        (f"A senha é {SENHA_ESCOLHIDA}", varredor.TIPO_VALOR_DUVIDOSO),
         (f"machine servidor login pessoa password {VALOR_LONGO}", varredor.TIPO_VALOR_DUVIDOSO),
         ("if token == " + '"' + VALOR_LONGO + '":', varredor.TIPO_VALOR_DUVIDOSO),
         ("mysql://root:root@banco.interno/base", varredor.TIPO_ENDERECO_COM_SENHA),
@@ -426,6 +456,135 @@ def test_credencial_que_pede_julgamento_e_indicio(texto, tipo):
     assert tipos(varrer(texto + "\n")) == [(INDICIO, CREDENCIAL, tipo)]
     # As verificações do repositório só veem os achados: o indício não as reprova.
     assert so_achados(texto + "\n") == []
+
+
+def manifesto(valor: str, nome: str = "DB_PASSWORD") -> str:
+    """Manifesto de implantação: o nome da variável numa linha e o valor na seguinte."""
+    return (
+        "apiVersion: v1\nkind: Deployment\nspec:\n  env:\n"
+        f'    - name: {nome}\n      value: {valor}\n    - name: PORTA\n      value: "8080"\n'
+    )
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        manifesto(VALOR_LONGO),
+        manifesto(f'"{VALOR_LONGO}"'),
+        manifesto(f"'{TOKEN}'", nome='"servico.api-token"'),
+        '{\n  "environment": [\n    {\n      "name": "DB_PASSWORD",\n'
+        '      "value": "' + VALOR_LONGO + '"\n    }\n  ]\n}\n',
+        'ambiente:\n  - {"name": "DB_PASSWORD", "value": "' + VALOR_LONGO + '"}\n',
+    ],
+)
+def test_nome_numa_linha_e_valor_na_seguinte_e_achado(texto):
+    """O par `name:` e `value:` dos manifestos vale como a atribuição ao nome."""
+    [linha_do_valor] = [
+        numero for numero, linha in enumerate(texto.splitlines(), 1) if VALOR_LONGO in linha
+    ]
+    assert [(o.linha, o.nivel, o.tipo) for o in varrer(texto)] == [
+        (linha_do_valor, ACHADO, varredor.TIPO_VALOR_LONGO)
+    ]
+    assert so_achados(texto) == [(ACHADO, CREDENCIAL, varredor.TIPO_VALOR_LONGO)]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        manifesto('"8080"'),
+        manifesto("producao"),
+        manifesto("$(SENHA_DO_BANCO_1)"),
+        manifesto("/run/segredos/banco-1a2b3c"),
+        # O nome não é de credencial: o valor sorteado é um identificador qualquer.
+        manifesto(VALOR_LONGO, nome="CODIGO_DA_IMPLANTACAO"),
+        manifesto("https://entrada.interno/oauth2/v1/token", nome="TOKEN_URL"),
+        # O valor vem de outro lugar: a linha de baixo não é `value:`.
+        "env:\n  - name: DB_PASSWORD\n    valueFrom:\n      secretKeyRef:\n"
+        "        name: banco-v2\n        key: senha-do-banco-1\n",
+        # `name` e `value` como pedaço de outros nomes.
+        f"container_name: servico_pass\nvalue: {VALOR_LONGO}\n",
+        f"name: servico_pass\nvalue_id: {VALOR_LONGO}\n",
+    ],
+)
+def test_par_de_nome_e_valor_sem_credencial_nao_e_acusado(texto):
+    assert varrer(texto) == []
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        f"apiVersion: v1\nsenha: |\n  {VALOR_LONGO}\n",
+        f"apiVersion: v1\nsenha:\n  {VALOR_LONGO}\n",
+        f"Notas da reunião\n\nSenha do painel:\n{VALOR_LONGO}\n",
+        f"Notas da reunião\n\n## Senha do painel\n\n{VALOR_LONGO}\n",
+        '{\n "a": 1,\n "senha":\n   "' + VALOR_LONGO + '"\n}\n',
+        manifesto(SENHA_ESCOLHIDA),
+    ],
+)
+def test_senha_na_linha_de_baixo_do_rotulo_e_indicio(texto):
+    [linha_do_valor] = [
+        numero
+        for numero, linha in enumerate(texto.splitlines(), 1)
+        if VALOR_LONGO in linha or SENHA_ESCOLHIDA in linha
+    ]
+    assert [(o.linha, o.nivel, o.tipo) for o in varrer(texto)] == [
+        (linha_do_valor, INDICIO, varredor.TIPO_VALOR_DUVIDOSO)
+    ]
+    assert so_achados(texto) == []
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        # Entre o rótulo e a palavra há outra linha escrita: a palavra é de outro assunto.
+        f"Notas\nsenha: pedir à coordenação\nresponsável: Pessoa de Teste\nsala: {VALOR_LONGO}\n",
+        # O rótulo ficou longe, depois de muitas linhas em branco.
+        f"Notas\nSenha do painel:\n\n\n\n\n{VALOR_LONGO}\n",
+        # A linha de cima fala de outra coisa, e a de baixo é que fala de senha.
+        f"Notas\nsala: {VALOR_LONGO}\nsenha: pedir à coordenação\n",
+    ],
+)
+def test_palavra_longe_do_rotulo_de_senha_nao_e_acusada(texto):
+    assert varrer(texto) == []
+
+
+def test_rotulo_de_cima_vale_so_para_a_linha_logo_abaixo():
+    texto = (
+        f"Notas\nSenha do painel:\n{VALOR_LONGO} {VALOR_CURTO}\n"
+        f"responsável: Pessoa de Teste\nsala: {VALOR_LONGO}\n\nToken:\n{TOKEN[:20]}\n"
+    )
+    assert [(o.linha, o.nivel, o.tipo) for o in varrer(texto)] == [
+        (3, INDICIO, varredor.TIPO_VALOR_DUVIDOSO),
+        (8, INDICIO, varredor.TIPO_VALOR_DUVIDOSO),
+    ]
+
+
+def test_tamanhos_minimos_de_cada_formato():
+    """Os limites que a docstring do varredor declara: abaixo de cada um, o valor passa."""
+    duvidoso = [(INDICIO, CREDENCIAL, varredor.TIPO_VALOR_DUVIDOSO)]
+    assert varrer(f"senha: {VALOR_LONGO[:7]}\n") == []
+    assert tipos(varrer(f"senha: {VALOR_LONGO[:8]}\n")) == duvidoso
+    assert tipos(varrer(f"senha: {VALOR_LONGO[:11]}\n")) == duvidoso
+    assert tipos(varrer(f"senha: {VALOR_LONGO[:12]}\n")) == [
+        (ACHADO, CREDENCIAL, varredor.TIPO_VALOR_LONGO)
+    ]
+    # Depois de "Bearer", sem o nome do cabeçalho antes.
+    assert varrer(f"Bearer {TOKEN[:19]}\n") == []
+    assert tipos(varrer(f"Bearer {TOKEN[:20]}\n")) == [
+        (ACHADO, CREDENCIAL, varredor.TIPO_AUTORIZACAO)
+    ]
+    # A palavra solta, sem nome por perto.
+    assert varrer(f"O valor é {TOKEN[:23]} mesmo.\n") == []
+    assert tipos(varrer(f"O valor é {TOKEN[:24]} mesmo.\n")) == [
+        (INDICIO, CREDENCIAL, varredor.TIPO_PALAVRA_LONGA)
+    ]
+    # A senha do endereço.
+    assert tipos(varrer(f"mysql://root:{VALOR_LONGO[:7]}{ARROBA}banco.interno/base\n")) == [
+        (INDICIO, CREDENCIAL, varredor.TIPO_ENDERECO_COM_SENHA)
+    ]
+    assert tipos(varrer(f"mysql://root:{VALOR_LONGO[:8]}{ARROBA}banco.interno/base\n")) == [
+        (ACHADO, CREDENCIAL, varredor.TIPO_ENDERECO_COM_SENHA)
+    ]
 
 
 def test_senha_em_tabela_vale_com_o_rotulo_no_cabecalho():
@@ -540,7 +699,7 @@ def test_lista_de_termos_ausente_vazia_ou_ilegivel_e_erro_de_uso(repo, capsys):
 # --------------------------------------------------------------------------
 
 
-def pacote(caminho: Path, membros: dict[str, str]) -> Path:
+def pacote(caminho: Path, membros: dict[str, str | bytes]) -> Path:
     """Documento de escritório de mentira: um pacote compactado com as partes dadas."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(caminho, "w", zipfile.ZIP_DEFLATED) as arquivo:
@@ -678,6 +837,24 @@ ENTRADAS_GRANDES = {
     "endereços sem fim": lambda: varredor.varrer_texto("://a:" * 60_000, "t", REGRAS),
     "palavra enorme": lambda: varredor.varrer_texto("senha: " + "aB3" * 70_000, "t", REGRAS),
     "dígitos com espaços": lambda: varredor.varrer_texto("CPF " + "123 " * 60_000, "t", REGRAS),
+    # Os espaços entre o nono dígito e os dois últimos do CPF eram lidos duas vezes.
+    "nove dígitos e espaços": lambda: varredor.varrer_texto(
+        "111222333" + " " * 60_000 + "fim", "t", REGRAS
+    ),
+    "nove dígitos e tabulações": lambda: varredor.varrer_texto(
+        "CPF 111222333" + "\t" * 60_000, "t", REGRAS
+    ),
+    "colunas de largura fixa": lambda: varredor.varrer_texto(
+        ("111222333" + " " * 1_000 + "\n") * 1_000, "t", REGRAS
+    ),
+    # Os espaços entre o nome e o `value:` do par dos manifestos, e as linhas em branco entre
+    # o rótulo de senha e as palavras da linha de baixo.
+    "nome de credencial e espaços": lambda: varredor.varrer_texto(
+        "value\nname: senha" + " " * 30_000 + "fim", "t", REGRAS
+    ),
+    "palavras sob linhas em branco": lambda: varredor.varrer_texto(
+        "senha\n" + "\n" * 50_000 + (VALOR_CURTO + " ") * 20_000, "t", REGRAS
+    ),
 }
 
 
@@ -895,6 +1072,52 @@ def test_texto_em_utf_16_e_em_utf_32_com_marca_de_ordem(tmp_path):
     sem_marca = tmp_path / "sem-marca.txt"
     sem_marca.write_bytes(f"CPF {CPF_PONTUADO}\n".encode("utf-32-le"))
     assert varredor.varrer_arquivo(sem_marca, REGRAS) == ([], FORMATO_NAO_LIDO)
+
+
+def test_parte_do_documento_em_utf_16_e_lida_e_a_binaria_fica_como_nao_lida(tmp_path, capsys):
+    """O XML dos dois formatos de pacote pode vir em UTF-16, com a marca de ordem dos bytes."""
+    corpo = (
+        '<?xml version="1.0" encoding="UTF-16"?><w:document><w:body>'
+        f"<w:p><w:r><w:t>Ficha: {CPF_PONTUADO}</w:t></w:r></w:p>"
+        f"<w:p><w:r><w:t>senha: {VALOR_LONGO}</w:t></w:r></w:p></w:body></w:document>"
+    )
+    for nome, parte in (("u16.docx", "word/document.xml"), ("u16.odt", "content.xml")):
+        documento = pacote(tmp_path / nome, {parte: corpo.encode("utf-16")})
+        achadas, motivo = varredor.varrer_arquivo(documento, REGRAS)
+        assert motivo is None, nome
+        assert [(o.linha, o.nivel, o.tipo) for o in achadas] == [
+            (f"{parte}:1", ACHADO, varredor.TIPO_CPF),
+            (f"{parte}:2", ACHADO, varredor.TIPO_VALOR_LONGO),
+        ], nome
+
+    # Sem a marca, ou com bytes que não são texto, a parte não é lida: o documento fica lido
+    # só em parte, e o que foi lido das outras partes continua valendo.
+    binario = pacote(
+        tmp_path / "binario.docx",
+        {
+            "word/document.xml": f"<w:document><w:t>Ficha: {CPF_PONTUADO}</w:t></w:document>",
+            "word/sem-marca.xml": corpo.encode("utf-16-le"),
+            "customXml/item1.xml": b"\x00\x01\x02 bytes que nao sao texto",
+        },
+    )
+    achadas, motivo = varredor.varrer_arquivo(binario, REGRAS)
+    assert [(o.linha, o.tipo) for o in achadas] == [("word/document.xml:1", varredor.TIPO_CPF)]
+    assert motivo == "2 partes que o varredor não lê (.xml)"
+    so_binario = pacote(tmp_path / "so-binario.docx", {"word/document.xml": b"\x00\x01\x02"})
+    assert varredor.varrer_arquivo(so_binario, REGRAS) == (
+        [],
+        "1 parte que o varredor não lê (.xml)",
+    )
+    assert varredor.main(["--so-achados", str(so_binario)], raiz=RAIZ) == 1
+    assert "  lido só em parte: 1 arquivo" in capsys.readouterr().out
+    # A parte em Latin-1, sem byte nulo, continua lida, como o arquivo de texto.
+    antigo = pacote(
+        tmp_path / "antigo.odt",
+        {"content.xml": f"<text:p>Relatório: {CPF_PONTUADO}</text:p>".encode("latin-1")},
+    )
+    achadas, motivo = varredor.varrer_arquivo(antigo, REGRAS)
+    assert motivo is None
+    assert [(o.linha, o.tipo) for o in achadas] == [("content.xml:1", varredor.TIPO_CPF)]
 
 
 def test_arquivo_e_pacote_acima_do_teto_ficam_como_nao_lidos(tmp_path, monkeypatch, capsys):
@@ -1198,7 +1421,7 @@ def test_preparados_fora_de_um_repositorio_git_e_erro_de_uso(tmp_path, capsys):
 
 def test_caminho_pedido_e_sempre_varrido_e_as_excecoes_valem_no_arquivo_delas(modelo, capsys):
     contato = escrever(modelo, "docs/contato.md", f"Contato: {EMAIL}\n")
-    ajustes = escrever(modelo, "docs/ajustes.md", ATRIBUICAO + "\n")
+    ajustes = escrever(modelo, "docs/ajustes.md", f"{ATRIBUICAO}\nsenha: {VALOR_CURTO}\n")
     lista = modelo / varredor.ARQUIVO_DE_TERMOS
     gerado = escrever(modelo, "requirements.txt", f"pacote=={EMAIL}\n")
 
@@ -1216,6 +1439,15 @@ def test_caminho_pedido_e_sempre_varrido_e_as_excecoes_valem_no_arquivo_delas(mo
         f"docs/contato.md:{EMAIL} | canal público de atendimento\n",
     )
     escrever(modelo, "tools/excecoes/segredos.txt", "docs/ajustes.md:1 | valor de demonstração\n")
+    # Sem exceção, a linha 2 segue como indício.
+    assert varredor.main([str(contato), str(ajustes)], raiz=modelo) == 1
+    assert f"{ajustes.as_posix()}:2  indício  credencial" in capsys.readouterr().out
+    # A exceção da linha vale para o achado e para o indício de credencial.
+    escrever(
+        modelo,
+        "tools/excecoes/segredos.txt",
+        "docs/ajustes.md:1 | valor de demonstração\ndocs/ajustes.md:2 | valor de demonstração\n",
+    )
     assert varredor.main([str(contato), str(ajustes)], raiz=modelo) == 0
     assert "Nada encontrado (2 arquivos)." in capsys.readouterr().out
     # A pasta das exceções, pedida pelo nome, também é varrida: a chave repete o endereço.

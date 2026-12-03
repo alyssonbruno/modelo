@@ -7,8 +7,8 @@ outras:
 - cabeçalho de chave privada (`-----BEGIN ... PRIVATE KEY-----`);
 - valor atribuído a um nome de credencial (`senha`, `password`, `token`,
   `secret`, `segredo`, `api_key`...), quando o valor parece segredo;
-- arquivo `.env` ou `.env.<algo>` no repositório. O `.env.example` pode: ele
-  leva só nomes e valores fictícios.
+- arquivo `.env`, `.env.<algo>` ou de nome terminado em `.env` no repositório. O
+  `.env.example` pode: ele leva só nomes e valores fictícios.
 
 A regra de detecção mora no varredor, e a lista inteira dos formatos está na
 docstring dele. Aqui se decide o que reprova: toda credencial do nível achado.

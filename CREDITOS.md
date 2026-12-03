@@ -163,7 +163,9 @@ muito usado, de Anthony Sottile, sob MIT: só a ideia, com código próprio.
 O varredor de dados protegidos (`tools/dados_sensiveis.py`) usa três técnicas conhecidas, escritas
 de memória e não conferidas numa fonte nesta sessão: o algoritmo de Luhn, que valida números de
 cartão; a regra dos dígitos verificadores do CPF; e o formato do código da classificação de
-doenças (CID).
+doenças (CID). Também foram escritos de memória, sem fonte conferida, os formatos do token
+assinado (JWT), do cabeçalho de autorização (`Bearer` e `Basic`), do endereço com usuário e
+senha e dos nomes de arquivo de credencial.
 
 Dois itens ficaram fora da tabela, porque a licença deles não foi conferida na fonte: o
 interpretador do Python e a ação que o fluxo de integração contínua usa para baixar o

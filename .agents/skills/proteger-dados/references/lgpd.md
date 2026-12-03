@@ -52,7 +52,7 @@ procedimento deste repositório. Ele é regra de trabalho e não interpreta a le
   pessoais sensíveis e que possa causar dano ao titular, ressalvado o disposto em legislação
   específica."
 - **O agente.** O varredor mostra os termos dessas categorias como indício, na categoria
-  `sensivel`, e como achado quando o mesmo arquivo traz um identificador.
+  `sensível`, e como achado quando o mesmo arquivo traz um identificador.
 
 ### Tratamento
 

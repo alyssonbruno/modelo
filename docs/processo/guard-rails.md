@@ -157,8 +157,8 @@ saída não for 0, o agente:
 2. diz à pessoa responsável a categoria, o arquivo e a linha, sem reproduzir o valor;
 3. oferece as saídas, como tirar o que não é necessário, anonimizar ou usar dado fictício.
 
-O código diferente de 0 vale também para o arquivo que o varredor não conseguiu ler, como uma
-imagem. O que não foi verificado não se envia sem a pessoa responsável conferir.
+O código diferente de 0 vale também para o arquivo que o varredor não conseguiu ler, no todo ou
+em parte, como uma imagem ou um documento com vídeo ou macro dentro. O que não foi verificado não se envia sem a pessoa responsável conferir.
 
 A mesma varredura vem antes de mandar texto a uma ferramenta externa, a uma busca, a uma API ou a
 outro agente (opção `--stdin`) e antes do commit (opção `--preparados`).
@@ -181,10 +181,10 @@ Quando o dado já está na conversa, num arquivo do repositório ou num commit:
 
 | Camada | O que pega | O que não pega |
 |---|---|---|
-| A regra escrita, com o varredor chamado à mão | Antes de ler e antes de enviar: credencial e identificador pessoal (achado), e os indícios, como termo sensível, sinal de criança ou adolescente e marca de sigilo | Depende de o agente rodar o varredor. Sem terminal, ele não existe |
+| A regra escrita, com o varredor chamado à mão | Antes de ler e antes de enviar: credencial e identificador pessoal (achado), e os indícios, como possível senha ou token, possível CPF, termo sensível, sinal de criança ou adolescente e marca de sigilo | Depende de o agente rodar o varredor. Sem terminal, ele não existe |
 | Os ganchos do git e a integração contínua, pelas verificações `privacidade` e `segredos` | Credencial e identificador pessoal em arquivo do repositório, no nível achado | Os indícios ficam de fora. E agem tarde: o arquivo já foi lido ou gravado |
 | A integração contínua, pela verificação `historico` | Credencial e identificador pessoal (achado) que um commit do ramo acrescentou, mesmo já apagado | Só roda com base. Não tira o dado do histórico: manda avisar a pessoa responsável |
-| Nenhuma | | Nome próprio, imagem e contexto. O varredor ajuda, mas não substitui a leitura da pessoa responsável |
+| Nenhuma | | Nome próprio, imagem e contexto; senha só de letras, senha em texto corrido e credencial sob nome que não é de senha (a lista está no texto de abertura do varredor). O varredor ajuda, mas não substitui a leitura da pessoa responsável |
 
 Sem terminal não há varredor ([`contornos.md`](contornos.md)). A regra, nesse caso, é não abrir o
 arquivo e pedir à pessoa responsável que o confira.

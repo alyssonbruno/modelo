@@ -57,16 +57,16 @@ dúvida sobre a classe de um dado.
    ```
 
    Em PDF, a página vem no lugar da linha. Em documento de escritório, vêm a parte interna e a
-   linha. As categorias são `credencial`, `identificador`, `sensivel`, `menor` e `sigilo`.
+   linha. As categorias são `credencial`, `identificador`, `sensível`, `menor` e `sigilo`.
    Nenhuma parte do valor é impressa: a saída pode ir para a conversa e para o log.
 2. **Leia o resultado** e faça o que ele manda:
 
    | Resultado | Quer dizer | O que fazer |
    |---|---|---|
    | Limpo | A saída diz "Nada encontrado", e o código de saída é 0. Nenhum formato ou termo conhecido apareceu | Leia o arquivo. Se aparecer dado de uma pessoa durante a leitura, vá ao passo 6 |
-   | Indício | Pode ser dado protegido: um telefone, uma data de nascimento, um termo de saúde, menção a criança, uma marca de sigilo | Não abra. Mostre as linhas da saída à pessoa responsável e pergunte |
+   | Indício | Pode ser dado protegido: um telefone, uma data de nascimento, um possível CPF, uma possível senha ou token (inclusive a palavra com cara de senha na linha de baixo de quem fala de senha), um arquivo com nome de segredo, um termo de saúde, menção a criança, uma marca de sigilo | Não abra. Mostre as linhas da saída à pessoa responsável e pergunte |
    | Achado | Formato reconhecido: uma credencial, um e-mail, um CPF, um cartão de pagamento, ou termo sensível no mesmo arquivo de um identificador | Recuse (passo 3) |
-   | Não lido | O varredor não leu o arquivo, ou leu só uma parte, e a linha diz o motivo: imagem, outro binário, PDF sem o pypdf instalado, página digitalizada, imagem dentro de um documento | Não abra. O que não foi verificado não se envia sem a pessoa conferir |
+   | Não lido | O varredor não leu o arquivo, ou leu só uma parte, e a linha diz o motivo: imagem, outro binário, PDF sem o pypdf instalado ou com senha, página digitalizada e, dentro de um documento, imagem, objeto embutido ou outra parte que o varredor não lê (um vídeo, uma macro) | Não abra. O que não foi verificado não se envia sem a pessoa conferir |
 
    Com achado, indício ou arquivo não lido, o código de saída é 1. Erro de uso dá 2. Depois que
    a pessoa responsável conferiu os indícios e liberou o arquivo, a opção `--so-achados` mantém
@@ -132,7 +132,12 @@ dúvida sobre a classe de um dado.
 ## Armadilhas
 
 - **Confiar no "limpo".** O varredor não vê nomes próprios. Uma lista de nomes ou um relato que
-  identifica alguém pelo contexto passa sem ocorrência. Se aparecer na leitura, vá ao passo 6.
+  identifica alguém pelo contexto passa sem ocorrência. Também passam a senha só de letras ou com
+  espaços, a senha em texto corrido longe da palavra "senha", o token curto ou só de minúsculas e
+  dígitos e a credencial sob um nome que não é de senha (`chave`, `auth`). A lista inteira está
+  no texto de abertura de `tools/dados_sensiveis.py`. Arquivo de configuração que a pessoa não
+  disse que está sem senha pede a pergunta, mesmo limpo. Se aparecer dado na leitura, vá ao
+  passo 6.
 - **Imagem e PDF digitalizado.** O varredor não lê imagem. A foto, a captura de tela e o PDF sem
   camada de texto saem como "não lido", assim como a imagem de dentro de um documento de
   escritório. A imagem posta numa página de PDF que tem texto nem aparece na saída. O que não

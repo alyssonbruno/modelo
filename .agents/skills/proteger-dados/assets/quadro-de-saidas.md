@@ -11,7 +11,7 @@ no lugar de ler, enviar ou gravar o dado. As regras de cada classe estão nos
 |---|---|---|---|
 | Credencial | `credencial` | Não lê o valor, nem com autorização. Não envia e não grava | A pessoa tira o valor do arquivo e deixa o nome da variável. Se o valor já circulou, ela troca a credencial |
 | Dado pessoal | `identificador` | Recusa e pergunta. Dado real não entra no git | Tirar o que a tarefa não usa. Se o resto ainda identifica, anonimizar ou usar dado fictício |
-| Dado pessoal sensível | `sensivel` | Não abre e pergunta. Sem identificador no arquivo, aparece como indício, e quem confirma que o arquivo não identifica ninguém é a pessoa responsável | Trabalhar com totais por grupo ou com dado fictício |
+| Dado pessoal sensível | `sensível` | Não abre e pergunta. Sem identificador no arquivo, aparece como indício, e quem confirma que o arquivo não identifica ninguém é a pessoa responsável | Trabalhar com totais por grupo ou com dado fictício |
 | Dado de criança ou de adolescente | `menor` | Não segue sem a pessoa responsável, mesmo que seja só indício | Dado fictício, ou só a estrutura |
 | Informação sigilosa | `sigilo` | Não abre. Não avalia se o sigilo ainda vale | Trabalhar com a parte pública, ou com um resumo sem o conteúdo sigiloso, escrito pela pessoa responsável |
 | Arquivo não lido | "não lido" | Não abre: o que não foi verificado não se envia | A pessoa confere o conteúdo, ou entrega uma versão em texto |

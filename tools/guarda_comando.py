@@ -115,6 +115,20 @@ _FIM_DE_PALAVRA = " \t\r\n;|&()<>"
 _RE_ATRIBUI_SUBSTITUICAO = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=\$\(\)")
 # Palavras do shell que vêm antes do programa e não são o programa.
 _PALAVRAS_DO_SHELL = {"{", "}", "!", "if", "then", "elif", "else", "do", "while", "until"}
+# Marcas do leitor para `{`, `}` e `,` fora de aspas: são as que o shell usa para fazer de uma
+# palavra várias (`tmp/{a,b}`). São letras de uso privado, que o leitor tira do comando antes.
+_ABRE, _FECHA, _VIRGULA = "\ue000", "\ue001", "\ue002"
+_RE_MARCAS = re.compile(f"[{_ABRE}{_FECHA}{_VIRGULA}]")
+_SEM_MARCAS = str.maketrans({_ABRE: "{", _FECHA: "}", _VIRGULA: ","})
+_PALAVRAS_DE_UMA = 64  # em quantas palavras as chaves de uma palavra podem dar
+_RE_SEQUENCIA_DE_LETRAS = re.compile(r"([A-Za-z])\.\.([A-Za-z])(?:\.\.-?\d+)?")
+# O que o `git rev-parse` devolve quando perguntam pela pasta: a guarda sabe a resposta, e a
+# palavra `$(git rev-parse --git-dir)/hooks` é lida como o caminho que ela é.
+_RAIZ_DO_GIT = "$(raiz-do-git)"
+_RE_PASTA_DO_GIT = re.compile(
+    r"\s*git\s+rev-parse\s+(?:--(show-toplevel)|--(?:absolute-)?git-(?:common-)?dir"
+    r"|--git-path\s+([\w./-]+))\s*"
+)
 
 
 def _comeca_com(texto: str, posicao: int, opcoes: tuple[str, ...]) -> str:
@@ -300,6 +314,77 @@ def _substituicao(texto: str, posicao: int) -> tuple[list[str], int]:
     return [texto[posicao + 2 : fim]], fim + 1
 
 
+def _pasta_do_git(comandos: list[str]) -> str:
+    """O caminho que a substituição devolve, se ela é um `git rev-parse` que pede uma pasta."""
+    achado = _RE_PASTA_DO_GIT.fullmatch(comandos[0]) if len(comandos) == 1 else None
+    if achado is None:
+        return ""
+    if achado[1]:
+        return _RAIZ_DO_GIT
+    return f"{_RAIZ_DO_GIT}/.git/{achado[2]}" if achado[2] else f"{_RAIZ_DO_GIT}/.git"
+
+
+def _grupos(palavra: str) -> dict[int, tuple[int, list[int]]]:
+    """Para cada chave aberta que tem par: onde ela fecha e as vírgulas do nível dela."""
+    grupos: dict[int, tuple[int, list[int]]] = {}
+    abertas: list[tuple[int, list[int]]] = []
+    for achado in _RE_MARCAS.finditer(palavra):
+        if achado[0] == _ABRE:
+            abertas.append((achado.start(), []))
+        elif abertas and achado[0] == _VIRGULA:
+            abertas[-1][1].append(achado.start())
+        elif abertas:
+            inicio, virgulas = abertas.pop()
+            grupos[inicio] = (achado.start(), virgulas)
+    return grupos
+
+
+def _sequencia(miolo: str) -> list[str] | None:
+    """As letras de `{a..e}`. A sequência de números fica como está: só dá números."""
+    achado = _RE_SEQUENCIA_DE_LETRAS.fullmatch(miolo)
+    if achado is None:
+        return None
+    primeira, ultima = ord(achado[1]), ord(achado[2])
+    passo = 1 if primeira <= ultima else -1
+    return [chr(codigo) for codigo in range(primeira, ultima + passo, passo)]
+
+
+def _expande_chaves(palavra: str, nivel: int = 0) -> list[str]:
+    """As palavras que o shell faz de uma palavra com chaves: `tmp/{a,b}` dá `tmp/a` e `tmp/b`.
+
+    Só as chaves marcadas pelo leitor (fora de aspas) contam, e só as que têm par
+    e trazem uma vírgula ou uma sequência de letras, como no bash. Acima de
+    `_PALAVRAS_DE_UMA` resultados, erro de uso: a guarda não confere pela metade.
+    """
+    demais = ErroDeUso(
+        f"uma palavra do comando tem chaves que dão mais de {_PALAVRAS_DE_UMA} palavras, e a "
+        "guarda não confere tantas. Escreva os nomes por extenso ou divida o comando"
+    )
+    if nivel > _PALAVRAS_DE_UMA:
+        raise demais
+    grupos = _grupos(palavra)
+    prontas = [""]
+    feito = 0  # até onde a palavra já entrou nas prontas
+    for inicio in sorted(grupos):
+        fim, virgulas = grupos[inicio]
+        if inicio < feito:
+            continue  # está dentro de um grupo já expandido
+        if virgulas:
+            cortes = [inicio, *virgulas, fim]
+            alternativas = [palavra[a + 1 : b] for a, b in itertools.pairwise(cortes)]
+        else:
+            alternativas = _sequencia(palavra[inicio + 1 : fim]) or []
+        if not alternativas:
+            continue  # `{}` e `{a}` ficam como estão, e o que há dentro ainda pode expandir
+        meios = [meio for alternativa in alternativas for meio in _expande_chaves(alternativa, nivel + 1)]
+        if len(prontas) * len(meios) > _PALAVRAS_DE_UMA:
+            raise demais
+        antes = palavra[feito:inicio]
+        prontas = [f"{pronta}{antes}{meio}" for pronta in prontas for meio in meios]
+        feito = fim + 1
+    return [f"{pronta}{palavra[feito:]}".translate(_SEM_MARCAS) for pronta in prontas]
+
+
 def _substituicoes(texto: str) -> list[str]:
     """Comandos das substituições de um texto que o shell expande como entre aspas duplas."""
     achadas: list[str] = []
@@ -319,17 +404,23 @@ class _Leitor:
     """Lê o comando letra a letra, como o shell: aspas, escapes, operadores e redireções."""
 
     def __init__(self, texto: str) -> None:
-        self.texto = texto
+        self.texto = _RE_MARCAS.sub("\ufffd", texto)  # as marcas do leitor não vêm do comando
         self.posicao = 0
         self.trechos = [Trecho()]
         self.palavra: str | None = None  # None: fora de palavra
         self.papel = ""  # o que a próxima palavra é ("" = argumento)
         self.da_palavra: list[str] = []  # substituições da palavra em montagem
+        self.chaves = 0  # chaves abertas fora de aspas, na palavra em montagem
+        self.da_variavel = 0  # chaves abertas de um `${...}`: nele, nada se expande
+        self.cifrao = -2  # posição do último `$` fora de aspas
         # Cada <<MARCA à espera do fim da linha: trecho, marca, tira tabs, a marca tinha aspas.
         self.marcas: list[tuple[Trecho, str, bool, bool]] = []
 
     def ler(self) -> list[Trecho]:
-        """Devolve todos os trechos, inclusive os vazios (o `liga` deles conta os parênteses)."""
+        """Devolve todos os trechos, inclusive os vazios (o `liga` deles conta os parênteses).
+
+        Levanta `ErroDeUso` se as chaves de uma palavra dão palavras demais.
+        """
         texto = self.texto
         while self.posicao < len(texto):
             letra = texto[self.posicao]
@@ -376,11 +467,29 @@ class _Leitor:
             elif separador := _comeca_com(texto, self.posicao, _SEPARADORES):
                 self._separa(separador)
                 self.posicao += len(separador)
+            elif letra in "{},":
+                self._chave(letra)
+                self.posicao += 1
             else:
+                if letra == "$":
+                    self.cifrao = self.posicao
                 self._junta(letra)
                 self.posicao += 1
         self._fecha_palavra()
         return self.trechos
+
+    def _chave(self, letra: str) -> None:
+        """Junta `{`, `}` ou `,` de fora de aspas, com a marca de que pode expandir."""
+        if letra == "{" and (self.da_variavel or self.cifrao == self.posicao - 1):
+            self.da_variavel += 1  # `${VAR}`: é a variável, e o shell não expande nada dentro
+        elif self.da_variavel:
+            self.da_variavel -= letra == "}"
+        elif letra == "{":
+            self.chaves += 1
+            letra = _ABRE
+        elif self.chaves:
+            letra = _FECHA if letra == "}" else _VIRGULA
+        self._junta(letra)
 
     def _junta(self, pedaco: str) -> None:
         self.palavra = (self.palavra or "") + pedaco
@@ -390,7 +499,15 @@ class _Leitor:
             return
         palavra, papel, da_palavra = self.palavra, self.papel, self.da_palavra
         self.palavra, self.papel, self.da_palavra = None, "", []
+        com_chaves, self.chaves, self.da_variavel = self.chaves, 0, 0
         trecho = self.trechos[-1]
+        if com_chaves and papel:  # a palavra de uma redireção não se expande
+            palavra = palavra.translate(_SEM_MARCAS)
+        elif com_chaves:  # as palavras vazias que as chaves deixam somem, como no shell
+            *outras, palavra = [nova for nova in _expande_chaves(palavra) if nova] or [None]
+            trecho.palavras.extend(outras)
+            if palavra is None:
+                return
         if papel == "saida" or (papel == "descritor" and not (palavra.isdigit() or palavra == "-")):
             trecho.saidas.append(palavra)
         elif papel == "entrada":
@@ -429,10 +546,11 @@ class _Leitor:
 
     def _interno(self) -> None:
         """Guarda os comandos de uma substituição (crases, `$(...)`, `<(...)`), lidos à parte."""
+        do_shell = not self.texto.startswith(("<(", ">("), self.posicao)
         comandos, self.posicao = _substituicao(self.texto, self.posicao)
         self.trechos[-1].internos.extend(comandos)
         self.da_palavra.extend(comandos)
-        self._junta("$()")
+        self._junta((_pasta_do_git(comandos) if do_shell else "") or "$()")
 
     def _conta(self) -> bool:
         """Pula a conta `(( ... ))` no começo de um comando: nela, `<<` não entrega texto."""
@@ -465,7 +583,10 @@ def _tem_conteudo(trecho: Trecho) -> bool:
 
 
 def separar(comando: str) -> list[Trecho]:
-    """Separa o comando em trechos, respeitando aspas, escapes e redireções."""
+    """Separa o comando em trechos, respeitando aspas, escapes, redireções e chaves.
+
+    Levanta `ErroDeUso` se as chaves de uma palavra dão palavras demais.
+    """
     return [trecho for trecho in _Leitor(comando).ler() if _tem_conteudo(trecho)]
 
 

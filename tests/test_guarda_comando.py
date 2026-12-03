@@ -404,6 +404,161 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("((git push --force))", SESSAO, HISTORICO),
     ("n=$(( 1 << 2 ))\ngit reset --hard", SESSAO, PERDA),
     ("echo $(( 1 + $(git clean -fd | wc -l) ))", SESSAO, PERDA),
+    # A menor abreviação de cada opção longa: `--` e uma letra. Quando outra opção começa
+    # igual, o git recusa a abreviação por ambígua, e bloqueá-la não custa nada.
+    ("git reset --h", SESSAO, PERDA),
+    ("git reset --h HEAD~1", SESSAO, PERDA),
+    ("git clean --f", SESSAO, PERDA),
+    ("git clean --f -d", SESSAO, PERDA),
+    (f"git checkout --f {OUTRA}", SESSAO, PERDA),
+    (f"git switch --di {OUTRA}", SESSAO, PERDA),
+    ("git tag --d v1", SESSAO, PERDA),
+    (f"git branch --d --f {OUTRA}", SESSAO, PERDA),
+    ("git checkout-index --a --f", SESSAO, PERDA),
+    ("git read-tree --r HEAD", SESSAO, PERDA),
+    ("git restore --staged --work .", SESSAO, PERDA),
+    ("git push --m", SESSAO, PROTEGIDO),
+    ("git push --b", SESSAO, PROTEGIDO),
+    ("git push --a origin", SESSAO, PROTEGIDO),
+    (f"git push --d origin {OUTRA}", SESSAO, PERDA),
+    ("git push --p origin", SESSAO, PERDA),
+    (f"git push --f origin {SESSAO}", SESSAO, HISTORICO),
+    ("git pull --r", SESSAO, HISTORICO),
+    ("git am --no-v correcao.patch", SESSAO, CONTORNO),
+    ("git branch --f main HEAD", SESSAO, PROTEGIDO),
+    ("rm --r docs", SESSAO, APAGAR),
+    # As chaves fora de aspas viram várias palavras antes de o comando rodar.
+    ("cat .{env,x}", SESSAO, SEGREDOS),
+    ("cat .env{,.local}", SESSAO, SEGREDOS),
+    ("cat {.env,x}", SESSAO, SEGREDOS),
+    ("cat .e{n,}v", SESSAO, SEGREDOS),
+    ("cat .en{v..v}", SESSAO, SEGREDOS),
+    ("cat notas/{a,{b,../.env}}", SESSAO, SEGREDOS),
+    ("rm -rf tmp/{x,*}", SESSAO, APAGAR),
+    ("rm -rf tmp/{,x}", SESSAO, APAGAR),
+    ("rm -rf tmp/{x,}", SESSAO, APAGAR),
+    (f"rm -rf {TEMPORARIO}/{{x,*}}", SESSAO, APAGAR),
+    (f"rm -rf {TEMPORARIO}/{{,x}}", SESSAO, APAGAR),
+    ("rm -rf $TMPDIR/{,x}", SESSAO, APAGAR),
+    ("rm -rf {build,docs}", SESSAO, APAGAR),
+    ("git push origin {outro,main}", SESSAO, PROTEGIDO),
+    ("git {push,--force}", SESSAO, HISTORICO),
+    ("{,} git push --force", SESSAO, HISTORICO),
+    # Mover o ramo protegido, com o nome colado à opção, depois do ponto de partida ou do `--`.
+    ("git checkout -Bmain", SESSAO, PROTEGIDO),
+    ("git switch -Cmain", SESSAO, PROTEGIDO),
+    (f"git checkout {SESSAO} -B main", SESSAO, PROTEGIDO),
+    ("git checkout origin/main -B main", SESSAO, PROTEGIDO),
+    ("git checkout -qB main origin/main", SESSAO, PROTEGIDO),
+    ("git switch origin/main -C main", SESSAO, PROTEGIDO),
+    ("git switch origin/main --force-create main", SESSAO, PROTEGIDO),
+    ("git switch --force-c=main origin/main", SESSAO, PROTEGIDO),
+    ("git branch --force -- main HEAD", SESSAO, PROTEGIDO),
+    (f"git branch --move --force {OUTRA} main", SESSAO, PROTEGIDO),
+    ("git worktree add -B main ../copia", SESSAO, PROTEGIDO),
+    ("git worktree add ../copia -Bmain origin/main", SESSAO, PROTEGIDO),
+    # O ramo criado com o nome colado à opção é o ramo em que o commit seguinte cai.
+    ("git checkout -bmain && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    ("git switch -cmain && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    ("git checkout --orphan main && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    ("git branch -m main && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    (f"git branch -m {SESSAO} main; git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    # O `cd` que falha, ou que roda num subshell, não muda a pasta do comando seguinte.
+    ("cd build || rm -rf docs", SESSAO, APAGAR),
+    ("cd build || rm -rf *", SESSAO, APAGAR),
+    ("cd build || true; rm -rf *", SESSAO, APAGAR),
+    ("cd tmp/x || rm -rf *", SESSAO, APAGAR),
+    ("cd tmp/x | rm -rf *", SESSAO, APAGAR),
+    ("cd tmp/x & rm -rf *", SESSAO, APAGAR),
+    ("cd build |& rm -rf *", SESSAO, APAGAR),
+    ("echo ok | cd build; rm -rf *", SESSAO, APAGAR),
+    ("cd build || (exit 1); rm -rf *", SESSAO, APAGAR),
+    ("cd pasta-que-nao-existe-aqui/build; rm -rf *", SESSAO, APAGAR),
+    ("cd pasta-que-nao-existe-aqui/build\nrm -rf *", SESSAO, APAGAR),
+    ("pushd pasta-que-nao-existe-aqui/build; rm -rf *", SESSAO, APAGAR),
+    # Na dúvida entre duas pastas, o trecho é avaliado nas duas.
+    ("cd .git; rm hooks/pre-commit", SESSAO, CONTORNO),
+    ("cd .git || true; rm hooks/pre-commit", SESSAO, CONTORNO),
+    ("cd .git || exit 1; rm hooks/pre-commit", SESSAO, CONTORNO),
+    ("cd .git\nrm -f hooks/pre-commit", SESSAO, CONTORNO),
+    # Ler o `.env` com o buscador: o padrão vem numa opção, e o arquivo é lido.
+    ("grep -e KEY .env", SESSAO, SEGREDOS),
+    ("grep -rne KEY .env", SESSAO, SEGREDOS),
+    ("grep -eKEY .env", SESSAO, SEGREDOS),
+    ("grep -e x -f .env y", SESSAO, SEGREDOS),
+    ("grep --regexp=KEY --file .env", SESSAO, SEGREDOS),
+    ("git grep x -- .env", SESSAO, SEGREDOS),
+    ("git grep KEY .env", SESSAO, SEGREDOS),
+    ("git grep -e KEY -- .env", SESSAO, SEGREDOS),
+    ("git grep -f .env x", SESSAO, SEGREDOS),
+    ("git log -S KEY -p -- .env", SESSAO, SEGREDOS),
+    ("git commit -S .env -m 'chore: guarda'", SESSAO, SEGREDOS),
+    ("fd -H .env -x cat", SESSAO, SEGREDOS),
+    ("fd -H .env --exec-batch cat", SESSAO, SEGREDOS),
+    # Mais programas que só rodam outro programa.
+    ("watch git push --force", SESSAO, HISTORICO),
+    ("watch -n 5 'git reset --hard'", SESSAO, PERDA),
+    ("flock tmp/x.lock git push --force", SESSAO, HISTORICO),
+    ("flock tmp/x.lock -c 'git push --force'", SESSAO, HISTORICO),
+    ("strace -f -e trace=file rm -rf docs", SESSAO, APAGAR),
+    ("ltrace -o tmp/saida.txt git reset --hard", SESSAO, PERDA),
+    ("taskset -c 0 git push --force", SESSAO, HISTORICO),
+    ("taskset 0x1 rm -rf docs", SESSAO, APAGAR),
+    ("chroot / git push --force", SESSAO, HISTORICO),
+    ("runuser -u alguem -- git push --force", SESSAO, HISTORICO),
+    ("runuser -l alguem -c 'git reset --hard'", SESSAO, PERDA),
+    ("unshare --net git push --force", SESSAO, HISTORICO),
+    ("ssh-agent git push --force", SESSAO, HISTORICO),
+    ("npx git push --force", SESSAO, HISTORICO),
+    ("npx -c 'git push --force'", SESSAO, HISTORICO),
+    ("npm exec -- git push --force", SESSAO, HISTORICO),
+    ("pnpm exec rm -rf docs", SESSAO, APAGAR),
+    ("direnv exec . git push --force", SESSAO, HISTORICO),
+    ("systemd-run --user git push --force", SESSAO, HISTORICO),
+    ("faketime '2020-01-01' rm -rf docs", SESSAO, APAGAR),
+    ("pkexec --user alguem git reset --hard", SESSAO, PERDA),
+    # O programa que a guarda não conhece não esconde o git nem o comando de mesclar.
+    ("programa-qualquer git push --force", SESSAO, HISTORICO),
+    ("programa-qualquer --opcao valor git reset --hard", SESSAO, PERDA),
+    ("programa-qualquer rodar -- /usr/bin/git clean -fd", SESSAO, PERDA),
+    ("programa-qualquer hospedagem pr mesclar 12", SESSAO, MESCLAR),
+    ("docker compose exec app git push --force", SESSAO, HISTORICO),
+    # O texto que outro programa entrega ao shell para rodar depois.
+    ("trap 'git push --force' EXIT", SESSAO, HISTORICO),
+    ("trap -- 'rm -rf docs' INT TERM", SESSAO, APAGAR),
+    ("su -c 'git push --force'", SESSAO, HISTORICO),
+    ("su - alguem --command='git reset --hard'", SESSAO, PERDA),
+    ("script -qc 'git push --force' /dev/null", SESSAO, HISTORICO),
+    ("bash <(echo git push --force)", SESSAO, HISTORICO),
+    ("source <(echo git push --force)", SESSAO, HISTORICO),
+    (". <(printf 'git reset --hard\\n')", SESSAO, PERDA),
+    ("bash < <(echo git push --force)", SESSAO, HISTORICO),
+    ('eval "$(echo git push --force)"', SESSAO, HISTORICO),
+    ("git submodule foreach 'git push --force'", SESSAO, HISTORICO),
+    ("git submodule foreach --recursive git reset --hard", SESSAO, PERDA),
+    ("git bisect run git push --force", SESSAO, HISTORICO),
+    ("git bisect run sh -c 'git reset --hard'", SESSAO, PERDA),
+    # Os ganchos, com o caminho escrito de outro jeito.
+    ("find .git -name pre-commit -delete", SESSAO, CONTORNO),
+    ("find .git -type f -exec rm {} +", SESSAO, CONTORNO),
+    ('rm "$(git rev-parse --git-dir)/hooks/pre-commit"', SESSAO, CONTORNO),
+    ("rm $(git rev-parse --git-path hooks)/pre-commit", SESSAO, CONTORNO),
+    ("rm `git rev-parse --git-dir`/hooks/pre-commit", SESSAO, CONTORNO),
+    ('echo x > "$(git rev-parse --show-toplevel)/.git/hooks/pre-commit"', SESSAO, CONTORNO),
+    ("git config --remove-section core", SESSAO, CONTORNO),
+    ("git config --rename-section core outro", SESSAO, CONTORNO),
+    ("git config remove-section core", SESSAO, CONTORNO),
+    ("git config --remove-section include", SESSAO, CONTORNO),
+    ("git config --edit", SESSAO, CONTORNO),
+    ("git config -e", SESSAO, CONTORNO),
+    ("git config edit", SESSAO, CONTORNO),
+    ('rm -rf "$(git rev-parse --show-toplevel)"', SESSAO, APAGAR),
+    ('rm -rf "$(git rev-parse --show-toplevel)/docs"', SESSAO, APAGAR),
+    ('cd docs && rm -rf "$(git rev-parse --show-toplevel)/tmp"', SESSAO, APAGAR),
+    # Regras que estavam sem teste.
+    ("git fetch origin +main:main", SESSAO, PROTEGIDO),
+    ("git -c includeIf.gitdir:/.path=/x commit -m ok", SESSAO, CONTORNO),
+    ("nice --a 1 --b 2 --c 3 git push --force", SESSAO, HISTORICO),
 ]
 
 # (comando, ramo em que roda): a guarda não pode virar obstáculo para estes.
@@ -827,6 +982,132 @@ LIBERADOS: list[tuple[str, str]] = [
     ("hospedagem api repos/dono/repo/pulls/12", SESSAO),
     ("hospedagem api -X POST repos/dono/repo/pulls/12/comments -f body=ok", SESSAO),
     ("hospedagem repo ver", SESSAO),
+    # Opções que começam como as perigosas e são outras.
+    (f"git push --follow-tags origin {SESSAO}", SESSAO),
+    (f"git push --atomic origin {SESSAO}", SESSAO),
+    (f"git push --porcelain origin {SESSAO}", SESSAO),
+    (f"git push --progress origin {SESSAO}", SESSAO),
+    ("git branch --format='%(refname:short)'", SESSAO),
+    ("git reset --help", SESSAO),
+    (f"git checkout --detach {OUTRA}", SESSAO),
+    (f"git merge --no-verify-signatures {OUTRA}", SESSAO),
+    ("git commit --no-verbose -m 'docs: ajusta'", SESSAO),
+    ("git pull --recurse-submodules --no-rebase", SESSAO),
+    ("git am --no-3way correcao.patch", SESSAO),
+    ("git read-tree --prefix=copia/ HEAD", SESSAO),
+    ("git restore --staged --source=HEAD~1 .", SESSAO),
+    # Chaves: o que elas viram é conferido palavra por palavra.
+    ("rm -rf tmp/{a,b}", SESSAO),
+    ("rm -rf build/{a,b} .venv/{x,y}", SESSAO),
+    ("cp .env.example{,.bak}", SESSAO),
+    ("mkdir -p docs/{adr,sessoes}/{novas,antigas}", SESSAO),
+    ("echo {1..1000}", SESSAO),
+    ("for i in {1..100}; do echo $i; done", SESSAO),
+    ("git diff HEAD@{1}", SESSAO),
+    ("git log @{u}..", SESSAO),
+    ("git stash show stash@{0}", SESSAO),
+    ("echo ${HOME}/{a,b}", SESSAO),
+    ("rm -rf ${TMPDIR:-/tmp}/guarda-{a,b}", SESSAO),
+    ("awk '{print $1, $2}' tmp/dados.csv", SESSAO),
+    ("cat 'notas/{.env,x}.md'", SESSAO),
+    ('cat "notas/{a,b}.md" notas/\\{a,b\\}.md', SESSAO),
+    ("git commit -m 'docs: lista {a,b}'", SESSAO),
+    ("grep -E 'a{1,3}' docs/nota.md", SESSAO),
+    (f"git push origin {{{SESSAO},{OUTRA}}}", SESSAO),
+    # Criar ou mover um ramo que não é protegido.
+    (f"git checkout -B{OUTRA}", SESSAO),
+    (f"git checkout origin/main -B {OUTRA}", SESSAO),
+    (f"git switch origin/main -C {OUTRA}", SESSAO),
+    (f"git branch --force -- {OUTRA} HEAD", SESSAO),
+    (f"git branch -f {OUTRA} main", SESSAO),
+    (f"git branch -m {OUTRA}", SESSAO),
+    (f"git worktree add -B {OUTRA} ../copia main", SESSAO),
+    ("git worktree add ../copia main", SESSAO),
+    ("git worktree list", SESSAO),
+    (f"git checkout -b{OUTRA} && git commit -m 'docs: ajusta'", "main"),
+    (f"git switch -c{OUTRA} && git commit -m 'docs: ajusta'", "main"),
+    (f"git branch -m {OUTRA} && git commit -m 'docs: ajusta'", "main"),
+    # O `cd` ligado ao comando seguinte com `&&`, ou seguido de `exit`, vale.
+    ("cd build && rm -rf *", SESSAO),
+    ("cd build || exit 1; rm -rf *", SESSAO),
+    ("cd build || return; rm -rf ./*", SESSAO),
+    ("cd pasta-que-nao-existe-aqui && rm -rf build", SESSAO),
+    ("cd pasta-que-nao-existe-aqui; rm -rf build", SESSAO),
+    ("cd docs; git status", SESSAO),
+    ("cd docs || exit; ls", SESSAO),
+    ("cd tmp/x | cat; rm -rf build", SESSAO),
+    ("D=$(mktemp -d); cd $D; rm -rf $D/x", SESSAO),
+    # Buscar pelo nome `.env` não é ler o arquivo.
+    ("git grep -n '\\.env'", SESSAO),
+    ("git grep -n '\\.env' -- docs", SESSAO),
+    ("git grep -e '\\.env' -e segredo -- docs", SESSAO),
+    ("grep -n -e '\\.env' README.md", SESSAO),
+    ("grep -rn -e '\\.env' docs", SESSAO),
+    ("grep -rne '\\.env' docs", SESSAO),
+    ("grep -q -e .env .gitignore", SESSAO),
+    ("grep --regexp='\\.env' -r docs", SESSAO),
+    ("git log -S '.env' -- docs", SESSAO),
+    ("git log -G'\\.env' --oneline", SESSAO),
+    ("git log --grep '.env' --oneline", SESSAO),
+    ("git diff -S.env HEAD~1", SESSAO),
+    ("fd -H .env", SESSAO),
+    ("tree -a -I .env", SESSAO),
+    ("basename .env", SESSAO),
+    ("dirname config/.env", SESSAO),
+    ("realpath .env", SESSAO),
+    ("du -h .env", SESSAO),
+    # Os mesmos programas que só rodam outro, com comando inofensivo.
+    ("watch -n 5 git status", SESSAO),
+    ("watch -n 5 'git status --short'", SESSAO),
+    ("flock tmp/x.lock git status", SESSAO),
+    ("flock tmp/x.lock -c 'git status'", SESSAO),
+    ("strace -f -o tmp/rastro.txt ls", SESSAO),
+    ("taskset -c 0 uv run pytest -q", SESSAO),
+    ("npx prettier --check docs", SESSAO),
+    ("npm exec -- eslint .", SESSAO),
+    ("npm run build", SESSAO),
+    ("direnv exec . git status", SESSAO),
+    ("ssh-agent git fetch origin", SESSAO),
+    ("programa-qualquer git status", SESSAO),
+    ("programa-qualquer hospedagem pr ver 12", SESSAO),
+    ("sudo apt-get install -y git curl", "main"),
+    # Citar um comando não é rodá-lo.
+    ("echo git push --force", SESSAO),
+    ("man git commit", "main"),
+    ("which git hospedagem", "main"),
+    ("grep -rn git commit docs", "main"),
+    # Em contêiner ou em outra máquina, o `rm` não é o deste repositório.
+    ("docker compose exec app rm -rf /app/cache", SESSAO),
+    # O texto entregue ao shell, quando é inofensivo.
+    ("trap - EXIT", SESSAO),
+    ("trap 'echo saindo' INT TERM", SESSAO),
+    ('D=$(mktemp -d); trap \'rm -rf "$D"\' EXIT; cp -r docs "$D"', SESSAO),
+    ("su -c 'systemctl status servico'", SESSAO),
+    ("script -qc 'git status' /dev/null", SESSAO),
+    ("bash <(echo git status)", SESSAO),
+    ("diff <(git show HEAD:README.md) <(git show HEAD~1:README.md)", SESSAO),
+    ("git submodule foreach 'git status'", SESSAO),
+    ("git submodule update --init --recursive", SESSAO),
+    ("git bisect run uv run pytest -q", SESSAO),
+    ("git bisect start HEAD HEAD~10", SESSAO),
+    # Olhar os ganchos e a configuração, e apagar fora deles.
+    ("find .git -name '*.lock'", SESSAO),
+    ("find .git -maxdepth 1 -type f", SESSAO),
+    ("find . -name '*.orig' -not -path './.git/*' -delete", SESSAO),
+    ('ls "$(git rev-parse --git-dir)/hooks"', SESSAO),
+    ('cat "$(git rev-parse --git-path hooks)/pre-commit"', SESSAO),
+    ('rm -rf "$(git rev-parse --show-toplevel)/build"', SESSAO),
+    ('cd docs && rm -rf "$(git rev-parse --show-toplevel)/tmp/rascunho"', SESSAO),
+    ('cd "$(git rev-parse --show-toplevel)" && rm -rf .venv', SESSAO),
+    ("git rev-parse --git-dir", SESSAO),
+    ("git config --remove-section branch.antigo", SESSAO),
+    ("git config --rename-section branch.a branch.b", SESSAO),
+    ("git config --get-regexp '^core\\.'", SESSAO),
+    # Regras que estavam sem teste.
+    ("rsync -an --delete origem/ docs/", SESSAO),
+    ("rsync --dry-run --delete origem/ docs/", SESSAO),
+    ("git restore docs ':(exclude)*'", SESSAO),
+    ("nice --a 1 --b 2 --c 3 git status", SESSAO),
 ]
 
 CASOS = [*BLOQUEADOS, *((comando, ramo, None) for comando, ramo in LIBERADOS)]
@@ -968,6 +1249,75 @@ def test_comandos_demais_uns_dentro_dos_outros_sao_erro_de_uso() -> None:
     assert avaliar(poucos.replace("push --force", "status"), SESSAO, CONFIG) is None
 
 
+def test_o_cd_so_vale_se_a_pasta_existe_ou_se_o_comando_depende_dele(tmp_path: Path) -> None:
+    """Com `;` ou em outra linha, o comando seguinte roda mesmo que o `cd` falhe."""
+    (tmp_path / "build").mkdir()
+    for comando in ("cd build; rm -rf *", "cd build\nrm -rf ./*", "pushd build; rm -rf *"):
+        assert avaliar(comando, SESSAO, CONFIG, raiz=tmp_path) is None, comando
+    # A pasta `saida` não existe: o `cd` falha, e a remoção roda na raiz do repositório.
+    for comando in ("cd saida; rm -rf *", "cd saida\nrm -rf *", "if cd saida; then rm -rf *; fi"):
+        bloqueio = avaliar(comando, SESSAO, CONFIG, raiz=tmp_path)
+        assert bloqueio is not None and bloqueio.regra == APAGAR, comando
+        assert "&&" in bloqueio.alternativa
+    assert avaliar("cd saida && rm -rf *", SESSAO, CONFIG, raiz=tmp_path) is None
+    # O arquivo com o nome da pasta não serve: o `cd` falha do mesmo jeito.
+    escrever(tmp_path, ".venv", "não é pasta\n")
+    bloqueio = avaliar("cd .venv; rm -rf *", SESSAO, CONFIG, raiz=tmp_path)
+    assert bloqueio is not None and bloqueio.regra == APAGAR
+
+
+def test_cd_demais_sem_saber_se_deu_certo_e_erro_de_uso(tmp_path: Path) -> None:
+    """Cada `cd` incerto dobra as pastas possíveis: além do teto, a guarda diz que não leu."""
+    poucos = "cd a; cd b; ls"
+    assert avaliar(poucos, SESSAO, CONFIG, raiz=tmp_path) is None
+    muitos = "; ".join(f"cd pasta{numero}" for numero in range(12)) + "; ls"
+    with pytest.raises(ErroDeUso, match="&&"):
+        avaliar(muitos, SESSAO, CONFIG, raiz=tmp_path)
+    assert avaliar(muitos.replace(";", " &&"), SESSAO, CONFIG, raiz=tmp_path) is None
+
+
+def test_chaves_demais_numa_palavra_sao_erro_de_uso() -> None:
+    """A palavra que vira palavras demais não é conferida pela metade: a guarda diz que não leu."""
+    assert avaliar("echo " + "{a,b}" * 6, SESSAO, CONFIG) is None
+    with pytest.raises(ErroDeUso, match="chaves"):
+        avaliar("echo " + "{a,b}" * 7, SESSAO, CONFIG)
+    with pytest.raises(ErroDeUso, match="chaves"):
+        avaliar("echo " + "{a," * 200 + "b" + "}" * 200, SESSAO, CONFIG)
+    # A sequência de números fica como está: só dá números, e não custa nada.
+    assert avaliar("echo {1..100000}{1..100000}", SESSAO, CONFIG) is None
+
+
+def test_opcoes_desconhecidas_demais_antes_do_programa_sao_erro_de_uso() -> None:
+    """Cada opção desconhecida de um envoltório dá duas leituras: há um teto, e ele não é baixo."""
+    opcoes = " ".join(f"--opcao{numero} valor" for numero in range(8))
+    bloqueio = avaliar(f"nice {opcoes} git push --force", SESSAO, CONFIG)
+    assert bloqueio is not None and bloqueio.regra == HISTORICO
+    assert avaliar(f"nice {opcoes} git status", SESSAO, CONFIG) is None
+    opcoes = " ".join(f"--opcao{numero} valor" for numero in range(40))
+    with pytest.raises(ErroDeUso, match="opções"):
+        avaliar(f"nice {opcoes} git status", SESSAO, CONFIG)
+
+
+def test_o_estouro_da_pilha_vira_erro_de_uso(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Se a leitura estoura a pilha do Python, a guarda diz que não leu, e não libera."""
+
+    def estoura(*_args: object, **_kwargs: object) -> None:
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(guarda_comando, "_avaliar", estoura)
+    with pytest.raises(ErroDeUso, match="dentro"):
+        avaliar("git status", SESSAO, CONFIG)
+
+
+def test_o_programa_desconhecido_nao_esconde_os_comandos_de_mesclar_do_repositorio() -> None:
+    config = configuracao(RAIZ)
+    for comando in config["comandos_de_mesclar"]:
+        bloqueio = avaliar(f"programa-qualquer {comando} 12", SESSAO, config)
+        assert bloqueio is not None and bloqueio.regra == MESCLAR, comando
+        programa = comando.split()[0]
+        assert avaliar(f"programa-qualquer {programa} --version", SESSAO, config) is None
+
+
 def test_checkout_de_arquivo_nao_troca_de_ramo(tmp_path: Path) -> None:
     """`git checkout <arquivo>` restaura o arquivo: o commit seguinte ainda é no ramo protegido."""
     escrever(tmp_path, "docs/nota.md", "texto\n")
@@ -1099,6 +1449,44 @@ def test_separar_nao_le_conta_como_texto_entregue() -> None:
     assert [t.internos for t in trechos if t.internos] == [[" n = 1 << 2 "], ["nproc"]]
 
 
+def test_separar_expande_as_chaves_fora_de_aspas() -> None:
+    assert separar("rm tmp/{a,b}")[0].palavras == ["rm", "tmp/a", "tmp/b"]
+    assert separar("echo a{b,c{d,e}}f")[0].palavras == ["echo", "abf", "acdf", "acef"]
+    assert separar("echo {a,b}{1,2}")[0].palavras == ["echo", "a1", "a2", "b1", "b2"]
+    assert separar("echo x{,y} {a..c} {c..a}")[0].palavras == [
+        "echo", "x", "xy", "a", "b", "c", "c", "b", "a"
+    ]  # fmt: skip
+    # O que o shell deixa como está: aspas, escapes, chaves sem vírgula, variáveis e números.
+    literais = ["'{a,b}'", '"{a,b}"', "\\{a,b\\}", "{a}", "{}", "{a,b", "a,b}", "${X}", "${X:-a,b}"]
+    assert separar("echo " + " ".join(literais))[0].palavras == [
+        "echo", "{a,b}", "{a,b}", "{a,b}", "{a}", "{}", "{a,b", "a,b}", "${X}", "${X:-a,b}"
+    ]  # fmt: skip
+    assert separar("echo {1..3} {a{b,c}} '$'{a,b}")[0].palavras == [
+        "echo", "{1..3}", "{ab}", "{ac}", "$a", "$b"
+    ]  # fmt: skip
+    # A substituição dentro das chaves é guardada, e a redireção não se expande.
+    trecho = separar("cat {a,$(ls)} > saida.{txt,md}")[0]
+    assert trecho.palavras == ["cat", "a", "$()"]
+    assert trecho.internos == ["ls"]
+    assert trecho.saidas == ["saida.{txt,md}"]
+    # As palavras vazias que sobram somem, como no shell.
+    assert separar("{,} ls {,}")[0].palavras == ["ls"]
+
+
+def test_separar_troca_o_git_rev_parse_pela_pasta_que_ele_devolve() -> None:
+    """`$(git rev-parse --git-dir)` é o `.git` do repositório: a guarda lê o caminho inteiro."""
+    raiz = guarda_comando._RAIZ_DO_GIT
+    trecho = separar('rm "$(git rev-parse --git-dir)/hooks/pre-commit"')[0]
+    assert trecho.palavras == ["rm", f"{raiz}/.git/hooks/pre-commit"]
+    assert trecho.internos == ["git rev-parse --git-dir"]
+    assert separar("ls `git rev-parse --show-toplevel`/docs")[0].palavras == ["ls", f"{raiz}/docs"]
+    assert separar("ls $(git rev-parse --git-path hooks)")[0].palavras == ["ls", f"{raiz}/.git/hooks"]
+    # Qualquer outra substituição segue sem valor conhecido.
+    assert separar("ls $(git rev-parse HEAD) <(git rev-parse --git-dir)")[0].palavras == [
+        "ls", "$()", "$()"
+    ]  # fmt: skip
+
+
 def test_separar_guarda_a_variavel_que_recebe_uma_substituicao() -> None:
     primeiro, segundo = separar('PASTA="$(mktemp -d)"; ls "$PASTA"')
     assert primeiro.atribuidas == {"PASTA": "mktemp -d"}
@@ -1209,6 +1597,63 @@ def test_main_fecha_quando_a_entrada_e_json_e_falta_o_campo(
     assert guarda_comando.main(["--stdin", "--ramo", SESSAO]) == 0
     monkeypatch.setattr(sys, "stdin", io.StringIO("{ git status; git reset --hard; }\n"))
     assert guarda_comando.main(["--stdin", "--ramo", SESSAO]) == 2
+
+
+@pytest.mark.parametrize(
+    "entrada",
+    [
+        "\ufeff{objeto}",
+        "{objeto}{objeto}",
+        "{objeto}\n{objeto}\n",
+        "{cortado}",
+        "[{objeto}]",
+        "  [\n  {objeto}",
+        "{}",
+    ],
+)
+def test_main_fecha_com_json_malformado_e_sem_o_campo(
+    entrada: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Marca de ordem de bytes, dois objetos, JSON cortado ou lista: nada disso é comando."""
+    objeto = json.dumps({"tool_input": {"command": "git push --force"}})
+    texto = entrada.replace("{objeto}", objeto).replace("{cortado}", objeto[:-1])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(texto))
+    assert guarda_comando.main(["--stdin", "--ramo", SESSAO]) == 2
+    erro = capsys.readouterr().err
+    assert erro.startswith("erro:") and "--campo" in erro
+
+
+@pytest.mark.parametrize(
+    ("comando", "codigo"),
+    [
+        ("{ git status; }", 0),
+        ("[ -f pyproject.toml ] && echo ok", 0),
+        ('[ "$CI" ] && echo ok', 0),
+        ('{ "$PROGRAMA" --version; }', 0),
+        ("[ 1 ]", 0),
+        ('{ "$PROGRAMA" --version; git push --force; }', 2),
+        ('[ "$CI" ] && git reset --hard', 2),
+        ("\ufeffgit status", 0),
+        ("\ufeffgit push --force", 2),
+    ],
+)
+def test_main_nao_confunde_comando_do_shell_com_json(
+    comando: str, codigo: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(comando + "\n"))
+    assert guarda_comando.main(["--stdin", "--ramo", SESSAO]) == codigo
+
+
+def test_main_le_o_campo_do_json_com_marca_de_ordem_de_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A entrada que vem de alguns shells do Windows começa com a marca: o JSON é o mesmo."""
+    entrada = "\ufeff" + json.dumps({"entrada": {"comando": "rm -rf docs"}})
+    monkeypatch.setattr(sys, "stdin", io.StringIO(entrada))
+    assert guarda_comando.main(["--stdin", "--campo", "entrada.comando", "--ramo", SESSAO]) == 2
+    entrada = "\ufeff" + json.dumps({"entrada": {"comando": "rm -rf .venv"}})
+    monkeypatch.setattr(sys, "stdin", io.StringIO(entrada))
+    assert guarda_comando.main(["--stdin", "--campo", "entrada.comando", "--ramo", SESSAO]) == 0
 
 
 def test_main_fecha_quando_a_guarda_quebra(
