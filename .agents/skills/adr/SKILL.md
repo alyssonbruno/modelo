@@ -65,6 +65,13 @@ substituição por inteiro, a ADR aceita que não se edita) estão na
 
    Sem ela na conversa, a ADR fica `Proposta`, e a pergunta vai para "Pendências" com a marca
    "(perguntar)". Uma `Proposta` ainda não vale: o que depende dela espera.
+
+   Se ela recusar, registre a resposta do mesmo jeito e não rode `aceitar`. A `Proposta`
+   recusada não se apaga nem se revoga: `revogar` só vale para uma `Aceita`. Ela se reescreve.
+   Troque o título da primeira linha, o campo "Quem decidiu", a Decisão e as Consequências pelo
+   que ela decidiu, ou escreva na Decisão que nada muda. A proposta recusada fica em "Opções
+   consideradas", com o motivo da recusa. O nome do arquivo pode ficar como está, e os links
+   continuam valendo. Depois peça o aceite do texto novo.
 5. Substitua por inteiro, quando a nova muda uma `Aceita` (no exemplo, a 0024). Logo abaixo do
    cabeçalho da nova, diga quais ela substitui, com o texto "ADR" e o número de quatro dígitos:
 
@@ -124,8 +131,9 @@ substituição por inteiro, a ADR aceita que não se edita) estão na
 - **Número repetido depois de trazer o ramo principal.** Sintoma: a verificação `adrs` acusa
   duas ADRs com o mesmo número, porque outra sessão criou a dela antes. A desta sessão ainda é
   rascunho: renomeie o arquivo dela para o próximo número livre com `git mv` e acerte a primeira
-  linha. Acerte também quem a cita: o log da sessão e a linha de status da ADR que ela revogou.
-  Depois rode `uv run python tools/indices.py`.
+  linha. Acerte também quem a cita: o log da sessão, a linha de status da ADR que ela revogou e
+  o texto das outras ADRs desta sessão (procure com `git grep -n "ADR NNNN" -- docs`). Depois
+  rode `uv run python tools/indices.py`.
 
 ## Créditos
 

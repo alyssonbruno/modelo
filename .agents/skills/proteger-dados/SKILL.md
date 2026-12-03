@@ -106,6 +106,10 @@ dúvida sobre a classe de um dado.
        return chamar_api(texto)
    ```
 
+   Rode esse programa como módulo, a partir da raiz: `uv run python -m pasta.programa`. Chamado
+   pelo caminho (`uv run python pasta/programa.py`), ele falha com `ModuleNotFoundError`: o
+   repositório não é um pacote instalado, e o Python não acha o `tools`.
+
 5. **Varra antes do commit**, depois do `git add` dos arquivos pelo nome:
 
    ```bash

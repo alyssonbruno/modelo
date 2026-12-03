@@ -39,6 +39,11 @@ ciclo. As regras e o porquê delas estão na
    confira com `git log --oneline` e `git status --short` o que de fato foi gravado, anote a
    retomada em "Contexto herdado" e continue do passo 7. Se for de outro trabalho, pergunte à
    pessoa responsável se você a retoma ou a encerra antes.
+
+   Se o log ainda está como veio do modelo, porque a pessoa responsável abriu a sessão para
+   você, não é retomada: leia o que o passo 2 manda e continue do passo 5.
+
+   Se não existir e o pedido for mudar o trabalho de um PR ainda sem merge, siga o passo 17.
 2. Parta do ramo principal atualizado (skill [`git-e-pr`](../git-e-pr/SKILL.md), passo 1) e leia,
    nesta ordem: o [`ESTADO.md`](../../../docs/sessoes/ESTADO.md), o log mais recente do
    [índice das sessões](../../../docs/sessoes/README.md) e o
@@ -53,7 +58,8 @@ ciclo. As regras e o porquê delas estão na
 
    O comando só roda se `git status --short` não mostrar nada. Ele cria o ramo da sessão e o log
    a partir do modelo, refaz o índice, instala os ganchos do git, faz o commit de abertura e
-   imprime o caminho do log. Se o ambiente impõe o nome do ramo, acrescente `--ramo-atual`.
+   imprime o caminho do log. Se o ambiente impõe o nome do ramo, acrescente `--ramo-atual`. Os
+   ganchos são do próprio repositório e não pedem rede.
 5. Preencha logo "Participantes", "Pedidos" (com o pedido que abriu a sessão), "Objetivo" e
    "Contexto herdado".
 6. Envie o ramo e abra o PR (pull request) em rascunho: skill `git-e-pr`, passos 3 e 4.
@@ -123,6 +129,21 @@ ciclo. As regras e o porquê delas estão na
 16. Envie o ramo, atualize a descrição do PR e tire-o do rascunho (skill `git-e-pr`, passo 4).
     Avise a pessoa responsável. Quem mescla é ela.
 
+### Depois de encerrar
+
+17. **Mudança pedida antes do merge.** A pessoa responsável ou a revisão pode pedir mudança com
+    a sessão já encerrada. O log encerrado fica como está: não troque a `Situação` dele. Não
+    parta do ramo principal, que ainda não tem o trabalho do PR. Entre no ramo do PR com
+    `git switch <ramo>`, traga o ramo principal (skill `git-e-pr`, passo 5) e abra nele a sessão
+    seguinte:
+
+    ```bash
+    uv run python tools/sessao.py abrir ajustes-do-glossario --ramo-atual
+    ```
+
+    Siga do passo 5 ao 16, com o ID novo nos commits. O PR é o mesmo: no passo 6, só envie o
+    ramo, e acrescente o log novo à descrição do PR.
+
 ## Armadilhas
 
 - **Escrever "verificado" sem ter conferido.** Sintoma: "os testes passam" sem comando nem
@@ -146,6 +167,10 @@ ciclo. As regras e o porquê delas estão na
   Nesse caso, diga em "Não verificado" que não rodaram.
 - **Painel que não bate com o repositório.** Sintoma: o painel diz que falta algo que já existe.
   Corrija o painel e registre o achado em "Problemas e lições".
+- **O ruff acusa um arquivo Markdown.** Sintoma: o `ruff format --check .` pede para reformatar
+  um `.md`. Ele confere também os blocos de código `python` dos arquivos Markdown. Rode
+  `uv run ruff format <arquivo.md>`, confira a mudança com `git diff` e faça o commit. O exemplo
+  que deve ficar fora do estilo leva a linguagem `text`.
 - **Reescrever o log de uma sessão já mesclada.** O log guarda o que aconteceu na sessão e não se
   reescreve depois do merge. O erro achado depois se registra no log da sessão que o achou.
 

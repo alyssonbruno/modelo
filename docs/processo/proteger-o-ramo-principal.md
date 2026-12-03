@@ -20,8 +20,9 @@ O porquê de proteger só o ramo principal está na
 - Faça você, com uma conta que administra o repositório. O agente não muda regra do servidor.
 - O ramo a proteger é o de `ramos_protegidos`, no [`pyproject.toml`](../../pyproject.toml). Se
   você mudar o nome lá, mude a regra aqui.
-- Envie um ramo e abra um PR antes, para a integração contínua rodar uma vez. O servidor só
-  oferece como exigência a verificação que já viu rodar.
+- A integração contínua precisa ter rodado uma vez: o servidor só oferece como exigência a
+  verificação que já viu rodar. O envio ao ramo principal já a dispara. Se o resultado `Portão`
+  não aparecer na lista, ligue os outros itens e volte ao passo 4 depois de abrir o primeiro PR.
 - Os nomes dos menus mudam de um serviço para outro: "regras de ramo", "ramos protegidos",
   "conjunto de regras". O que importa é o efeito de cada item da tabela.
 
@@ -55,10 +56,12 @@ Três observações:
 1. Abra a página da regra e confira que ela cita o ramo principal e está ativa.
 2. Abra um PR de teste. O botão de mesclar tem de esperar o resultado `Portão` e oferecer só o
    commit de merge.
-3. Se quiser a prova direta, tente você um envio direto ao ramo principal com um commit vazio. O
-   servidor tem de recusar. Se ele aceitar, a regra não está valendo: desfaça o commit com
-   `git revert` e confira a configuração. Não peça essa prova ao agente. A guarda de comandos
-   bloqueia o comando, e o teste seria da guarda.
+3. Se quiser a prova direta, tente você um envio direto ao ramo principal com um commit vazio.
+   Faça a prova num clone novo, sem instalar os ganchos: no clone em que eles estão instalados,
+   quem recusa é o gancho, antes de o servidor ver o envio. O servidor tem de recusar. Se ele
+   aceitar, a regra não está valendo: confira a configuração. O commit vazio não muda arquivo
+   nenhum e fica no histórico. Não peça essa prova ao agente. A guarda de comandos bloqueia o
+   comando, e o teste seria da guarda.
 
 Anote no log da sessão a data em que a regra foi ligada e o que você conferiu.
 

@@ -69,7 +69,8 @@ linhas. O que passar disso é material de consulta e vai para `references/`.
   script abre com um texto que diz o uso, o que ele faz e, se altera algo, como desfazer. Ele
   roda em Linux, macOS e Windows, lê e grava em UTF-8 e, diante de um erro, diz o que fazer. O
   comando no `SKILL.md` parte da raiz:
-  `uv run python .agents/skills/<nome>/scripts/<script>.py`. Escreva o teste dele em `tests/`.
+  `uv run python .agents/skills/<nome>/scripts/<script>.py`. Escreva o teste dele em `tests/`,
+  importando o script com `carregar_script`, de `tests/conftest.py`, como faz `tests/test_pdf.py`.
 
 ## Os links
 

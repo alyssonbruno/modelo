@@ -38,6 +38,8 @@ Cada decisão estrutural fica num arquivo de `docs/adr/`, no formato do [`templa
 4. **ADR aceita não se edita**, salvo a linha de status. A verificação `adr_imutavel` confere.
    Enquanto o PR da sessão está aberto, a ADR ainda é rascunho e pode ser reescrita.
 5. **A `Proposta` se aceita por pergunta** à pessoa responsável, e a resposta vai para o log.
+   A que ela recusa não se apaga nem se revoga: é reescrita com o que ela decidiu, e o texto
+   novo é que se aceita.
 6. **Valores ficam fora.** A ADR diz o mecanismo e onde mora o valor, que é um campo de
    `[tool.modelo]` no [`pyproject.toml`](../../pyproject.toml).
 7. **O índice é gerado** por [`tools/indices.py`](../../tools/indices.py).

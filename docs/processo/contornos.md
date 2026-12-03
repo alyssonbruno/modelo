@@ -46,8 +46,11 @@ mesmas versões do `uv.lock`.
 python -m venv .venv
 ```
 
-Ative o ambiente: `source .venv/bin/activate` no Linux e no macOS, `.venv\Scripts\activate` no
-Windows. Depois:
+Ative o ambiente: `source .venv/bin/activate` no Linux e no macOS. No Windows, o comando muda
+com o terminal: `.venv\Scripts\activate.bat` no Prompt de Comando, `.venv\Scripts\Activate.ps1`
+no PowerShell e `source .venv/Scripts/activate` no Git Bash. Se o PowerShell recusar o script,
+por causa da política de execução, não ative o ambiente: nos comandos abaixo, escreva
+`.venv\Scripts\python` no lugar de `python`. Depois:
 
 ```bash
 python -m pip install -r requirements-dev.txt

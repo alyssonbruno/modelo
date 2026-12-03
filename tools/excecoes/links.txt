@@ -10,11 +10,12 @@
 #
 #   docs/modelos/relatorio.md:../adr/README.md | modelo: o link vale na pasta para onde é copiado
 #
-# Serve para: o modelo cujo link só vale no lugar para onde o arquivo é copiado, e o link para
-# um arquivo que só nasce no primeiro uso.
+# Serve para: o modelo cujo link só vale no lugar para onde o arquivo é copiado, o link para
+# um arquivo que só nasce no primeiro uso, e o link de um registro que não se edita (ADR aceita
+# ou revogada, log encerrado) para um arquivo que saiu por decisão registrada em ADR.
 #
-# Não serve para: o link quebrado por arquivo que mudou de nome ou foi apagado (corrija o link),
-# nem para calar a regra por comodidade.
+# Não serve para: o link quebrado, num arquivo que se pode editar, por arquivo que mudou de nome
+# ou foi apagado (corrija o link), nem para calar a regra por comodidade.
 #
 # Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
 # grava depois do sim (tools/excecoes/README.md).

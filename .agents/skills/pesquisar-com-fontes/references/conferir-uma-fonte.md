@@ -12,14 +12,16 @@ perguntas, nesta ordem.
 - Compare autor, ano, título e veículo com o documento real. O resultado da busca pode trazer
   esses dados errados.
 
-Falha de acesso não prova que a obra não existe. Registre a situação com a palavra certa:
+Falha de acesso não prova que a obra não existe. Diga no log da sessão o que aconteceu, com a
+palavra certa. Na tabela de fontes, a coluna Situação só aceita `localizada`, `conferida`,
+`indisponível` e `descartada`. A última coluna abaixo diz qual delas fica:
 
-| Situação | Quando usar | O que se pode concluir |
-|---|---|---|
-| indisponível | O endereço não abriu, pediu senha ou devolveu página de erro | Nada sobre a obra. Tente outro caminho ou peça o arquivo |
-| não localizada | A busca pelo título exato não achou nada | Ainda nada. Confira se a busca rodou de fato e repita em outro lugar |
-| dados divergentes | A obra existe, mas autor, ano, título ou veículo não batem | A referência está errada. Corrija pela obra |
-| comprovadamente fictícia | Buscas em mais de um lugar mostram que a obra ou o veículo não existem | Só aqui se conclui que a referência foi inventada |
+| O que aconteceu | Quando usar | O que se pode concluir | Situação na tabela de fontes |
+|---|---|---|---|
+| indisponível | O endereço não abriu, pediu senha ou devolveu página de erro | Nada sobre a obra. Tente outro caminho ou peça o arquivo | `indisponível`, com o que foi tentado |
+| não encontrada | A busca pelo título exato não achou nada | Ainda nada. Confira se a busca rodou de fato e repita em outro lugar | Continua `localizada` |
+| dados divergentes | A obra existe, mas autor, ano, título ou veículo não batem | A referência está errada. Corrija pela obra | A mesma de antes. Corrija os dados da linha pela obra |
+| comprovadamente fictícia | Buscas em mais de um lugar mostram que a obra ou o veículo não existem | Só aqui se conclui que a referência foi inventada | `descartada`, com o motivo |
 
 ## 2. Diz isso mesmo?
 
