@@ -324,8 +324,8 @@ def _tabelas_das_paginas(caminho: Path, numeros: list[int]) -> dict[int, tuple]:
                 )
     except Exception as erro:  # o pdfplumber levanta tipos variados diante de PDF incomum
         raise ErroDeUso(
-            f"o pdfplumber não conseguiu ler as tabelas de {caminho.as_posix()}: {erro}. Leia "
-            "sem --tabelas e confira a tabela na página."
+            f"o pdfplumber não conseguiu ler as tabelas de {caminho.as_posix()}: {erro}. "
+            "Leia o texto sem --tabelas e confira a tabela na página."
         ) from erro
     return achadas
 
@@ -348,8 +348,8 @@ def extrair(
         total = len(leitor.pages)
     except Exception as erro:  # a árvore de páginas pode estar quebrada
         raise ErroDeUso(
-            f"o pypdf não conseguiu contar as páginas de {caminho.as_posix()}: {erro}. O arquivo "
-            "estar corrompido: baixe-o de novo."
+            f"o pypdf não conseguiu contar as páginas de {caminho.as_posix()}: {erro}. "
+            "O arquivo pode estar corrompido: baixe-o de novo."
         ) from erro
     numeros = _numeros_pedidos(paginas, total)
     achadas = _tabelas_das_paginas(caminho, numeros) if tabelas and numeros else {}
@@ -544,6 +544,7 @@ def saida_segura() -> None:
 
 def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     """`raiz` é a pasta contra a qual os caminhos relativos valem (padrão: a pasta atual)."""
+    saida_segura()
     analisador = argparse.ArgumentParser(
         prog="ler_pdf.py",
         description="Lê um PDF e devolve o texto em Markdown, com uma seção por página.",
@@ -558,7 +559,6 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     )
     opcoes = analisador.parse_args(argv)
     raiz = Path.cwd() if raiz is None else Path(raiz)
-    saida_segura()
 
     try:
         if opcoes.info and (opcoes.paginas or opcoes.tabelas):

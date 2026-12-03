@@ -431,15 +431,19 @@ def test_erros_de_uso_do_gerador(tmp_path, capsys):
     (tmp_path / "latin1.md").write_bytes("# Título com acentuação\n".encode("latin-1"))
 
     casos = [
-        (["ausente.md"], "não existe"),
-        (["doc.md", "--saida", "doc.txt"], "terminar em .pdf"),
-        (["doc.md", "--saida", "notas.pdf"], "não é um PDF"),
-        (["vazio.md"], "não tem conteúdo"),
-        (["latin1.md"], "não está em UTF-8"),
+        (["ausente.md"], "não existe", "ausente.md"),
+        (["doc.md", "--saida", "sub/doc.txt"], "terminar em .pdf", "sub/doc.txt"),
+        (["doc.md", "--saida", "notas.pdf"], "não é um PDF", "notas.pdf"),
+        (["vazio.md"], "não tem conteúdo", "vazio.md"),
+        (["latin1.md"], "não está em UTF-8", "latin1.md"),
+        (["doc.md", "--fonte", "fontes/ausente.ttf"], "não existe", "fontes/ausente.ttf"),
     ]
-    for argumentos, trecho in casos:
+    for argumentos, trecho, citado in casos:
         assert gerar_pdf.main(argumentos, raiz=tmp_path) == 2, argumentos
-        assert trecho in capsys.readouterr().err, argumentos
+        erro = capsys.readouterr().err
+        assert trecho in erro, argumentos
+        # O caminho sai com barra normal em qualquer sistema.
+        assert (tmp_path / citado).as_posix() in erro and "\\" not in erro, erro
     assert notas.read_text(encoding="utf-8") == "anotações que não são um PDF\n"
     assert not (tmp_path / "saida").exists()
 
@@ -483,16 +487,20 @@ def test_arquivo_que_nao_e_pdf_da_erro_claro(tmp_path, capsys, conteudo, trecho)
     arquivo = tmp_path / "arquivo.pdf"
     arquivo.write_bytes(conteudo)
 
-    with pytest.raises(ler_pdf.ErroDeUso, match=re.escape(trecho)):
+    with pytest.raises(ler_pdf.ErroDeUso, match=re.escape(trecho)) as erro:
         ler_pdf.extrair(arquivo)
+    assert arquivo.as_posix() in str(erro.value), "o caminho sai com barra normal"
     assert ler_pdf.main([str(arquivo)]) == 2
     saida = capsys.readouterr()
     assert saida.out == "" and "erro: " in saida.err
+    assert arquivo.as_posix() in saida.err
 
 
 def test_arquivo_ausente_e_pasta(tmp_path, capsys):
-    assert ler_pdf.main(["nao-existe.pdf"], raiz=tmp_path) == 2
-    assert "não existe" in capsys.readouterr().err
+    assert ler_pdf.main(["sub/nao-existe.pdf"], raiz=tmp_path) == 2
+    erro = capsys.readouterr().err
+    assert "não existe" in erro
+    assert (tmp_path / "sub/nao-existe.pdf").as_posix() in erro and "\\" not in erro
     assert ler_pdf.main(["."], raiz=tmp_path) == 2
     assert "é uma pasta" in capsys.readouterr().err
 
@@ -591,7 +599,8 @@ def test_saida_grava_em_utf8_e_nao_apaga_arquivo_alheio(tmp_path, capsys):
         (".", "pasta"),
     ):
         assert ler_pdf.main(["um.pdf", "--saida", destino], raiz=tmp_path) == 2
-        assert trecho in capsys.readouterr().err
+        erro = capsys.readouterr().err
+        assert trecho in erro and tmp_path.as_posix() in erro and "\\" not in erro, erro
     assert notas.read_text(encoding="utf-8") == "anotações de outra pessoa\n"
     assert arquivo.read_bytes().startswith(b"%PDF-")
 

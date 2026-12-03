@@ -1229,6 +1229,7 @@ def _mostrar(caminho: Path, raiz: Path) -> str:
 
 def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     """`raiz` é a pasta contra a qual os caminhos relativos valem (padrão: a pasta atual)."""
+    saida_segura()
     analisador = argparse.ArgumentParser(
         prog="gerar_pdf.py",
         description="Gera um PDF A4 a partir de um arquivo Markdown.",
@@ -1250,7 +1251,6 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     )
     opcoes = analisador.parse_args(argv)
     raiz = Path.cwd() if raiz is None else Path(raiz)
-    saida_segura()
     entrada = raiz / opcoes.entrada
     saida = raiz / (opcoes.saida or Path(PASTA_DE_SAIDA) / f"{entrada.stem}.pdf")
     fonte = raiz / opcoes.fonte if opcoes.fonte else None
