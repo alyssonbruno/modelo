@@ -98,11 +98,14 @@ def test_toda_acao_e_fixada_por_hash_com_a_versao_no_comentario(fluxo: dict) -> 
 
 
 def test_o_repositorio_e_baixado_sem_guardar_a_credencial(fluxo: dict) -> None:
-    baixar = [p for _, p in _todos_os_passos(fluxo) if p.get("uses", "").startswith("actions/checkout@")]
+    baixar = [
+        p for _, p in _todos_os_passos(fluxo) if p.get("uses", "").startswith("actions/checkout@")
+    ]
     assert len(baixar) == 2
     for passo in baixar:
         assert passo["uses"] == "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
         assert passo["with"]["persist-credentials"] is False
+        assert passo["with"]["fetch-depth"] == 0, "as verificações com --base pedem o histórico"
 
 
 def test_nenhuma_expressao_dentro_de_um_comando(fluxo: dict) -> None:
@@ -160,8 +163,6 @@ def test_os_passos_do_trabalho_principal(fluxo: dict) -> None:
         'uv run python tools/verificar.py --base "origin/${BASE}"',
         "uv run python tools/verificar.py",
     ]
-    baixar = _passos(trabalho)[0]
-    assert baixar["with"]["fetch-depth"] == 0, "as verificações com --base pedem o histórico"
 
 
 def test_a_base_do_pr_entra_por_variavel_e_so_em_pr(fluxo: dict) -> None:
@@ -237,6 +238,13 @@ def test_o_portao_espera_os_outros_trabalhos_e_roda_sempre(fluxo: dict) -> None:
     (passo,) = _passos(portao)
     assert passo["env"] == {"RESULTADOS": "${{ join(needs.*.result, ' ') }}"}
     assert '!= "success"' in passo["run"] and "exit 1" in passo["run"]
+
+
+def test_o_documento_da_regra_do_servidor_cita_o_nome_do_portao(fluxo: dict) -> None:
+    """A pessoa marca esse resultado como obrigatório: o nome tem de ser o do fluxo."""
+    documento = RAIZ / "docs" / "processo" / "proteger-o-ramo-principal.md"
+    nome = fluxo["jobs"]["portao"]["name"]
+    assert f"`{nome}`" in documento.read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------

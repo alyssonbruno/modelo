@@ -155,16 +155,19 @@ def _uma_linha(valor: object) -> str:
 
 
 def _data_legivel(valor: str) -> str:
-    """Data do PDF (D:AAAAMMDDHHmmSS+HH'mm') como AAAA-MM-DD HH:MM:SS e o fuso."""
+    """Data do PDF (D:AAAAMMDDHHmmSS+HH'mm') como AAAA-MM-DD HH:MM:SS e o fuso.
+
+    Só entra o que o arquivo traz: uma data sem dia nem hora sai sem dia nem hora.
+    """
     achou = _RE_DATA.match(valor)
     if not achou:
         return valor
     ano, mes, dia, hora, minuto, segundo, fuso = achou.groups()
-    data = f"{ano}-{mes or '01'}-{dia or '01'}"
+    data = "-".join(parte for parte in (ano, mes, dia) if parte)
     if hora:
-        data += f" {hora}:{minuto or '00'}:{segundo or '00'}"
+        data += " " + ":".join(parte for parte in (hora, minuto, segundo) if parte)
     fuso = fuso.replace("'", ":").strip(": ")
-    if fuso in ("Z", "+00:00", "-00:00", "+00"):
+    if fuso.startswith("Z") or fuso in ("+00:00", "-00:00", "+00"):
         fuso = "UTC"
     return f"{data} {fuso}".strip()
 
@@ -574,7 +577,8 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     else:
         gravar_texto(saida, texto)
         lidas = len(documento.paginas)
-        print(f"gravado: {opcoes.saida} ({lidas} de {documento.total_de_paginas} página(s))")
+        destino = opcoes.saida.as_posix()
+        print(f"gravado: {destino} ({lidas} de {documento.total_de_paginas} página(s))")
     return 0
 
 

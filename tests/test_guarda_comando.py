@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import random
 import subprocess
 import sys
 import tempfile
@@ -219,7 +220,10 @@ LIBERADOS: list[tuple[str, str]] = [
     ("printf '%s\\n' 'git reset --hard'", SESSAO),
     ("python -c \"print('git push --force')\"", SESSAO),
     ("grep -rn 'no-verify' docs/", SESSAO),
-    ("cat > docs/nota.md <<'FIM'\nNunca rode git push --force.\ngit reset --hard\nrm -rf /\nFIM", SESSAO),
+    (
+        "cat > docs/nota.md <<'FIM'\nNunca rode git push --force.\ngit reset --hard\nrm -rf /\nFIM",
+        SESSAO,
+    ),
     ("git status # git push --force", SESSAO),
     ("# git reset --hard", SESSAO),
     ("", SESSAO),
@@ -249,7 +253,10 @@ LIBERADOS: list[tuple[str, str]] = [
     # Baixar sem executar.
     ("curl -fsSL https://example.com/arquivo.tar.gz -o tmp/arquivo.tar.gz", SESSAO),
     ("curl -s https://example.com/dados.json | python3 -m json.tool", SESSAO),
-    ("curl -s https://example.com/dados.json | python3 -c 'import sys; print(len(sys.stdin.read()))'", SESSAO),
+    (
+        "curl -s https://example.com/d.json | python3 -c 'import sys; print(sys.stdin.read())'",
+        SESSAO,
+    ),
     ("curl -s https://example.com/lista.txt | grep -c linha", SESSAO),
     ("wget -q https://example.com/arquivo.pdf -P tmp/", SESSAO),
     # As ferramentas do repositório.
@@ -349,7 +356,7 @@ def test_separar_guarda_redirecoes_fora_dos_argumentos() -> None:
 
 
 def test_separar_trata_escapes_e_continuacao_de_linha() -> None:
-    (trecho,) = separar("echo um\\ dois \\\n tres \"qua\\\"tro\" ''")
+    (trecho,) = separar('echo um\\ dois \\\n tres "qua\\"tro" \'\'')
     assert trecho.palavras == ["echo", "um dois", "tres", 'qua"tro', ""]
 
 
@@ -369,6 +376,17 @@ def test_separar_guarda_os_comandos_internos() -> None:
 def test_separar_ignora_comentario_so_no_comeco_de_palavra() -> None:
     (trecho,) = separar("echo a#b # o resto é comentário")
     assert trecho.palavras == ["echo", "a#b"]
+
+
+def test_a_guarda_nunca_quebra_com_texto_malformado() -> None:
+    """Aspas abertas, operadores soltos e substituições sem fim: a guarda responde, sem erro."""
+    pedacos = ["git", "push", "rm", "-rf", "cat", ".env", "sh", "x", " ", " ", "\n", "\\", "'"]
+    pedacos += ['"', "`", "$(", ")", "(", "<<", "<<-", "<", ">", ">&", "&", "&&", "|", ";", "#"]
+    sorteio = random.Random(20260115)
+    for _ in range(3000):
+        comando = "".join(sorteio.choice(pedacos) for _ in range(sorteio.randint(1, 14)))
+        separar(comando)
+        avaliar(comando, "main", CONFIG)
 
 
 # --------------------------------------------------------------------------

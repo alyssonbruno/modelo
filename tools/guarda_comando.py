@@ -11,7 +11,9 @@ Uso:
 O que faz: separa o comando em trechos (nos operadores `&&`, `||`, `;`, `|` e
 nas quebras de linha, respeitando as aspas) e olha o programa e os argumentos de
 cada trecho. Texto entre aspas não bloqueia: uma mensagem de commit pode citar
-um comando proibido. Não executa nada e não altera nenhum arquivo.
+um comando proibido. O que o shell executaria por dentro também é avaliado:
+`sh -c "..."`, `$(...)` e crases, mesmo entre aspas duplas. Não executa nada e
+não altera nenhum arquivo.
 
 Códigos de saída: 0 = liberado, sem imprimir nada; 2 = bloqueado, com `motivo:`
 e `alternativa:` em stderr. Erro de uso também sai com 2: na dúvida, a guarda
@@ -32,8 +34,10 @@ As listas entre crases moram em [tool.modelo] do pyproject.toml.
 Limites: é cinto de segurança contra acidente, não fronteira. A guarda só vê o
 comando que recebe. Não vê o que um script faz por dentro, não resolve apelidos
 nem variáveis do shell, e a ferramenta de editar arquivos não passa por ela. A
-fronteira é a regra do servidor (docs/processo/proteger-o-ramo-principal.md).
-Como ligar a guarda a uma ferramenta: docs/processo/guard-rails.md.
+leitura segue as regras do shell POSIX (aspas, escapes, operadores): em outros
+shells, como os do Windows, ela pega menos. A fronteira é a regra do servidor
+(docs/processo/proteger-o-ramo-principal.md). Como ligar a guarda a uma
+ferramenta: docs/processo/guard-rails.md.
 """
 
 from __future__ import annotations

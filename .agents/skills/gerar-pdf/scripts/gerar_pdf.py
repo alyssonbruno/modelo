@@ -135,6 +135,12 @@ _RE_COMENTARIOS = re.compile(r"^(?:\s*<!--.*?-->\s*)+$", re.DOTALL)
 _RE_QUEBRA_HTML = re.compile(r"^<br\s*/?>$", re.IGNORECASE)
 _RE_CHAVE_YAML = re.compile(r"^[A-Za-z_][\w-]*:(\s|$)")
 _RE_MARCA = re.compile(r"<[^>]*>")
+# Sintaxes comuns que não são do Markdown lido aqui: saem como estão escritas, com aviso.
+SINTAXES_NAO_CONVERTIDAS = (
+    (re.compile(r"~~\S"), "texto riscado (~~texto~~)"),
+    (re.compile(r"\[\^[^\]\s]+\]"), "nota de rodapé ([^1])"),
+    (re.compile(r"^\[[ xX]\] "), "lista de tarefas ([ ] e [x])"),
+)
 
 
 class ErroDeUso(Exception):
@@ -491,9 +497,11 @@ class Conversor:
         self.fontes = fontes
         self.pasta = pasta  # as imagens se acham a partir da pasta do Markdown
         self.avisos: list[str] = []
-        self.titulos: list[str] = []
+        self.titulos: list[str] = []  # o texto de cada título, para a conferência
+        self.titulo_principal = ""  # o primeiro título de nível 1
         self.usados: dict[str, set[str]] = {}
         self._linha_atual = 0
+        self._sintaxes_avisadas: set[str] = set()
         self._estilos = self._criar_estilos()
         self._variantes: dict[tuple, ParagraphStyle] = {}
 
@@ -584,6 +592,7 @@ class Conversor:
             if tipo == "text":
                 marcacao.texto(filho.content)
                 self._usar(filho.content, self.fontes.do_texto(negrito, italico))
+                self._avisar_sintaxe_nao_convertida(filho.content)
             elif tipo == "softbreak":
                 marcacao.texto(" ")
             elif tipo == "hardbreak":
@@ -614,6 +623,16 @@ class Conversor:
                 texto = self._texto_puro(filho)
                 marcacao.texto(texto)
                 self._usar(texto, self.fontes.do_texto(negrito, italico))
+
+    def _avisar_sintaxe_nao_convertida(self, texto: str) -> None:
+        """Avisa uma vez por documento de cada sintaxe que sai como está escrita."""
+        for padrao, nome in SINTAXES_NAO_CONVERTIDAS:
+            if nome not in self._sintaxes_avisadas and padrao.search(texto):
+                self._sintaxes_avisadas.add(nome)
+                self._avisar(
+                    f"{nome} não faz parte do Markdown que o conversor lê: saiu como está "
+                    "escrito, aqui e nas outras ocorrências"
+                )
 
     def _link(self, no, marcacao, contexto, negrito, italico, imagens) -> None:
         destino = str(no.attrs.get("href", ""))
@@ -771,6 +790,8 @@ class Conversor:
         if not texto:
             return []
         self.titulos.append(texto)
+        if no.tag == "h1" and not self.titulo_principal:
+            self.titulo_principal = texto
         estilo = self._estilos[f"titulo{min(int(no.tag[1]), max(TITULOS))}"]
         segmentos = self._linha(conteudo, contexto, negrito=True, imagens=False)
         return self._paragrafos(segmentos, estilo, contexto)
@@ -1058,7 +1079,7 @@ def gerar(
     usados.setdefault(fontes.normal, set()).update("0123456789")  # o número da página
     avisos += avisos_de_cobertura(fontes, usados)
 
-    titulo_do_documento = titulo or (conversor.titulos[0] if conversor.titulos else entrada.stem)
+    titulo_do_documento = titulo or conversor.titulo_principal or entrada.stem
     paginas = 0
 
     def rodape(tela, documento) -> None:
@@ -1203,7 +1224,9 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     analisador.add_argument(
         "--saida", type=Path, metavar="ARQ.pdf", help=f"padrão: {PASTA_DE_SAIDA}/<nome>.pdf"
     )
-    analisador.add_argument("--titulo", help="título dos metadados (padrão: o primeiro título)")
+    analisador.add_argument(
+        "--titulo", help="título dos metadados (padrão: o primeiro título de nível 1)"
+    )
     analisador.add_argument("--autor", help="autor dos metadados (padrão: vazio)")
     analisador.add_argument(
         "--fonte", type=Path, metavar="ARQ.ttf", help="fonte TrueType a embutir no texto"
@@ -1220,11 +1243,9 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
 
     try:
         resultado = gerar(entrada, saida, titulo=opcoes.titulo, autor=opcoes.autor, fonte=fonte)
-        problemas = conferir(resultado) if opcoes.conferir else []
     except ErroDeUso as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 2
-
     for aviso in resultado.avisos:
         print(f"aviso: {aviso}", file=sys.stderr)
     tamanho = saida.stat().st_size
@@ -1233,15 +1254,22 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     print(f"fontes: {resultado.fontes}")
     if resultado.avisos:
         print(f"avisos: {len(resultado.avisos)} (na saída de erros)")
+    if not opcoes.conferir:
+        return 0
+
+    try:
+        problemas = conferir(resultado)
+    except ErroDeUso as erro:
+        print(f"erro: {erro}", file=sys.stderr)
+        return 2
+    for problema in problemas:
+        print(f"erro: conferência: {problema}", file=sys.stderr)
     if problemas:
-        for problema in problemas:
-            print(f"erro: conferência: {problema}", file=sys.stderr)
         return 1
-    if opcoes.conferir:
-        print(
-            f"conferido: {resultado.paginas} página(s) e {len(resultado.titulos)} título(s) "
-            "no texto lido de volta"
-        )
+    print(
+        f"conferido: {resultado.paginas} página(s) e {len(resultado.titulos)} título(s) "
+        "no texto lido de volta"
+    )
     return 0
 
 

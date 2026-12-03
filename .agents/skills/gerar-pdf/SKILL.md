@@ -34,13 +34,12 @@ O que o conversor faz com cada parte do Markdown:
 | listas com e sem número, também aninhadas | imagem dentro de título ou de célula de tabela |
 | citação | caractere que a fonte não tem (sai um quadrado) |
 | bloco de código (a linha longa quebra, com uma seta) | cabeçalho YAML do começo do arquivo (fica de fora) |
-| tabela, com o alinhamento das colunas | |
+| tabela, com o alinhamento das colunas | texto riscado, nota de rodapé e lista de tarefas (saem como estão escritos) |
 | linha horizontal e imagem local | |
 
-Nota de rodapé, texto riscado, lista de tarefas e fórmula não são Markdown básico: saem como
-estão escritos, com os sinais à mostra. Não há sumário, hifenização nem realce de código. O
-arquivo [`assets/exemplo.md`](assets/exemplo.md) usa tudo o que o conversor cobre: gere o PDF
-dele quando quiser ver como cada parte sai.
+Fórmula entre cifrões também sai como está escrita, e sem aviso. Não há sumário, hifenização nem
+realce de código. O arquivo [`assets/exemplo.md`](assets/exemplo.md) usa tudo o que o conversor
+cobre: gere o PDF dele quando quiser ver como cada parte sai.
 
 ## Passo a passo
 
@@ -62,8 +61,9 @@ dele quando quiser ver como cada parte sai.
    conferido: 3 página(s) e 7 título(s) no texto lido de volta
    ```
 
-   `--saida` muda o arquivo de destino. `--titulo` e `--autor` preenchem os metadados. O autor
-   só entra se a pessoa responsável disser que nome usar: o script não inventa um.
+   O comando sai com código 1 se a conferência falhar e com 2 se nada foi gerado. `--saida` muda
+   o arquivo de destino. `--titulo` e `--autor` preenchem os metadados. O autor só entra se a
+   pessoa responsável disser que nome usar: o script não inventa um.
 
 3. **Trate cada aviso.** Os avisos saem na saída de erros, com a linha do Markdown. Corrija o
    Markdown e gere de novo, ou registre no log o aviso que ficou e por quê. PDF com aviso que

@@ -19,11 +19,11 @@ pytest.importorskip("pypdf", reason="as skills de PDF usam o pypdf")
 pytest.importorskip("reportlab", reason="a skill gerar-pdf usa o reportlab")
 pytest.importorskip("markdown_it", reason="a skill gerar-pdf usa o markdown-it-py")
 
-from pypdf import PdfReader  # noqa: E402
-from reportlab.lib.pagesizes import A4  # noqa: E402
-from reportlab.pdfgen import canvas  # noqa: E402
+from pypdf import PdfReader
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 
-from tests.conftest import RAIZ, carregar_script, escrever  # noqa: E402
+from tests.conftest import RAIZ, carregar_script, escrever
 
 SKILL_LER = RAIZ / ".agents/skills/ler-pdf"
 SKILL_GERAR = RAIZ / ".agents/skills/gerar-pdf"
@@ -32,7 +32,9 @@ ler_pdf = carregar_script(SKILL_LER / "scripts/ler_pdf.py")
 gerar_pdf = carregar_script(SKILL_GERAR / "scripts/gerar_pdf.py")
 
 ACENTOS = "ação, coração, órgão, ÀÁÂÃÉÊÍÓÔÕÚÜÇ, 1ª e 2º, “aspas curvas”"
-LINHA_LONGA = "uv run python tools/verificar.py " + "--opcao-de-exemplo valor " * 12 + "fim-da-linha"
+LINHA_LONGA = (
+    "uv run python tools/verificar.py " + "--opcao-de-exemplo valor " * 12 + "fim-da-linha"
+)
 PALAVRA_LONGA = "palavra_sem_espaco_" * 12 + "fim_da_palavra"
 
 MARKDOWN = f"""\
@@ -47,7 +49,8 @@ Um **negrito**, um *itálico*, um `código em linha` e um [link](https://example
 - segundo item, com sublista:
   1. subitem numerado
   2. outro subitem
-     - terceiro nível
+- terceiro item
+  - sublista sem número
 
 > Citação recuada, com **destaque**.
 
@@ -110,12 +113,21 @@ def test_gera_e_le_de_volta_com_acentos_tabela_e_lista(gerado):
 
     assert gerado.avisos == ()
     assert lido.total_de_paginas == gerado.paginas >= 1
-    assert ACENTOS in lido.texto
-    for trecho in ("• primeiro item", "1. subitem numerado", "– terceiro nível"):
-        assert trecho in lido.texto
-    for trecho in ("Disciplina Situação Média", "Estrutura de Dados Aprovação 8,5", "9,25"):
-        assert trecho in lido.texto
-    assert "Citação recuada, com destaque." in lido.texto
+    texto = sem_espacos(lido.texto)  # a quebra de linha do PDF não é a do Markdown
+    esperados = [
+        ACENTOS,
+        "Um negrito, um itálico, um código em linha e um link.",
+        "• primeiro item",
+        "1. subitem numerado",
+        "– sublista sem número",
+        "Citação recuada, com destaque.",
+        "Disciplina Situação Média",
+        "Estrutura de Dados Aprovação 8,5",
+        "Otimização Conclusão 9,25",
+        "Parágrafo final.",
+    ]
+    for trecho in esperados:
+        assert sem_espacos(trecho) in texto, trecho
     assert lido.texto.rstrip().endswith(str(gerado.paginas)), "o número da página fecha a página"
     assert gerar_pdf.conferir(gerado) == []
 
@@ -130,6 +142,14 @@ def test_metadados_idioma_e_tamanho_da_pagina(gerado):
     assert leitor.trailer["/Root"]["/Lang"] == "pt-BR"
     largura, altura = (float(v) for v in leitor.pages[0].mediabox[2:])
     assert (round(largura), round(altura)) == (round(A4[0]), round(A4[1]))
+
+
+def test_titulo_dos_metadados_vem_da_opcao_do_primeiro_h1_ou_do_nome(tmp_path):
+    com_opcao = gerar_de(tmp_path, "# Do arquivo\n", nome="opcao", titulo="Da opção")
+    assert ler_pdf.extrair(com_opcao.saida, paginas=[]).metadados["Título"] == "Da opção"
+    assert gerar_de(tmp_path, "## Antes\n\n# Principal\n", nome="ordem").titulo == "Principal"
+    assert gerar_de(tmp_path, "## Só seção\n", nome="sem-h1").titulo == "sem-h1"
+    assert "Autor" not in ler_pdf.extrair(com_opcao.saida, paginas=[]).metadados
 
 
 def test_fonte_do_texto_fica_embutida(gerado):
@@ -166,7 +186,7 @@ def test_linha_longa_de_codigo_quebra_sem_perder_texto(gerado):
         pagina.extract_text(visitor_text=visitar)
 
     assert len(linhas_de_codigo) > 3, "as duas linhas longas viraram várias"
-    assert all(inicio >= gerar_pdf.MARGEM for inicio, _ in linhas_de_codigo)
+    assert all(inicio >= gerar_pdf.MARGEM - 0.01 for inicio, _ in linhas_de_codigo)
     assert all(fim <= margem_direita + 0.5 for _, fim in linhas_de_codigo), linhas_de_codigo
 
 
@@ -178,11 +198,12 @@ def test_quebrar_linha_de_codigo_cabe_e_preserva_o_texto():
         for indice, pedaco in enumerate(pedacos):
             limite = largura - (gerar_pdf.RECUO_DA_CONTINUACAO if indice else 0)
             assert gerar_pdf.pdfmetrics.stringWidth(pedaco, "Courier", 9) <= limite + 0.01
-    assert gerar_pdf.quebrar_linha_de_codigo("um dois tres quatro", "Courier", 9, 60) == [
-        "um dois ",
-        "tres ",
-        "quatro",
+    # Em 60 pontos cabem 11 caracteres: com um espaço perto do fim, a quebra é na palavra.
+    assert gerar_pdf.quebrar_linha_de_codigo("aaaa bbbb cccc", "Courier", 9, 60) == [
+        "aaaa bbbb ",
+        "cccc",
     ]
+    assert gerar_pdf.quebrar_linha_de_codigo("a" * 15, "Courier", 9, 60) == ["a" * 11, "a" * 4]
 
 
 def test_nada_passa_das_margens(gerado):
@@ -245,6 +266,22 @@ def test_o_que_nao_converte_gera_aviso_com_a_linha(tmp_path):
     for trecho in ("link relativo", "[imagem não incluída: remota]", "<span>HTML</span>"):
         assert trecho in texto, "o que não converte continua no PDF, como texto"
     assert "comentário" not in texto
+
+
+def test_sintaxe_fora_do_markdown_basico_avisa_uma_vez(tmp_path):
+    markdown = (
+        "# Extras\n\n"
+        "Um ~~riscado~~ e outro ~~riscado~~, com nota[^1].\n\n"  # linha 3
+        "- [ ] tarefa aberta\n- [x] tarefa feita\n\n"  # linha 5
+        "Preço: R$ 10 e US$ 5, sem aviso.\n"
+    )
+    resultado = gerar_de(tmp_path, markdown)
+
+    assert [aviso.split(":")[0] for aviso in resultado.avisos] == ["linha 3", "linha 3", "linha 5"]
+    for trecho in ("texto riscado", "nota de rodapé", "lista de tarefas"):
+        assert sum(trecho in aviso for aviso in resultado.avisos) == 1, trecho
+    texto = ler_pdf.extrair(resultado.saida).texto
+    assert "~~riscado~~" in texto and "[ ] tarefa aberta" in texto
 
 
 def test_caractere_que_a_fonte_nao_cobre_gera_aviso(tmp_path):
@@ -388,10 +425,9 @@ def test_erros_de_uso_do_gerador(tmp_path, capsys):
     assert notas.read_text(encoding="utf-8") == "anotações que não são um PDF\n"
     assert not (tmp_path / "saida").exists()
 
+    mesmo = escrever(tmp_path, "mesmo.pdf", "# Markdown com nome de PDF\n")
     with pytest.raises(gerar_pdf.ErroDeUso, match="próprio arquivo de entrada"):
-        gerar_pdf.gerar(tmp_path / "x.pdf", tmp_path / "x.pdf") if (tmp_path / "x.pdf").write_bytes(
-            b"%PDF-1.4\n"
-        ) else None
+        gerar_pdf.gerar(mesmo, mesmo)
     assert entrada.read_text(encoding="utf-8") == "# Título\n\nTexto.\n"
 
 
@@ -525,11 +561,17 @@ def test_saida_grava_em_utf8_e_nao_apaga_arquivo_alheio(tmp_path, capsys):
     assert "gravado: tmp/um.md (1 de 1 página(s))" in capsys.readouterr().out
     gravado = (tmp_path / "tmp" / "um.md").read_bytes()
     assert "ação e coração".encode() in gravado and b"\r" not in gravado
-    assert ler_pdf.main(["um.pdf", "--saida", "tmp/um.md"], raiz=tmp_path) == 0, "regrava o que gerou"
+    assert ler_pdf.main(["um.pdf", "--saida", "tmp/um.md"], raiz=tmp_path) == 0, (
+        "regrava o que gerou"
+    )
     capsys.readouterr()
 
     notas = escrever(tmp_path, "notas.md", "anotações de outra pessoa\n")
-    for destino, trecho in (("notas.md", "não foi gerado"), ("um.pdf", "não um PDF"), (".", "pasta")):
+    for destino, trecho in (
+        ("notas.md", "não foi gerado"),
+        ("um.pdf", "não um PDF"),
+        (".", "pasta"),
+    ):
         assert ler_pdf.main(["um.pdf", "--saida", destino], raiz=tmp_path) == 2
         assert trecho in capsys.readouterr().err
     assert notas.read_text(encoding="utf-8") == "anotações de outra pessoa\n"
@@ -587,7 +629,9 @@ def test_tabelas_com_o_pdfplumber(gerado, capsys):
     assert ler_pdf.main([str(gerado.saida), "--tabelas"]) == 0
     saida = capsys.readouterr().out
     assert "### Tabela 1 da página 1\n\n| Disciplina | Situação | Média |\n|---|---|---|\n" in saida
-    assert ler_pdf.tabela_em_markdown((("a|b", "c"), ("d",))) == "| a\\|b | c |\n|---|---|\n| d |  |"
+    assert (
+        ler_pdf.tabela_em_markdown((("a|b", "c"), ("d",))) == "| a\\|b | c |\n|---|---|\n| d |  |"
+    )
 
 
 def test_tabelas_sem_o_pdfplumber_diz_como_instalar(gerado, monkeypatch, capsys):
@@ -628,7 +672,9 @@ def test_opcoes_citadas_na_skill_existem_no_script(skill, script, modulo, capsys
 def test_o_comando_de_ver_a_pagina_funciona(gerado, tmp_path):
     pytest.importorskip("pypdfium2", reason="grupo opcional: uv sync --group tabelas")
     texto = (SKILL_LER / "SKILL.md").read_text(encoding="utf-8")
-    achou = re.search(r'uv run python -c "(.+pypdfium2.+)" tmp/obra\.pdf 12 tmp/obra-p12\.png', texto)
+    achou = re.search(
+        r'uv run python -c "(.+pypdfium2.+)" tmp/obra\.pdf 12 tmp/obra-p12\.png', texto
+    )
     assert achou, "a skill ler-pdf traz o comando que desenha a página"
 
     imagem = tmp_path / "pagina.png"

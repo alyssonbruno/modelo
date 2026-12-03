@@ -93,7 +93,9 @@ def test_envio_para_ramo_protegido(referencias: list[str], recusados: int) -> No
 
 def test_refs_do_envio_prefere_a_variavel_do_pre_commit() -> None:
     entrada = io.StringIO("refs/heads/x 1111 refs/heads/outro 2222\n")
-    assert refs_do_envio({VARIAVEL_DA_REFERENCIA: "refs/heads/main"}, entrada) == ["refs/heads/main"]
+    assert refs_do_envio({VARIAVEL_DA_REFERENCIA: "refs/heads/main"}, entrada) == [
+        "refs/heads/main"
+    ]
 
 
 def test_refs_do_envio_le_o_formato_do_git_na_entrada() -> None:
@@ -262,7 +264,9 @@ def test_main_pre_push_pela_variavel_do_pre_commit(
 
 def test_main_pre_push_pela_entrada_do_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(VARIAVEL_DA_REFERENCIA, raising=False)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(f"refs/heads/{SESSAO} 1111 refs/heads/main 2222\n"))
+    monkeypatch.setattr(
+        sys, "stdin", io.StringIO(f"refs/heads/{SESSAO} 1111 refs/heads/main 2222\n")
+    )
     assert ganchos.main(["pre-push", "origin", "https://example.com/repo.git"], raiz=tmp_path) == 1
     monkeypatch.setattr(sys, "stdin", io.StringIO(f"refs/heads/x 1111 refs/heads/{SESSAO} 0\n"))
     assert ganchos.main(["pre-push"], raiz=tmp_path) == 0
@@ -308,7 +312,7 @@ def test_o_git_chama_os_ganchos_de_verdade(modelo: Path, tmp_path: Path) -> None
 
     recusado = _git_solto(modelo, "commit", "--allow-empty", "-m", BOA)
     assert recusado.returncode != 0
-    assert "é protegido" in recusado.stderr
+    assert "protegido" in recusado.stderr  # sem acento: a saída do gancho pode não vir em UTF-8
 
     git(modelo, "switch", "--quiet", "-c", SESSAO)
     recusado = _git_solto(modelo, "commit", "--allow-empty", "-m", "ajustes diversos")
@@ -393,7 +397,7 @@ def test_cada_exclusao_tem_o_motivo_no_comentario() -> None:
     for indice in exclusoes:
         anterior = linhas[indice - 1].strip()
         assert anterior.startswith("#") and len(anterior) > 10, (
-            f"linha {indice + 1}: a exclusão precisa de um comentário, na linha de cima, com o motivo"
+            f"linha {indice + 1}: a exclusão pede um comentário com o motivo, na linha de cima"
         )
 
 
@@ -420,7 +424,9 @@ def test_o_ruff_do_gancho_e_o_mesmo_do_uv_lock(configuracao_dos_ganchos: dict) -
 
 
 def test_os_ganchos_locais_nao_dependem_do_uv(configuracao_dos_ganchos: dict) -> None:
-    locais = [g for r in configuracao_dos_ganchos["repos"] if r["repo"] == "local" for g in r["hooks"]]
+    locais = [
+        g for r in configuracao_dos_ganchos["repos"] if r["repo"] == "local" for g in r["hooks"]
+    ]
     assert {g["entry"]: g["stages"] for g in locais} == GANCHOS_LOCAIS
     for gancho in locais:
         assert gancho["language"] == "python", "o ambiente é o do próprio pre-commit"
@@ -438,6 +444,8 @@ def test_o_gancho_do_ramo_protegido_roda_antes_dos_outros(configuracao_dos_ganch
 
 
 def test_o_arquivo_passa_no_esquema_do_pre_commit() -> None:
-    clientlib = pytest.importorskip("pre_commit.clientlib", reason="o pre-commit não está instalado")
+    clientlib = pytest.importorskip(
+        "pre_commit.clientlib", reason="o pre-commit não está instalado"
+    )
     config = clientlib.load_config(str(ARQUIVO_DE_GANCHOS))  # só lê e valida; não instala nada
     assert len(config["repos"]) == 4
