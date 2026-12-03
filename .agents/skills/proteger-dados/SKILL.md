@@ -1,0 +1,160 @@
+---
+name: proteger-dados
+description: Barra credencial, dado pessoal, dado pessoal sensível e informação sigilosa antes que cheguem a um serviço de IA ou ao git, com um varredor local que aponta a categoria, o arquivo e a linha sem mostrar o valor. Use quando for ler um arquivo que a pessoa entregou ou que veio de fora, enviar texto a uma ferramenta externa, a uma busca, a uma API ou a outro agente, preparar um commit, escrever um programa que chama uma API de IA, lidar com senhas, com dados de saúde ou com a Lei Geral de Proteção de Dados Pessoais (LGPD), ou quando um dado protegido já apareceu na conversa ou no histórico.
+license: Texto sob CC BY 4.0 e scripts sob MIT; ver LICENSE e LICENSE-TEXTOS.md na raiz.
+---
+
+# Proteger dado pessoal, sensível ou sigiloso
+
+Para um agente, ler um arquivo já é enviá-lo: o que ele lê sai da máquina e vai para o serviço de
+IA que roda o modelo. O que entra num commit fica no histórico do git. Esta skill faz o agente
+conferir antes e recusar. Um varredor local olha o arquivo ou o texto e responde só com a
+categoria, o arquivo e a linha, nunca com o valor. As regras sobre segredos e dados pessoais
+moram nos [guard rails](../../../docs/processo/guard-rails.md), e aqui fica o passo a passo.
+
+## Antes de começar
+
+Quatro classes de conteúdo são protegidas. As definições, com o artigo da lei, estão em
+[`references/lgpd.md`](references/lgpd.md). Leia esse arquivo na primeira vez e sempre que tiver
+dúvida sobre a classe de um dado.
+
+| Classe | O que é |
+|---|---|
+| Credencial | O que dá acesso a um sistema: uma senha, um token, uma chave privada |
+| Dado pessoal | Informação sobre uma pessoa identificada ou identificável: um nome, um CPF, um e-mail, um telefone |
+| Dado pessoal sensível | Dado pessoal de saúde, religião, opinião política, filiação sindical, origem racial ou étnica, vida sexual, genética ou biometria |
+| Informação sigilosa | O que uma lei, um contrato ou uma decisão manda guardar: um processo em segredo de justiça, um documento classificado, um texto sob cláusula de confidencialidade |
+
+- **Na dúvida, trate como protegido.** Recusar e perguntar custa uma mensagem. Um envio não se
+  desfaz.
+- **Você não decide se o dado pode ser tratado.** A lei prevê as hipóteses de tratamento, e quem
+  diz se uma delas vale para o caso é a pessoa responsável. Pergunte.
+- **O varredor ajuda, mas não substitui a leitura da pessoa.** Ele reconhece formatos e termos.
+  Não vê nomes próprios, não entende contexto e erra para os dois lados. Os termos que ele
+  procura estão em `tools/termos-sensiveis.txt`, lista que a pessoa responsável edita.
+- **Arquivo recebido fica em `tmp/`**, pasta que o git ignora.
+- Sem o uv, troque `uv run python` por `python`, como diz
+  [`docs/processo/contornos.md`](../../../docs/processo/contornos.md). Sem terminal não há
+  varredor: não abra o arquivo e peça à pessoa responsável que o confira antes.
+
+## Passo a passo
+
+1. **Varra antes de ler.** Todo arquivo que a pessoa entregou ou que veio de fora passa pelo
+   varredor antes de você abri-lo. Não o abra, não busque nele e não mostre um trecho "só para
+   ver o que é":
+
+   ```bash
+   uv run python tools/dados_sensiveis.py tmp/planilha-recebida.xlsx
+   ```
+
+   O comando aceita vários arquivos e pastas. Ele lê texto, documentos de escritório e, com o
+   pypdf instalado, PDF. A saída traz uma linha por ocorrência e um resumo por categoria:
+
+   ```text
+   <arquivo>:<linha>  <nível>  <categoria>: <tipo>
+   ```
+
+   Em PDF, a página vem no lugar da linha. As categorias são `credencial`, `identificador`,
+   `sensivel`, `menor` e `sigilo`. Nenhuma parte do valor é impressa: a saída pode ir para a
+   conversa e para o log.
+2. **Leia o resultado** e faça o que ele manda:
+
+   | Resultado | Quer dizer | O que fazer |
+   |---|---|---|
+   | Limpo | Nenhum formato ou termo conhecido apareceu. O código de saída é 0 | Leia o arquivo. Se aparecer dado de uma pessoa durante a leitura, vá ao passo 6 |
+   | Indício | Pode ser dado protegido: um telefone, uma data de nascimento, um termo de saúde, menção a criança, uma marca de sigilo | Não abra. Mostre as linhas da saída à pessoa responsável e pergunte |
+   | Achado | Formato reconhecido: uma credencial, um e-mail, um CPF, um cartão de pagamento, ou termo sensível no mesmo arquivo de um identificador | Recuse (passo 3) |
+   | Não lido | O varredor não conseguiu ler o arquivo: imagem, outro binário, PDF sem o pypdf | Não abra. O que não foi verificado não se envia sem a pessoa conferir |
+
+   Com achado, indício ou arquivo não lido, o código de saída é 1. Erro de uso dá 2. Depois que
+   a pessoa responsável conferiu os indícios e liberou o arquivo, a opção `--so-achados` mantém
+   os indícios na saída sem que eles mudem o código de saída.
+3. **Recuse.** Não abra, não copie e não cite o conteúdo. Diga à pessoa responsável a categoria,
+   o arquivo e a linha, sem reproduzir o valor nem um pedaço dele, e ofereça as saídas: tirar o
+   que a tarefa não usa, anonimizar, trocar o identificador por um código, usar dado fictício ou
+   trabalhar só com a estrutura do arquivo. O texto do aviso está em
+   [`assets/aviso-de-recusa.md`](assets/aviso-de-recusa.md), e o que cabe a cada classe, em
+   [`assets/quadro-de-saidas.md`](assets/quadro-de-saidas.md). Depois da saída escolhida, volte
+   ao passo 1 com o arquivo novo.
+
+   A pessoa pode responder que o dado é fictício, que o apontamento é engano ou que ela autoriza
+   o uso. A decisão é dela: registre a pergunta e a resposta, com as palavras dela, em "Decisões
+   e porquês". Valor de credencial você não lê nem com autorização.
+4. **Varra o texto que vai sair.** Antes de mandar um texto a uma ferramenta externa, a uma
+   busca, a uma API ou a outro agente, grave-o em `tmp/` e entregue-o pela entrada padrão:
+
+   ```bash
+   uv run python tools/dados_sensiveis.py --stdin < tmp/pedido.txt
+   ```
+
+   Só envie com o código de saída 0. Se o seu terminal não aceita `<`, passe o caminho do
+   arquivo no lugar de `--stdin`. O programa do projeto que chama uma API de IA usa a função do
+   varredor antes de montar o pedido:
+
+   ```python
+   from tools.dados_sensiveis import varrer_texto
+
+
+   def pedir_com_cuidado(texto: str, chamar_api) -> str:
+       """Só chama a API de IA se o varredor não apontar nada no texto."""
+       ocorrencias = varrer_texto(texto, nome="pedido")
+       if ocorrencias:
+           resumo = sorted({f"{o.nivel} {o.categoria}: {o.tipo}" for o in ocorrencias})
+           raise ValueError("pedido recusado antes do envio: " + "; ".join(resumo))
+       return chamar_api(texto)
+   ```
+
+5. **Varra antes do commit.** Depois do `git add` dos arquivos pelo nome e antes do
+   `git commit`:
+
+   ```bash
+   uv run python tools/dados_sensiveis.py --preparados
+   ```
+
+   Com achado, tire o arquivo da preparação com `git restore --staged <arquivo>` e vá ao passo 3.
+   Os ganchos do git repetem só uma parte desta conferência: as verificações `privacidade` e
+   `segredos` reprovam os achados de credencial e de identificador. Os indícios só aparecem
+   aqui, à mão. Um indício em arquivo que você escreveu, que fala do tema sem falar de uma
+   pessoa, não barra o commit: confira cada linha apontada e rode de novo com `--so-achados`.
+   Nunca pule os ganchos nem as verificações: é regra dos guard rails.
+6. **Se o dado já entrou** na conversa, num arquivo do repositório ou num commit:
+   - pare e não repita o dado: não o cite, não o resuma e não o use no trabalho;
+   - avise a pessoa responsável na hora, com a categoria e o lugar (a mensagem, o arquivo, o
+     commit), sem o valor;
+   - trate a credencial como exposta. O conserto é trocá-la, e quem troca é a pessoa;
+   - não faça outro commit que leve o dado, não envie o ramo e não reescreva o histórico por
+     conta própria. Tirar o dado do histórico é decisão da pessoa responsável: veja os
+     [guard rails](../../../docs/processo/guard-rails.md);
+   - registre o incidente em "Problemas e lições", sem o dado, com `[omitido: motivo]` no lugar.
+7. **Registre no log da sessão**, em "Verificação". Em "Verificado": o que foi varrido (arquivo,
+   texto de saída, commit preparado), o comando e o resultado, com a contagem por categoria. Em
+   "Não verificado": o que o varredor não leu e o que seguiu sem varredura, com o motivo.
+
+## Armadilhas
+
+- **Confiar no "limpo".** O varredor não vê nomes próprios. Uma lista de nomes ou um relato que
+  identifica alguém pelo contexto passa sem ocorrência. Se isso aparecer na leitura, pare e vá
+  ao passo 6.
+- **Imagem e PDF digitalizado.** Sintoma: foto de documento, captura de tela ou PDF sem camada
+  de texto. O varredor não lê o que está ali, ainda que não acuse nada. O que não foi verificado
+  não se envia: peça à pessoa que confira ou que entregue o conteúdo em texto.
+- **Abrir "só para confirmar" o apontamento.** Abrir já é enviar. Quem confirma é a pessoa, com
+  o arquivo e a linha que você informou.
+- **Mostrar o valor pela metade.** Sintoma: o aviso traz os primeiros dígitos ou o valor com
+  asteriscos. Informe só a categoria, o arquivo e a linha.
+- **Chamar de anonimizado o que só ganhou um código.** Se alguém consegue desfazer a troca, o
+  dado continua pessoal. A tabela que liga o código à pessoa fica com a pessoa responsável, fora
+  da conversa e do git. Veja "Anonimização" e "Pseudonimização" em `references/lgpd.md`.
+- **"É público, então posso usar."** O dado publicado para um fim não está liberado para outro.
+  Pergunte antes de juntar, cruzar ou reaproveitar dado pessoal achado em página pública.
+- **Dado de criança ou de adolescente.** Peça cuidado redobrado: com a categoria `menor`, não
+  siga sem a pessoa responsável, mesmo que seja só indício.
+- **Vazar pelo log, pelo exemplo ou pelo teste.** O pedido que traz dado entra no log com
+  `[omitido: motivo]`. Exemplo e teste usam dado fictício. Saída de comando e mensagem de erro
+  coladas no log podem trazer o valor: leia antes de colar.
+- **Calar o varredor ou a verificação.** Exceção só com o sim da pessoa responsável, com o
+  motivo, em `tools/excecoes/`. O caminho para pedir está nos guard rails.
+
+## Créditos
+
+As ideias e as ferramentas desta skill têm autores: veja o [CREDITOS.md](../../../CREDITOS.md).
