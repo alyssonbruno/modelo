@@ -392,6 +392,24 @@ def test_fonte_indicada_e_irmas_ao_lado(tmp_path):
         gerar_de(tmp_path, "# T\n", nome="outro", fonte=tmp_path / "ausente.ttf")
 
 
+def test_fonte_do_codigo_vem_da_irma_mono(tmp_path):
+    fontes_do_reportlab = Path(gerar_pdf.reportlab.__file__).parent / "fonts"
+    shutil.copy(fontes_do_reportlab / "VeraIt.ttf", tmp_path / "Texto.ttf")
+    shutil.copy(fontes_do_reportlab / "VeraBI.ttf", tmp_path / "TextoMono.ttf")
+
+    markdown = "# Título\n\n```text\nlinha de código → seta\n```\n"
+    resultado = gerar_de(tmp_path, markdown, fonte=tmp_path / "Texto.ttf")
+
+    assert "código: TextoMono.ttf (embutida)" in resultado.fontes
+    assert any(a.startswith("a fonte do código não cobre") for a in resultado.avisos)
+    nomes = {
+        str(referencia.get_object()["/BaseFont"])
+        for referencia in PdfReader(resultado.saida).pages[0]["/Resources"]["/Font"].values()
+    }
+    assert "/Courier" not in nomes and len(nomes) == 2, nomes
+    assert "linha de código" in ler_pdf.extrair(resultado.saida).texto
+
+
 def test_main_grava_em_saida_e_confere(tmp_path, capsys):
     escrever(tmp_path, "textos/relatorio.md", MARKDOWN)
 
