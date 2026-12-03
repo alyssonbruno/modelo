@@ -8,8 +8,8 @@ orienta sobre proteção de dados, se houver.
 
 | Lei | Texto lido | Conferido no endereço oficial em |
 |---|---|---|
-| [Lei nº 13.709, de 14 de agosto de 2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709compilado.htm), a Lei Geral de Proteção de Dados Pessoais (LGPD) | Texto compilado | 16 de outubro de 2026 |
-| [Lei nº 12.527, de 18 de novembro de 2011](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12527.htm), a Lei de Acesso à Informação | Texto da página oficial | 14 de outubro de 2026 |
+| [Lei nº 13.709, de 14 de agosto de 2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709compilado.htm), a Lei Geral de Proteção de Dados Pessoais (LGPD) | Texto compilado | 3 de dezembro de 2026 |
+| [Lei nº 12.527, de 18 de novembro de 2011](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12527.htm), a Lei de Acesso à Informação | Texto da página oficial | 3 de dezembro de 2026 |
 
 Os trechos entre aspas são cópia literal desses textos, e `[…]` marca um corte. A lei muda: antes
 de levar um trecho para um trabalho, abra o endereço oficial e confira a redação vigente, como

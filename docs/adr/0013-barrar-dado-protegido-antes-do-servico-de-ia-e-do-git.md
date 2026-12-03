@@ -76,6 +76,6 @@ lê nem com autorização.
 
 - [Lei nº 13.709, de 14 de agosto de 2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709compilado.htm)
   (Lei Geral de Proteção de Dados Pessoais), art. 5º, incisos I e II, de onde vêm as duas
-  definições citadas no contexto. Texto compilado, conferido em 16 de outubro de 2026.
+  definições citadas no contexto. Texto compilado, conferido em 3 de dezembro de 2026.
 - [ADR 0009](0009-guard-rails-em-camadas.md): as camadas de proteção, de que esta é uma parte.
 - [ADR 0012](0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md): o que vale sem terminal.
