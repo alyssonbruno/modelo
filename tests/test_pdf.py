@@ -491,9 +491,16 @@ def test_paragrafo_enorme_nao_prende_o_gerador(tmp_path):
 
 def test_paragrafo_em_fatias_sai_igual_ao_inteiro(tmp_path, monkeypatch):
     # O caso vizinho: as fatias não mudam a página. Parágrafo com marcação, em lista,
-    # em citação e com subitem, para passar pelos estilos e pelos recuos.
+    # em citação e com subitem, para passar pelos estilos e pelos recuos. As quebras duras
+    # (dois espaços ou barra no fim da linha) não podem virar linha em branco na fatia.
     markdown = (
-        "# Fatias\n\n- item curto\n- "
+        "# Fatias\n\n"
+        + "".join(f"linha {numero:04d} com quebra dura  \n" for numero in range(1500))
+        + "\n"
+        + "".join(f"linha {numero:04d} com barra\\\n" for numero in range(1500))
+        + "fim da barra\n\n"
+        + "".join(f"linha {numero:04d} e uma em branco\\\n\\\n" for numero in range(1500))
+        + "fim das em branco\n\n- item curto\n- "
         + "palavra **negrito** e *itálico* com [link](https://example.org/) " * 600
         + "\n\n> "
         + "citação **longa** " * 2500
@@ -512,6 +519,28 @@ def test_paragrafo_em_fatias_sai_igual_ao_inteiro(tmp_path, monkeypatch):
     assert len(paginas) > 10 and em_fatias.avisos == ()
 
 
+@pytest.mark.parametrize("fim_de_linha", ["  \n", "\\\n"])
+def test_virada_de_pagina_na_quebra_dura_nao_deixa_linha_em_branco(tmp_path, fim_de_linha):
+    # O reportlab passava a quebra que fecha a última linha da página para a página
+    # seguinte: uma linha em branco no alto dela e uma linha de espaço sobrando no pé.
+    fontes, _ = gerar_pdf.preparar_fontes()
+    markdown = "".join(f"linha {numero:02d}{fim_de_linha}" for numero in range(30)) + "fim\n"
+    (paragrafo,) = gerar_pdf.Conversor(fontes, tmp_path).converter(markdown)
+    entrelinha = paragrafo.style.leading
+    cima, baixo = paragrafo.splitOn(None, gerar_pdf.LARGURA_UTIL, 10 * entrelinha)
+    assert cima.wrap(gerar_pdf.LARGURA_UTIL, gerar_pdf.ALTURA_UTIL)[1] == 10 * entrelinha
+    assert baixo.wrap(gerar_pdf.LARGURA_UTIL, gerar_pdf.ALTURA_UTIL)[1] == 21 * entrelinha
+    assert baixo.blPara.lines[0].words[0].text.startswith("linha 10")
+
+    # O caso vizinho: a linha em branco que o texto pede continua no lugar dela.
+    markdown = "".join(f"linha {numero:02d}\\\n\\\n" for numero in range(30)) + "fim\n"
+    (paragrafo,) = gerar_pdf.Conversor(fontes, tmp_path).converter(markdown)
+    cima, baixo = paragrafo.splitOn(None, gerar_pdf.LARGURA_UTIL, 9 * entrelinha)
+    assert cima.wrap(gerar_pdf.LARGURA_UTIL, gerar_pdf.ALTURA_UTIL)[1] == 9 * entrelinha
+    assert baixo.wrap(gerar_pdf.LARGURA_UTIL, gerar_pdf.ALTURA_UTIL)[1] == 52 * entrelinha
+    assert not baixo.blPara.lines[0].words[0].text  # a linha em branco depois de "linha 04"
+
+
 def test_titulo_maior_que_a_pagina_no_fim_nao_prende_o_gerador(tmp_path):
     # O título fica com o que vem depois. No fim do documento, o reportlab tentava
     # sem parar juntar o título maior que a página com o nada que vinha depois dele.
@@ -522,6 +551,34 @@ def test_titulo_maior_que_a_pagina_no_fim_nao_prende_o_gerador(tmp_path):
     fontes, _ = gerar_pdf.preparar_fontes()
     elementos = gerar_pdf.Conversor(fontes, tmp_path).converter("# Um\n\nTexto.\n\n## Dois\n")
     assert [elemento.getKeepWithNext() for elemento in elementos] == [1, 0, 0]
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "Texto.\n\n- # " + "médio " * 200 + "\n",
+        "Texto.\n\n- # " + "médio " * 200 + "\n\n  texto do item\n",
+        "Texto.\n\n- # " + "comprido " * 1500 + "\n\nTexto depois.\n",
+    ],
+    ids=["no-fim", "com-texto-no-item", "no-meio"],
+)
+def test_titulo_maior_que_a_pagina_num_item_de_lista_nao_prende_o_gerador(tmp_path, markdown):
+    # Depois de juntar o título com o que vem depois, o reportlab o solta gravando
+    # `keepWithNext` no próprio elemento. O recuo da lista não lia esse valor, e o
+    # reportlab juntava de novo, sem parar, o marcador, o título e o que vinha depois.
+    processo = gerar_com_prazo(tmp_path, markdown, prazo=20)
+    assert processo.returncode == 0, processo.stderr
+
+
+def test_recuo_segue_o_keep_with_next_do_conteudo_e_o_proprio():
+    # O caso vizinho: sem valor próprio, o recuo segue o estilo do conteúdo.
+    fontes, _ = gerar_pdf.preparar_fontes()
+    elementos = gerar_pdf.Conversor(fontes, Path(".")).converter("- # Um\n\n  Texto.\n")
+    marcador, titulo, texto = elementos[:3]
+    assert isinstance(titulo, gerar_pdf.Recuado) and titulo.conteudo.text == "Um"
+    assert [elemento.getKeepWithNext() for elemento in (marcador, titulo, texto)] == [1, 1, 0]
+    titulo.__dict__["keepWithNext"] = 0  # o que o reportlab faz ao soltar o elemento
+    assert titulo.getKeepWithNext() == 0
 
 
 def tabela_de(colunas: int) -> str:
@@ -629,6 +686,15 @@ def test_ponteiro_do_lfs_manda_baixar_pelo_caminho_no_repositorio(tmp_path, caps
     erro = capsys.readouterr().err
     assert 'git lfs pull --include "docs/doc.pdf"' in erro, erro
     assert f'--include "{tmp_path.as_posix()}' not in erro
+
+    # O git lfs lê colchetes, chaves, vírgula e barra invertida como padrão, e o shell
+    # expande "$" e corta nas aspas: esses caracteres vão como "?", que casa com qualquer um.
+    # O caso vizinho: o que não é ASCII, como o "ç" e o travessão, fica como está, porque
+    # o "?" do git lfs casa com um byte só.
+    (repositorio / 'docs/ação – [final], {v2} $x "y".pdf').write_bytes(ponteiro)
+    assert ler_pdf.main(['ação – [final], {v2} $x "y".pdf'], raiz=repositorio / "docs") == 2
+    erro = capsys.readouterr().err
+    assert '--include "docs/ação – ?final?? ?v2? ?x ?y?.pdf"' in erro, erro
 
     # Fora de um repositório, o filtro leva só o nome, que vale de qualquer pasta.
     solto = tmp_path / "solto.pdf"

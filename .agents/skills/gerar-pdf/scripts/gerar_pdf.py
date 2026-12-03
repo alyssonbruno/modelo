@@ -70,6 +70,7 @@ try:
         Table,
         TableStyle,
     )
+    from reportlab.platypus import paragraph as reportlab_paragrafo
     from reportlab.platypus.doctemplate import LayoutError
 except ImportError as _falta:  # mensagem clara no lugar do rastro de erro
     print(
@@ -343,7 +344,43 @@ class Recuado(Flowable):
         return self.conteudo.getSpaceAfter()
 
     def getKeepWithNext(self):
+        # Depois de juntar um elemento com o seguinte, o reportlab o solta gravando o valor
+        # no próprio elemento. Sem ler esse valor, ele juntaria de novo, sem parar.
+        if "keepWithNext" in self.__dict__:
+            return self.keepWithNext
         return self.conteudo.getKeepWithNext()
+
+
+class Paragrafo(Paragraph):
+    """Parágrafo do reportlab com o começo das linhas certo depois de uma quebra dura.
+
+    Ao quebrar em linhas, o reportlab marca o começo da linha que vem depois de uma quebra
+    dura (dois espaços ou barra no fim da linha) na própria quebra, que fecha a linha de
+    antes. Na virada da página, a parte de cima perdia essa quebra, e a de baixo começava
+    por ela: uma linha em branco no alto da página seguinte e uma linha de espaço sobrando
+    no pé da página. Com a parte de baixo podendo deixar uma linha só no pé da página,
+    como nas fatias, o corte de uma linha só caía num erro do reportlab.
+    """
+
+    def breakLines(self, width):
+        linhas = super().breakLines(width)
+        quebra = getattr(reportlab_paragrafo, "_FK_BREAK", None)
+        frags = self.frags
+        if quebra is None or getattr(linhas, "kind", 0) != 1:
+            return linhas
+        for linha in linhas.lines[1:]:
+            inicio = getattr(linha, "sFW", None)
+            if isinstance(inicio, int) and inicio < len(frags) and _e_quebra(frags[inicio], quebra):
+                linha.sFW = inicio + 1
+        return linhas
+
+
+def _e_quebra(peca, quebra) -> bool:
+    """A peça já quebrada (`[largura, (fragmento, texto), ...]`) é uma quebra de linha."""
+    try:
+        return isinstance(peca, list) and peca[1][0]._fkind == quebra
+    except (AttributeError, IndexError, TypeError):
+        return False
 
 
 def fatiar(paragrafo: Paragraph, largura: float) -> list[Paragraph]:
@@ -378,7 +415,7 @@ def fatiar(paragrafo: Paragraph, largura: float) -> list[Paragraph]:
             fim = min(inicio + LINHAS_POR_FATIA, total)
             posicao = "primeira" if inicio == 0 else "ultima" if fim == total else "meio"
             fatias.append(
-                Paragraph(
+                Paragrafo(
                     None,
                     estilos[posicao],
                     bulletText=paragrafo.bulletText if inicio == 0 else None,
@@ -759,14 +796,14 @@ class Conversor:
 
     def _paragrafo(self, marcacao: str, estilo: ParagraphStyle, marcador: str | None = None):
         try:
-            return Paragraph(marcacao, estilo, bulletText=marcador)
+            return Paragrafo(marcacao, estilo, bulletText=marcador)
         except ValueError:
             # Rede de proteção: marcação que o reportlab recusa sai como texto simples.
             self._avisar(
                 "o reportlab recusou a marcação deste parágrafo: ele saiu sem negrito, "
                 "itálico nem links"
             )
-            return Paragraph(_RE_MARCA.sub("", marcacao), estilo, bulletText=marcador)
+            return Paragrafo(_RE_MARCA.sub("", marcacao), estilo, bulletText=marcador)
 
     def _paragrafos(self, segmentos, estilo, contexto, marcador: str | None = None, calha=0.0):
         """Elementos de um parágrafo. `marcador` é o símbolo ou o número do item de lista."""
@@ -791,7 +828,7 @@ class Conversor:
             if marcador is not None:
                 # Item que não começa por texto: o marcador vai numa linha só dele.
                 sozinho = self._variante(com_marcador, keepWithNext=1)
-                vazio = Paragraph(ESPACO_SEM_QUEBRA, sozinho, bulletText=marcador)
+                vazio = Paragrafo(ESPACO_SEM_QUEBRA, sozinho, bulletText=marcador)
                 saida.append(self._recuar(vazio, contexto))
                 marcador = None
             if segmento is not None:

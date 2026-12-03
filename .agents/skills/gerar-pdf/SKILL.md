@@ -101,7 +101,8 @@ cobre: gere o PDF dele quando quiser ver como cada parte sai.
   nenhum num PDF. Sintoma: o aviso `o link para ... só funciona dentro do repositório`. Se quem
   lê precisa do endereço, use o endereço completo, com `https://`.
 - **Tabela espremida.** Sintoma: o aviso `não cabe folgada na página` e palavras partidas no
-  meio. Divida a tabela, encurte os textos ou transforme-a em lista.
+  meio. Divida a tabela, encurte os textos ou transforme-a em lista. Com colunas demais para a
+  largura da página, o script não gera nada e diz quantas colunas cabem.
 - **Código com letra diferente em outro leitor.** A fonte do código é a monoespaçada padrão do
   PDF, que cada leitor desenha com a que tiver. O texto é o mesmo, e o desenho pode mudar. Dentro
   de bloco de código, caractere fora do alfabeto latino sai como quadrado: use `--fonte` com um

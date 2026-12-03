@@ -178,15 +178,22 @@ def _data_legivel(valor: str) -> str:
 
 
 def _no_repositorio(caminho: Path) -> str:
-    """O caminho a partir da raiz do repositório git, que é o que o `git lfs pull` compara.
+    """O filtro do `git lfs pull --include` que acha o arquivo, entre aspas duplas no shell.
 
-    Fora de um repositório, devolve só o nome do arquivo.
+    O git lfs compara o filtro com o caminho a partir da raiz do repositório git. Fora de
+    um repositório, vai só o nome do arquivo. O git lfs lê colchetes, chaves, vírgula e
+    barra invertida como padrão, e o shell expande "$" e corta nas aspas. Por isso, o
+    caractere ASCII que não é letra, algarismo, espaço, ponto, hífen, sublinhado ou barra
+    vai como "?", que casa com um caractere qualquer. Fora do ASCII nada muda: o "?" do
+    git lfs casa com um byte só, e não com o travessão ou o "ç", que têm mais de um.
     """
     absoluto = caminho.resolve()
+    filtro = absoluto.name
     for pasta in absoluto.parents:
         if (pasta / ".git").exists():
-            return absoluto.relative_to(pasta).as_posix()
-    return absoluto.name
+            filtro = absoluto.relative_to(pasta).as_posix()
+            break
+    return "".join(c if not c.isascii() or c.isalnum() or c in " ._-/" else "?" for c in filtro)
 
 
 def conferir_arquivo(caminho: Path) -> None:
