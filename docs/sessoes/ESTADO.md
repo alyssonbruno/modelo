@@ -1,6 +1,6 @@
 # Estado do projeto
 
-**Última atualização:** 2026-12-03, na sessão [2026-12-02-01 (fundação do modelo)](2026-12-02-01-fundacao-do-modelo.md)
+**Última atualização:** 2026-12-03, na sessão [2026-12-03-01 (ajustes da integração contínua)](2026-12-03-01-ajustes-da-integracao.md)
 
 Este painel é o retrato de agora. O que cada sessão fez está nos [logs](README.md).
 
@@ -25,7 +25,8 @@ conjunto está pronto para o primeiro merge.
 - As doze skills, com os scripts de PDF.
 - Os contornos para trabalhar sem o uv e sem terminal
   ([`docs/processo/contornos.md`](../processo/contornos.md)).
-- A integração contínua em Linux, macOS e Windows, mais um trabalho sem o uv.
+- A integração contínua em Linux, macOS e Windows, mais um trabalho sem o uv. Os cinco trabalhos
+  passaram no PR da fundação.
 
 ## O que está quebrado ou não foi testado
 
@@ -39,7 +40,7 @@ conjunto está pronto para o primeiro merge.
 - [ ] (responsável) Ligar a proteção do ramo principal no servidor, como diz
   [`proteger-o-ramo-principal.md`](../processo/proteger-o-ramo-principal.md), e anotar a data
   no log da sessão seguinte.
-- [ ] (responsável) Revisar e mesclar o PR da sessão 2026-12-02-01.
+- [ ] (responsável) Revisar e mesclar o PR das sessões 2026-12-02-01 e 2026-12-03-01.
 
 ## Decisões
 
