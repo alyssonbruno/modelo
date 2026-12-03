@@ -123,7 +123,8 @@ coisas são necessárias, corte o canal de saída.
 
 ## 5. Dados que não vão para o serviço de IA nem para o git
 
-O agente recusa enviar a um serviço de IA ou ao git quatro classes de dado:
+O agente recusa enviar dado protegido a um serviço de IA ou ao git. Dado protegido é o de uma
+destas quatro classes:
 
 - **credencial**: senha, chave ou token;
 - **dado pessoal**: o que identifica uma pessoa ou permite identificá-la;
@@ -133,7 +134,9 @@ O agente recusa enviar a um serviço de IA ou ao git quatro classes de dado:
 
 Na dúvida, o dado é tratado como protegido. O agente não decide se há base legal para tratar o
 dado: pergunta à pessoa responsável. O passo a passo da recusa e o resumo da lei de proteção de
-dados estão na skill [`proteger-dados`](../../.agents/skills/proteger-dados/SKILL.md).
+dados estão na skill [`proteger-dados`](../../.agents/skills/proteger-dados/SKILL.md). O porquê
+do varredor local está na
+[ADR 0013](../adr/0013-barrar-dado-protegido-antes-do-servico-de-ia-e-do-git.md).
 
 ### Ler é enviar
 

@@ -179,7 +179,7 @@ def _registrar(arquivo: Path) -> str:
             pdfmetrics.registerFont(TTFont(nome, str(arquivo)))
         except (TTFError, OSError) as erro:
             raise ErroDeUso(
-                f"o reportlab não conseguiu ler a fonte {arquivo}: {erro}. "
+                f"o reportlab não conseguiu ler a fonte {arquivo.as_posix()}: {erro}. "
                 "Indique um arquivo de fonte TrueType (.ttf)."
             ) from erro
     return nome
@@ -227,7 +227,9 @@ def preparar_fontes(arquivo: Path | None = None) -> tuple[Fontes, list[str]]:
         origem = "a que acompanha o reportlab"
     else:
         if not arquivo.is_file():
-            raise ErroDeUso(f"o arquivo de fonte {arquivo} não existe. Confira o caminho.")
+            raise ErroDeUso(
+                f"o arquivo de fonte {arquivo.as_posix()} não existe. Confira o caminho."
+            )
         arquivos = {"normal": arquivo, **_irmas(arquivo)}
         base = _nome_base(arquivo)
         for papel, rotulo in (("negrito", "negrito"), ("italico", "itálico")):
@@ -1029,20 +1031,21 @@ def avisos_de_cobertura(fontes: Fontes, usados: dict[str, set[str]]) -> list[str
 
 
 def _conferir_caminhos(entrada: Path, saida: Path) -> None:
+    nome = saida.as_posix()  # nas mensagens, o caminho vai com barra normal em todo sistema
     if not entrada.is_file():
-        raise ErroDeUso(f"o arquivo de entrada {entrada} não existe. Confira o caminho.")
+        raise ErroDeUso(f"o arquivo de entrada {entrada.as_posix()} não existe. Confira o caminho.")
     if saida.suffix.lower() != ".pdf":
-        raise ErroDeUso(f"a saída precisa terminar em .pdf: {saida}")
+        raise ErroDeUso(f"a saída precisa terminar em .pdf: {nome}")
     if saida.resolve() == entrada.resolve():
         raise ErroDeUso("a saída é o próprio arquivo de entrada: escolha outro nome em --saida.")
     if saida.is_dir():
-        raise ErroDeUso(f"--saida aponta uma pasta: {saida}. Indique o nome do arquivo.")
+        raise ErroDeUso(f"--saida aponta uma pasta: {nome}. Indique o nome do arquivo.")
     if saida.is_file():
         with saida.open("rb") as arquivo:
             comeco = arquivo.read(1024)
         if comeco and b"%PDF-" not in comeco:
             raise ErroDeUso(
-                f"{saida} já existe e não é um PDF: o script não grava por cima. "
+                f"{nome} já existe e não é um PDF: o script não grava por cima. "
                 "Escolha outro nome em --saida."
             )
 
@@ -1060,7 +1063,7 @@ def gerar(
         markdown = entrada.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as erro:
         raise ErroDeUso(
-            f"{entrada} não está em UTF-8 ({erro.reason} no byte {erro.start}). "
+            f"{entrada.as_posix()} não está em UTF-8 ({erro.reason} no byte {erro.start}). "
             "Grave o arquivo em UTF-8 e tente de novo."
         ) from erro
     markdown, linhas_de_yaml = sem_cabecalho_yaml(markdown.replace("\r\n", "\n"))
@@ -1073,7 +1076,7 @@ def gerar(
     conversor = Conversor(fontes, entrada.parent)
     elementos = conversor.converter(markdown)
     if not elementos:
-        raise ErroDeUso(f"{entrada} não tem conteúdo para converter: nada foi gravado.")
+        raise ErroDeUso(f"{entrada.as_posix()} não tem conteúdo para converter: nada foi gravado.")
     avisos += conversor.avisos
     usados = dict(conversor.usados)
     usados.setdefault(fontes.normal, set()).update("0123456789")  # o número da página
@@ -1147,7 +1150,7 @@ def _carregar_ler_pdf():
     caminho = Path(__file__).resolve().parents[2] / "ler-pdf" / "scripts" / "ler_pdf.py"
     if not caminho.is_file():
         raise ErroDeUso(
-            f"--conferir usa o script da skill ler-pdf, que não está em {caminho}. "
+            f"--conferir usa o script da skill ler-pdf, que não está em {caminho.as_posix()}. "
             "Mantenha as duas skills lado a lado ou gere sem --conferir e leia o PDF à parte."
         )
     nome = "_skill_ler_pdf"
@@ -1198,19 +1201,30 @@ def conferir(resultado: Resultado) -> list[str]:
 # --------------------------------------------------------------------------
 
 
-def _saida_em_utf8() -> None:
-    """Faz a saída padrão aceitar qualquer caractere, também no terminal do Windows."""
-    reconfigurar = getattr(sys.stdout, "reconfigure", None)
-    if reconfigurar is not None:
+def saida_segura() -> None:
+    """Ajusta a saída para os acentos não saírem trocados nem derrubarem o script.
+
+    Fora do terminal (num cano, num arquivo, na integração contínua), a saída e
+    os erros vão em UTF-8: em alguns sistemas o padrão seria a página de código
+    antiga. No terminal fica a codificação dele, e o caractere que ele não sabe
+    mostrar vira "?".
+    """
+    for fluxo in (sys.stdout, sys.stderr):
+        if not hasattr(fluxo, "reconfigure"):
+            continue
         with contextlib.suppress(OSError, ValueError):
-            reconfigurar(encoding="utf-8", errors="replace")
+            if fluxo.isatty():
+                fluxo.reconfigure(errors="replace")
+            else:
+                fluxo.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _mostrar(caminho: Path, raiz: Path) -> str:
+    """O caminho relativo à raiz, quando está dentro dela, sempre com barra normal."""
     try:
         return caminho.resolve().relative_to(raiz.resolve()).as_posix()
     except ValueError:
-        return str(caminho)
+        return caminho.as_posix()
 
 
 def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
@@ -1236,7 +1250,7 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     )
     opcoes = analisador.parse_args(argv)
     raiz = Path.cwd() if raiz is None else Path(raiz)
-    _saida_em_utf8()
+    saida_segura()
     entrada = raiz / opcoes.entrada
     saida = raiz / (opcoes.saida or Path(PASTA_DE_SAIDA) / f"{entrada.stem}.pdf")
     fonte = raiz / opcoes.fonte if opcoes.fonte else None

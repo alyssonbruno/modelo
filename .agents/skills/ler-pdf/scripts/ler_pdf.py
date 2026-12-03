@@ -179,18 +179,19 @@ def _data_legivel(valor: str) -> str:
 
 def conferir_arquivo(caminho: Path) -> None:
     """Levanta ErroDeUso, com o que fazer, se o arquivo não for um PDF de verdade."""
+    nome = caminho.as_posix()  # nas mensagens, o caminho vai com barra normal em todo sistema
     if not caminho.exists():
-        raise ErroDeUso(f"o arquivo {caminho} não existe. Confira o caminho e o nome.")
+        raise ErroDeUso(f"o arquivo {nome} não existe. Confira o caminho e o nome.")
     if not caminho.is_file():
-        raise ErroDeUso(f"{caminho} é uma pasta. Indique o arquivo PDF.")
+        raise ErroDeUso(f"{nome} é uma pasta. Indique o arquivo PDF.")
     with caminho.open("rb") as arquivo:
         inicio = arquivo.read(JANELA_DA_MARCA)
     if not inicio:
-        raise ErroDeUso(f"o arquivo {caminho} está vazio. Baixe ou copie o PDF de novo.")
+        raise ErroDeUso(f"o arquivo {nome} está vazio. Baixe ou copie o PDF de novo.")
     if inicio.startswith(MARCA_DE_PONTEIRO):
         raise ErroDeUso(
-            f"{caminho} é só o ponteiro do armazenamento de arquivos grandes do git: o PDF "
-            f'não foi baixado. Rode `git lfs pull --include "{caminho.as_posix()}"` e tente '
+            f"{nome} é só o ponteiro do armazenamento de arquivos grandes do git: o PDF "
+            f'não foi baixado. Rode `git lfs pull --include "{nome}"` e tente '
             "de novo."
         )
     if b"%PDF-" in inicio:
@@ -198,12 +199,12 @@ def conferir_arquivo(caminho: Path) -> None:
     comeco = inicio.lstrip().lower()
     if comeco.startswith((b"<!doctype", b"<html", b"<head", b"<?xml")):
         raise ErroDeUso(
-            f"{caminho} não é um PDF: é uma página da web gravada com esse nome. É comum o "
+            f"{nome} não é um PDF: é uma página da web gravada com esse nome. É comum o "
             "sítio entregar uma página de erro ou de entrada no lugar do arquivo. Baixe o PDF "
             "de novo e confira o que veio."
         )
     raise ErroDeUso(
-        f"{caminho} não é um PDF: não começa por %PDF- (começa por {inicio[:16]!r}). "
+        f"{nome} não é um PDF: não começa por %PDF- (começa por {inicio[:16]!r}). "
         "Confira se é o arquivo certo. Documento de outro formato se exporta para PDF no "
         "programa que o criou."
     )
@@ -257,22 +258,23 @@ def _abrir(caminho: Path):
         from pypdf.errors import DependencyError
     except ImportError as erro:
         raise ErroDeUso(f"falta o pacote pypdf: {INSTALAR}") from erro
+    nome = caminho.as_posix()
     try:
         leitor = PdfReader(caminho)
         com_senha = leitor.is_encrypted and not leitor.decrypt("")
     except DependencyError as erro:
         raise ErroDeUso(
-            f"{caminho} é cifrado, e o pypdf pede outro pacote para abri-lo ({erro}). "
+            f"{nome} é cifrado, e o pypdf pede outro pacote para abri-lo ({erro}). "
             "Peça à pessoa responsável a versão sem proteção."
         ) from erro
     except Exception as erro:  # arquivo corrompido faz o pypdf levantar tipos variados
         raise ErroDeUso(
-            f"o pypdf não conseguiu abrir {caminho}: {erro}. O arquivo pode estar corrompido "
+            f"o pypdf não conseguiu abrir {nome}: {erro}. O arquivo pode estar corrompido "
             "ou incompleto: baixe-o de novo."
         ) from erro
     if com_senha:
         raise ErroDeUso(
-            f"{caminho} é protegido por senha. Peça à pessoa responsável a versão sem senha: "
+            f"{nome} é protegido por senha. Peça à pessoa responsável a versão sem senha: "
             "o script não tenta descobrir senhas."
         )
     return leitor
@@ -322,7 +324,7 @@ def _tabelas_das_paginas(caminho: Path, numeros: list[int]) -> dict[int, tuple]:
                 )
     except Exception as erro:  # o pdfplumber levanta tipos variados diante de PDF incomum
         raise ErroDeUso(
-            f"o pdfplumber não conseguiu ler as tabelas de {caminho}: {erro}. Leia o texto "
+            f"o pdfplumber não conseguiu ler as tabelas de {caminho.as_posix()}: {erro}. Leia "
             "sem --tabelas e confira a tabela na página."
         ) from erro
     return achadas
@@ -346,7 +348,7 @@ def extrair(
         total = len(leitor.pages)
     except Exception as erro:  # a árvore de páginas pode estar quebrada
         raise ErroDeUso(
-            f"o pypdf não conseguiu contar as páginas de {caminho}: {erro}. O arquivo pode "
+            f"o pypdf não conseguiu contar as páginas de {caminho.as_posix()}: {erro}. O arquivo "
             "estar corrompido: baixe-o de novo."
         ) from erro
     numeros = _numeros_pedidos(paginas, total)
@@ -504,29 +506,40 @@ def gravar_texto(caminho: Path, texto: str) -> None:
 
 def _conferir_saida(saida: Path, entrada: Path) -> None:
     """Recusa gravar por cima do PDF ou de um arquivo que este script não gerou."""
+    nome = saida.as_posix()
     if saida.suffix.lower() == ".pdf" or saida.resolve() == entrada.resolve():
         raise ErroDeUso(
-            f"--saida é o arquivo de texto a gravar, e não um PDF: {saida}. "
+            f"--saida é o arquivo de texto a gravar, e não um PDF: {nome}. "
             "Use um nome terminado em .md, de preferência em tmp/."
         )
     if saida.is_dir():
-        raise ErroDeUso(f"--saida aponta uma pasta: {saida}. Indique o nome do arquivo.")
+        raise ErroDeUso(f"--saida aponta uma pasta: {nome}. Indique o nome do arquivo.")
     if saida.is_file():
         with saida.open("rb") as arquivo:
             comeco = arquivo.read(4096)
         if CAMPO_DO_SHA.encode("utf-8") not in comeco:
             raise ErroDeUso(
-                f"{saida} já existe e não foi gerado por este script. Escolha outro nome em "
+                f"{nome} já existe e não foi gerado por este script. Escolha outro nome em "
                 "--saida ou apague o arquivo, se ele não serve mais."
             )
 
 
-def _saida_em_utf8() -> None:
-    """Faz a saída padrão aceitar qualquer caractere, também no terminal do Windows."""
-    reconfigurar = getattr(sys.stdout, "reconfigure", None)
-    if reconfigurar is not None:
+def saida_segura() -> None:
+    """Ajusta a saída para os acentos não saírem trocados nem derrubarem o script.
+
+    Fora do terminal (num cano, num arquivo, na integração contínua), a saída e
+    os erros vão em UTF-8: em alguns sistemas o padrão seria a página de código
+    antiga. No terminal fica a codificação dele, e o caractere que ele não sabe
+    mostrar vira "?".
+    """
+    for fluxo in (sys.stdout, sys.stderr):
+        if not hasattr(fluxo, "reconfigure"):
+            continue
         with contextlib.suppress(OSError, ValueError):
-            reconfigurar(encoding="utf-8", errors="replace")
+            if fluxo.isatty():
+                fluxo.reconfigure(errors="replace")
+            else:
+                fluxo.reconfigure(encoding="utf-8", errors="replace")
 
 
 def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
@@ -545,7 +558,7 @@ def main(argv: list[str] | None = None, raiz: Path | None = None) -> int:
     )
     opcoes = analisador.parse_args(argv)
     raiz = Path.cwd() if raiz is None else Path(raiz)
-    _saida_em_utf8()
+    saida_segura()
 
     try:
         if opcoes.info and (opcoes.paginas or opcoes.tabelas):
