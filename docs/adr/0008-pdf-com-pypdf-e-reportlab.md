@@ -24,9 +24,10 @@ condição tira da mesa várias bibliotecas conhecidas.
   de um jeito em cada sistema. Fica fora do modelo.
 - **Gerar com reportlab, markdown-it-py e um conversor próprio.** Sem programa externo. O
   conversor cobre só o que foi escrito para cobrir. Escolhida.
-- **Gerar com biblioteca de licença copyleft, ou que depende de uma.** Recusada pela licença.
+- **Gerar com biblioteca de licença GPL, AGPL ou LGPL, ou que depende de uma.** Recusada pela
+  licença.
 - **Gerar com conversor que chama um programa externo.** Recusada: a instalação muda de sistema
-  para sistema, e os conferidos têm licença copyleft.
+  para sistema, e os programas externos conferidos têm licença LGPL.
 - **Gerar com compilador de tipografia.** Tem tipografia melhor e hifenização em português. Não
   lê Markdown, e pediria outro conversor. Recusada como caminho principal.
 - **Gerar por impressão de navegador.** Exige um navegador instalado, que é programa externo.
@@ -35,7 +36,8 @@ condição tira da mesa várias bibliotecas conhecidas.
 ## Decisão
 
 - **Ler:** pypdf, pelo script da skill [`ler-pdf`](../../.agents/skills/ler-pdf/SKILL.md). O
-  pdfplumber entra só para tabelas, num grupo opcional de dependências.
+  pdfplumber entra só para tabelas, num grupo opcional de dependências. Com ele vem o pypdfium2,
+  que a skill usa para mostrar uma página como imagem.
 - **Gerar:** reportlab e markdown-it-py, pelo conversor da skill
   [`gerar-pdf`](../../.agents/skills/gerar-pdf/SKILL.md). O Markdown é a fonte. O PDF é
   derivado e não se versiona.
@@ -47,8 +49,8 @@ condição tira da mesa várias bibliotecas conhecidas.
 - A tipografia é simples, sem hifenização.
 - PDF digitalizado não é lido: o leitor avisa que a página não tem texto.
 - Texto em colunas e tabela sem borda podem sair embaralhados na leitura.
-- O pacote instalado do reportlab traz um arquivo de fonte sob GPL, que o modelo não usa. A
-  ressalva está na ADR 0007.
+- O pacote instalado do reportlab traz um arquivo de fonte sob GPL, que o modelo não usa, e o
+  pypdfium2 embute bibliotecas com licenças próprias. As duas ressalvas estão na ADR 0007.
 
 ## Referências
 

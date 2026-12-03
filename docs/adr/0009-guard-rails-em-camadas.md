@@ -1,9 +1,9 @@
 # ADR 0009: Guard rails em camadas
 
-- **Status:** Proposta
+- **Status:** Aceita
 - **Data:** 2026-12-02
 - **Sessão:** [2026-12-02-01](../sessoes/2026-12-02-01-fundacao-do-modelo.md)
-- **Quem decidiu:** o agente, como proposta à espera do aceite da pessoa responsável
+- **Quem decidiu:** a pessoa responsável, que aceitou a proposta do agente em resposta à pergunta da sessão; a pergunta e a resposta estão no log
 
 ## Contexto
 
@@ -13,7 +13,7 @@ o ramo principal, expor um segredo. O outro é a instrução escondida num conte
 agente pode seguir como se fosse pedido. Nos projetos anteriores do autor do modelo, a trava de
 comandos era presa a uma ferramenta e barrava texto legítimo, os ganchos faltavam num ambiente,
 e não havia regra geral para conteúdo externo. O prompt inicial pediu guard rails. A escolha das
-sete camadas é proposta desta sessão.
+sete camadas foi proposta do agente nesta sessão.
 
 ## Opções consideradas
 
@@ -21,7 +21,7 @@ sete camadas é proposta desta sessão.
 - **Só a regra do servidor.** O agente não a contorna. Não evita a perda de trabalho local.
 - **Travas de uma ferramenta de IA.** Bloqueiam antes de o comando rodar. Prendem o modelo a ela.
 - **Camadas neutras, da regra escrita à regra do servidor.** Cada camada pega o que a anterior
-  deixou passar. Pede manutenção de todas. Proposta.
+  deixou passar. Pede manutenção de todas. Escolhida.
 
 ## Decisão
 

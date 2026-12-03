@@ -1,9 +1,9 @@
 # ADR 0013: Barrar dado protegido antes do serviço de IA e do git
 
-- **Status:** Proposta
+- **Status:** Aceita
 - **Data:** 2026-12-03
 - **Sessão:** [2026-12-02-01](../sessoes/2026-12-02-01-fundacao-do-modelo.md)
-- **Quem decidiu:** a pessoa responsável pediu a skill e a recusa durante a sessão (o pedido está no log, em "Pedidos"); o desenho com varredor local e dois níveis é proposta do agente, à espera de aceite
+- **Quem decidiu:** a pessoa responsável pediu a skill e a recusa durante a sessão (o pedido está no log, em "Pedidos"); o desenho com varredor local e dois níveis é proposta do agente, que ela aceitou em resposta à pergunta da sessão; a resposta está no log
 
 ## Contexto
 
@@ -29,7 +29,7 @@ anterior, em que a pessoa entrega um arquivo à sessão e o agente o abre.
 - **Proibir a leitura de todo arquivo entregue sem autorização expressa.** É o mais seguro e
   torna o trabalho inviável: a pessoa passaria a autorizar tudo sem olhar.
 - **Um varredor local, antes da leitura.** Nada sai da máquina. Enxerga só padrões e termos: não
-  vê nome próprio, contexto nem imagem.
+  vê nome próprio, contexto nem imagem. Escolhida.
 
 ## Decisão
 

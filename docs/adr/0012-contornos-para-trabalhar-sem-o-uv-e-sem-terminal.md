@@ -1,9 +1,9 @@
 # ADR 0012: Contornos para trabalhar sem o uv e sem terminal
 
-- **Status:** Proposta
+- **Status:** Aceita
 - **Data:** 2026-12-02
 - **Sessão:** [2026-12-02-01](../sessoes/2026-12-02-01-fundacao-do-modelo.md)
-- **Quem decidiu:** a pessoa responsável pediu o contorno durante a sessão (o pedido está no log, em "Pedidos"); o desenho em três degraus é proposta do agente, à espera de aceite
+- **Quem decidiu:** a pessoa responsável pediu o contorno durante a sessão (o pedido está no log, em "Pedidos"); o desenho em três degraus é proposta do agente, que ela aceitou em resposta à pergunta da sessão; a resposta está no log
 
 ## Contexto
 
@@ -25,7 +25,7 @@ as verificações, que são o que este modelo existe para garantir.
 - **Empacotar o ambiente num contêiner.** É reproduzível, mas pede ainda mais do ambiente do que
   o uv pede.
 - **Degraus de contorno sobre o mesmo formato de arquivos.** O caminho padrão não muda, e quem
-  não o alcança desce um degrau sem sair do processo.
+  não o alcança desce um degrau sem sair do processo. Escolhida.
 
 ## Decisão
 
@@ -44,7 +44,7 @@ Para os degraus valerem de verdade:
 - as ferramentas de `tools/` importam só a biblioteca padrão do Python, e um teste confere isso;
 - os arquivos `requirements.txt` e `requirements-dev.txt` são gerados do `uv.lock` por
   `tools/requisitos.py`, e a verificação `requisitos` reprova quando eles divergem;
-- os ganchos do git não chamam o uv;
+- os ganchos do git são próprios, rodam só com a biblioteca padrão e não pedem o uv nem a rede;
 - a integração contínua tem um trabalho que roda os testes e as verificações sem o uv;
 - o log registra o degrau usado e, em "Não verificado", o que não rodou.
 
