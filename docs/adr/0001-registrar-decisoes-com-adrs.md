@@ -3,9 +3,9 @@
 - **Status:** Aceita
 - **Data:** 2026-12-02
 - **Sessão:** [2026-12-02-01](../sessoes/2026-12-02-01-fundacao-do-modelo.md)
-- **Quem decidiu:** a pessoa responsável, no prompt inicial da sessão, que pediu a estrutura de
-  skills, ADRs e logs de sessão que ela já usa, a skill de uv e nada específico de uma
-  ferramenta de IA
+- **Quem decidiu:** a pessoa responsável, no prompt inicial da sessão. O prompt pediu a estrutura
+  de skills, de ADRs e de logs de sessão que ela já usa e uma skill de uv, sem nada específico de
+  uma ferramenta de IA
 
 ## Contexto
 
