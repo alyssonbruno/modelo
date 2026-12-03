@@ -241,6 +241,9 @@ para calar uma regra por comodidade.
 
 ## 8. Ligar a guarda de comandos a uma ferramenta
 
+Esta seção fala à pessoa responsável, que prepara a ferramenta do agente. O agente não liga nem
+desliga a própria guarda sem pedido expresso (seção 6).
+
 A guarda avalia um comando sem executá-lo. Ela só protege se a ferramenta do agente a chamar
 antes de cada comando. Nas ferramentas com gancho de pré-execução, configure o gancho para:
 

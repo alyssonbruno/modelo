@@ -457,7 +457,7 @@ def test_situacao_e_encerrar_fora_de_repositorio_git(
     )
     assert sessao.main(["situacao"], raiz=tmp_path) == 0
     saida = capsys.readouterr().out
-    assert f"ramo: {RAMO} (o ramo atual é `nenhum`)" in saida
+    assert f"ramo: {RAMO} (você não está em nenhum ramo)" in saida
     assert "Nada falta" in saida
     assert sessao.main(["encerrar", "--rapido"], raiz=tmp_path) == 2
     assert "não é um repositório git" in capsys.readouterr().err

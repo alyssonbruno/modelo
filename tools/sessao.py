@@ -20,7 +20,7 @@ O que faz:
               falha, não altera nenhum arquivo.
 
 Os dois comandos que gravam exigem um repositório git. `abrir` exige a árvore sem
-alterações por commitar. Nenhum deles envia o ramo: enviar é passo de quem roda.
+alterações fora de commit. Nenhum deles envia o ramo: enviar é passo de quem roda.
 
 As regras da sessão estão na ADR 0002
 (docs/adr/0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md) e o passo a
@@ -368,9 +368,10 @@ def abrir(opcoes: argparse.Namespace, raiz: Path) -> int:
             "encerre-a no ramo dela"
         )
     if not opcoes.ramo_atual and partida not in protegidos:
+        origem = f"`{partida}`" if partida else "um commit solto, sem ramo"
         _aviso(
-            f"a sessão parte de `{partida or 'um commit solto'}`. Em geral se parte do ramo "
-            f"principal atualizado ({', '.join(protegidos)})"
+            f"a sessão parte de {origem}. Em geral se parte do ramo principal atualizado "
+            f"({', '.join(protegidos)})"
         )
 
     arquivos = [caminho.as_posix(), INDICE_ADR, INDICE_SESSOES]
@@ -568,7 +569,8 @@ def situacao(raiz: Path) -> int:
     if do_log == ramo:
         print(f"  ramo: {do_log}")
     else:
-        print(f"  ramo: {do_log} (o ramo atual é `{ramo or 'nenhum'}`)")
+        atual = f"o ramo atual é `{ramo}`" if ramo else "você não está em nenhum ramo"
+        print(f"  ramo: {do_log} ({atual})")
     print(f"  log:  {log.caminho.as_posix()}")
     falhas = pendencias(raiz, log) if eh_repositorio_git(raiz) else _falhas_do_log(log)
     if not falhas:

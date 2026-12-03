@@ -17,7 +17,7 @@ Os ramos protegidos e os tipos de commit moram em [tool.modelo] do
 pyproject.toml. A verificação `commits` (tools/verificacoes/commits.py) aplica
 as mesmas regras de mensagem aos commits de um ramo, na integração contínua.
 
-Limites: gancho local só vale no clone em que foi instalado, e quem commita com
+Limites: gancho local só vale no clone em que foi instalado, e quem faz o commit com
 `--no-verify` o pula. Chamado pelo pre-commit, o gancho de envio só recebe a
 primeira referência do envio e não é chamado quando o envio só remove ramos. A
 fronteira é a regra do servidor (docs/processo/proteger-o-ramo-principal.md).
@@ -80,7 +80,7 @@ def _lista(config: Mapping[str, object], chave: str) -> list[str]:
 
 
 def problema_do_ramo(ramo: str, config: Mapping[str, object], tem_commits: bool) -> str | None:
-    """Diz por que não se commita no ramo, ou None se o commit pode seguir.
+    """Diz por que o ramo não recebe o commit, ou None se o commit pode seguir.
 
     Num repositório ainda sem commits o ramo protegido aceita o primeiro: é o
     commit de quem acabou de criar o repositório.
