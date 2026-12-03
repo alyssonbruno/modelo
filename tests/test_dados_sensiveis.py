@@ -1603,3 +1603,11 @@ def test_pdf_com_pagina_sem_texto_diz_quais_paginas(tmp_path, capsys):
     )
     assert varredor.main(["--so-achados", str(uma)], raiz=RAIZ) == 1
     assert "  lido só em parte: 1 arquivo" in capsys.readouterr().out
+
+
+def test_dominio_de_exemplo_escrito_como_texto_vale_como_lista_de_um_item(tmp_path: Path) -> None:
+    """`dominios_de_exemplo = "example.com"` vale como a lista com esse domínio só."""
+    regras = varredor.carregar_regras(tmp_path, {"dominios_de_exemplo": "Example.com"})
+    assert regras.dominios_de_exemplo == ("example.com",)
+    with pytest.raises(varredor.ErroDeUso):
+        varredor.carregar_regras(tmp_path, {"dominios_de_exemplo": 7})

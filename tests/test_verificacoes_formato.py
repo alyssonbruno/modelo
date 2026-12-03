@@ -8,6 +8,7 @@ fim, as cinco rodam sobre o repositório de verdade (`RAIZ`), só para leitura.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from tools import verificar as executor
 from tools.comum import (
     ARQUIVO_ESTADO,
     ARQUIVO_INSTRUCOES,
+    PADROES,
     PASTA_SKILLS,
     REPROVOU,
     Achado,
@@ -164,11 +166,13 @@ def _com_configuracao(raiz: Path, linhas: str) -> list[Achado]:
 @pytest.mark.parametrize(
     ("linha", "trecho"),
     [
-        ('ramos_protegidos = "main"', "uma lista de textos"),
         ("ramos_protegidos = [1, 2]", "uma lista de textos"),
-        ('tipos_de_commit = "feat"', "uma lista de textos"),
+        ("tipos_de_commit = 7", "uma lista de textos"),
+        ("pastas_de_trabalho = true", "uma lista de textos"),
+        ('pastas_descartaveis = [".venv", 1]', "uma lista de textos"),
         ("comandos_de_mesclar = false", "uma lista de textos"),
         ("marcas_que_desligam_a_ci = 0", "uma lista de textos"),
+        ("dominios_de_exemplo = 7", "uma lista de textos"),
         ('commit_primeira_linha_max = "100"', "um número inteiro maior que zero"),
         ("estado_max_linhas = true", "um número inteiro maior que zero"),
         ("arquivo_grande_max_kb = 0", "um número inteiro maior que zero"),
@@ -198,6 +202,28 @@ def test_estrutura_aceita_a_configuracao_com_os_tipos_certos(completo: Path) -> 
         'chave_de_outro_repositorio = {qualquer = "coisa"}\n'
     )
     assert _com_configuracao(completo, linhas) == []
+
+
+def test_estrutura_aceita_texto_como_lista_de_um_item(completo: Path) -> None:
+    """A mesma regra das ferramentas (`lista_de_textos`): o texto vale como lista de um item."""
+    linhas = 'ramos_protegidos = "main"\ntipos_de_commit = "feat"\npastas_de_trabalho = "tmp"\n'
+    assert _com_configuracao(completo, linhas) == []
+
+
+def test_aceitam_texto_so_as_listas_que_as_ferramentas_leem_por_lista_de_textos() -> None:
+    """Na lista lida de outro jeito, o texto vira uma letra por item (`dominios_de_exemplo`).
+
+    Se a ferramenta passar a ler a chave por `lista_de_textos`, a chave entra em
+    `LISTAS_QUE_ACEITAM_TEXTO`, e este teste avisa.
+    """
+    padrao = re.compile(r'lista_de_textos\(\s*[^,()]+,\s*"([a-z_]+)"')
+    lidas = {
+        chave
+        for arquivo in (RAIZ / "tools").rglob("*.py")
+        for chave in padrao.findall(arquivo.read_text(encoding="utf-8"))
+    }
+    listas = {chave for chave, valor in PADROES.items() if isinstance(valor, list | tuple)}
+    assert lidas & listas == estrutura.LISTAS_QUE_ACEITAM_TEXTO
 
 
 def test_a_configuracao_do_repositorio_de_verdade_tem_os_tipos_certos() -> None:
@@ -392,6 +418,39 @@ NA_RAIZ = {"docs", "tools", ".agents", "AGENTS.md", "pyproject.toml"}
 )
 def test_caminho_citado(trecho: str, esperado: tuple[str, bool] | None) -> None:
     assert instrucoes.caminho_citado(trecho, NA_RAIZ) == esperado
+
+
+def test_instrucoes_nao_cobra_pasta_de_trabalho(com_instrucoes: Path) -> None:
+    """`tmp/` saiu de `pastas_descartaveis`, mas continua fora do git: o caminho vale."""
+    escrever(com_instrucoes, "pyproject.toml", '[tool.modelo]\npastas_de_trabalho = ["tmp"]\n')
+    texto = INSTRUCOES + "\nA entrega chega em `tmp/entrada.pdf`.\n"
+    escrever(com_instrucoes, ARQUIVO_INSTRUCOES, texto)
+    assert instrucoes.verificar(Contexto(raiz=com_instrucoes)) == []
+    escrever(com_instrucoes, "pyproject.toml", "[tool.modelo]\npastas_de_trabalho = []\n")
+    achados = reprovacoes(instrucoes.verificar(Contexto(raiz=com_instrucoes)), "instrucoes")
+    assert [a.mensagem.split("`")[1] for a in achados] == ["tmp/entrada.pdf"]
+
+
+@pytest.mark.parametrize(
+    "linha",
+    [
+        "pastas_de_trabalho = 7",
+        "pastas_descartaveis = [1]",
+        'instrucoes_max_bytes = "muito"',
+        "instrucoes_max_colunas = [160]",
+    ],
+)
+def test_instrucoes_com_a_chave_do_tipo_errado_segue_com_o_valor_de_fabrica(
+    com_instrucoes: Path, linha: str
+) -> None:
+    """A `estrutura` aponta a chave. A `instrucoes` não sai como "quebrou", que manda mexer
+    no código: confere com o valor de fábrica."""
+    escrever(com_instrucoes, "pyproject.toml", f"[tool.modelo]\n{linha}\n")
+    texto = INSTRUCOES + "\nA entrega chega em `tmp/entrada.pdf`.\n"
+    escrever(com_instrucoes, ARQUIVO_INSTRUCOES, texto)
+    assert instrucoes.verificar(Contexto(raiz=com_instrucoes)) == []
+    ((_nome, _descricao, achados),), _puladas = executor.rodar(com_instrucoes, so=["instrucoes"])
+    assert not any("quebrou" in achado.mensagem for achado in achados)
 
 
 def test_instrucoes_nao_cobra_pasta_descartavel(com_instrucoes: Path) -> None:

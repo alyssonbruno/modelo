@@ -173,6 +173,7 @@ from tools.comum import (
     eh_repositorio_git,
     git,
     ler_excecoes,
+    lista_de_textos,
 )
 
 # --------------------------------------------------------------------------
@@ -687,7 +688,7 @@ def carregar_regras(raiz: Path = RAIZ, config: dict[str, object] | None = None) 
     """Regras de um repositório: `dominios_de_exemplo` da configuração e a lista de termos."""
     config = config if config is not None else configuracao(raiz)
     termos, problemas = ler_termos(raiz / ARQUIVO_DE_TERMOS)
-    return Regras(list(config.get("dominios_de_exemplo") or []), termos, problemas)
+    return Regras(lista_de_textos(config, "dominios_de_exemplo"), termos, problemas)
 
 
 def regras_conferidas(raiz: Path = RAIZ) -> Regras:

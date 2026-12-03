@@ -20,7 +20,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -71,6 +70,8 @@ def esperados(raiz: Path = RAIZ) -> dict[str, dict[str, set[str]]]:
     arquivo = raiz / ARQUIVO_LOCK
     if not arquivo.is_file():
         raise ErroDeUso(f"não achei o {ARQUIVO_LOCK}: rode `uv lock`")
+    import tomllib  # depois do tools.comum, que confere a versão do Python
+
     dados = tomllib.loads(arquivo.read_text(encoding="utf-8"))
     pacotes = dados.get("package", [])
     versoes: dict[str, set[str]] = {}

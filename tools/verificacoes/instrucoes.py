@@ -19,8 +19,13 @@ curinga nem marcador de preenchimento (`<nome>`, `*`, `AAAA`, `NNNN`) e termina
 numa das `EXTENSOES` ou começa por uma pasta que existe na raiz. Um nome sem
 pasta (`ESTADO.md`) vale se algum arquivo do repositório tem esse nome. Não são
 conferidos: comandos, blocos de código, comentários HTML, caminhos dentro de
-`pastas_descartaveis` (ficam fora do git) e nomes com "/" que não começam por
-uma pasta do repositório (`origin/main`, o prefixo do ramo de sessão).
+`pastas_descartaveis` e de `pastas_de_trabalho` (ficam fora do git) e nomes com
+"/" que não começam por uma pasta do repositório (`origin/main`, o prefixo do
+ramo de sessão).
+
+Chave de `[tool.modelo]` com o tipo errado vale aqui o valor de fábrica
+(`PADROES`): a verificação `estrutura` reprova a chave e diz o conserto, e esta
+segue conferindo o arquivo.
 
 Exceções em tools/excecoes/instrucoes.txt (chave: o caminho, como está entre as
 crases), para o arquivo que só nasce no primeiro uso.
@@ -34,13 +39,16 @@ from pathlib import PurePosixPath
 
 from tools.comum import (
     ARQUIVO_INSTRUCOES,
+    PADROES,
     PASTA_SKILLS,
     REPROVOU,
     Achado,
     Contexto,
+    ErroDeUso,
     alvo_local,
     linhas_fora_de_codigo,
     links_markdown,
+    lista_de_textos,
     sem_comentarios,
 )
 from tools.verificacoes.skills import ARQUIVO_DA_SKILL, pastas_de_skill
@@ -136,10 +144,26 @@ def _reprovou(mensagem: str, conserto: str, linha: int | None = None) -> Achado:
     )
 
 
+def _lista(config: dict[str, object], chave: str) -> list[str]:
+    """A lista de textos da chave; no tipo errado, a de fábrica (a `estrutura` aponta a chave)."""
+    try:
+        return lista_de_textos(config, chave)
+    except ErroDeUso:
+        return lista_de_textos(PADROES, chave)
+
+
+def _teto(config: dict[str, object], chave: str) -> int:
+    """O inteiro maior que zero da chave; no tipo errado, o de fábrica (a `estrutura` aponta)."""
+    valor = config.get(chave)
+    if isinstance(valor, int) and not isinstance(valor, bool) and valor > 0:
+        return valor
+    return int(str(PADROES[chave]))
+
+
 def _tamanho(texto: str, config: dict[str, object]) -> list[Achado]:
     achados = []
-    max_bytes = int(str(config["instrucoes_max_bytes"]))
-    max_colunas = int(str(config["instrucoes_max_colunas"]))
+    max_bytes = _teto(config, "instrucoes_max_bytes")
+    max_colunas = _teto(config, "instrucoes_max_colunas")
     tamanho = len(texto.encode("utf-8"))
     if tamanho > max_bytes:
         achados.append(
@@ -203,7 +227,10 @@ def _caminhos(ctx: Contexto, texto: str, arquivos: set[str]) -> list[Achado]:
     pastas = {pai.as_posix() for caminho in ctx.arquivos() for pai in caminho.parents}
     nomes = {posixpath.basename(arquivo) for arquivo in arquivos}
     na_raiz = {arquivo.split("/", 1)[0] for arquivo in arquivos}
-    descartaveis = set(ctx.config["pastas_descartaveis"])
+    fora_do_git = {
+        *_lista(ctx.config, "pastas_descartaveis"),
+        *_lista(ctx.config, "pastas_de_trabalho"),
+    }
     excecoes = ctx.excecoes(NOME)
     achados = []
     for linha, trecho in _trechos_entre_crases(texto):
@@ -211,7 +238,7 @@ def _caminhos(ctx: Contexto, texto: str, arquivos: set[str]) -> list[Achado]:
         if citado is None or trecho in excecoes:
             continue
         caminho, com_pasta = citado
-        if caminho.split("/", 1)[0] in descartaveis:
+        if caminho.split("/", 1)[0] in fora_do_git:
             continue
         existe = (caminho in arquivos or caminho in pastas) if com_pasta else caminho in nomes
         if existe:

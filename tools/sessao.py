@@ -72,6 +72,7 @@ from tools.comum import (
     gravar_texto,
     hoje,
     ler_texto,
+    lista_de_textos,
     logs_de_sessao,
     ramo_atual,
     secoes,
@@ -85,6 +86,9 @@ SECAO_EM_ANDAMENTO = "Em andamento"
 NADA_EM_ANDAMENTO = "Nada."
 LINHA_DO_ESTADO = "**Última atualização:**"
 SEM_LOG_ANTERIOR = "nenhum (primeira sessão)"
+# Tipos dos commits que a ferramenta faz: têm de estar em `tipos_de_commit`.
+TIPO_DA_ABERTURA = "docs"
+TIPO_DO_ENCERRAMENTO = "chore"
 COMO_INSTALAR = "rode `uv sync` ou `python -m pip install -r requirements-dev.txt`"
 RE_CAMPO_DO_MODELO = re.compile(r"\{\{([^{}\n]*)\}\}")
 
@@ -133,14 +137,6 @@ def _aviso(texto: str) -> None:
     print(f"aviso: {texto}", file=sys.stderr)
 
 
-def _lista(config: dict[str, object], chave: str) -> list[str]:
-    """Lista de textos de [tool.modelo], com a mesma leitura dos ganchos.
-
-    Um texto sozinho vale como lista de um item, e outro tipo é erro de uso.
-    """
-    return ganchos.lista_de_textos(config, chave)
-
-
 def _rodar_modulo(raiz: Path, modulo: str, *args: str) -> tuple[int | None, str]:
     """Roda `python -m modulo args` na raiz. Devolve (código, saída).
 
@@ -181,6 +177,23 @@ def _alteracoes(raiz: Path) -> list[str]:
                 caminhos.add(entradas[indice])
             indice += 1
     return sorted(caminhos)
+
+
+def _conferir_o_tipo(config: dict[str, object], tipo: str, comando: str) -> None:
+    """Recusa, com erro de uso, o commit cujo tipo `tipos_de_commit` não aceita.
+
+    Roda antes de a ferramenta gravar qualquer arquivo: o gancho de mensagem e a
+    verificação `commits` recusariam o commit no fim, com a sessão pela metade.
+    """
+    tipos = lista_de_textos(config, "tipos_de_commit")
+    if tipo not in tipos:
+        aceitos = ", ".join(f"`{aceito}`" for aceito in tipos) or "nenhum"
+        raise ErroDeUso(
+            f"o commit que `{comando}` faz é do tipo `{tipo}`, e `tipos_de_commit`, em "
+            f"[tool.modelo] do pyproject.toml, não o tem (aceita {aceitos}). Nada foi gravado. "
+            f"Acrescente `{tipo}` a `tipos_de_commit`, ou rode com --sem-commit e faça o commit "
+            "com um tipo da lista"
+        )
 
 
 def _commit(raiz: Path, arquivos: list[str], assunto: str, identificador: str) -> None:
@@ -319,7 +332,9 @@ def abrir(opcoes: argparse.Namespace, raiz: Path) -> int:
         )
 
     config = configuracao(raiz)
-    protegidos = _lista(config, "ramos_protegidos")
+    protegidos = lista_de_textos(config, "ramos_protegidos")
+    if not opcoes.sem_commit:
+        _conferir_o_tipo(config, TIPO_DA_ABERTURA, "abrir")
     prefixo = str(config["prefixo_do_ramo_de_sessao"])
     data = hoje().isoformat()
     identificador = f"{data}-{_proximo_numero(raiz, data, prefixo):02d}"
@@ -385,7 +400,7 @@ def abrir(opcoes: argparse.Namespace, raiz: Path) -> int:
             _commit(
                 raiz,
                 arquivos,
-                f"docs(sessao): abre a sessão {identificador} ({tema})",
+                f"{TIPO_DA_ABERTURA}(sessao): abre a sessão {identificador} ({tema})",
                 identificador,
             )
         except ErroDeUso as erro:
@@ -501,7 +516,7 @@ def base_de_comparacao(raiz: Path) -> str | None:
     a base: as mensagens dos commits da sessão e a regra de que ADR aceita não se
     edita. Sem remoto, devolve None, e essas duas ficam para a integração contínua.
     """
-    for ramo in _lista(configuracao(raiz), "ramos_protegidos"):
+    for ramo in lista_de_textos(configuracao(raiz), "ramos_protegidos"):
         referencia = f"refs/remotes/origin/{ramo}"
         if git("rev-parse", "--verify", "--quiet", referencia, raiz=raiz, conferir=False):
             return f"origin/{ramo}"
@@ -594,7 +609,8 @@ def encerrar(opcoes: argparse.Namespace, raiz: Path) -> int:
     if not eh_repositorio_git(raiz):
         raise ErroDeUso("esta pasta não é um repositório git: não há sessão para encerrar")
     log = _achar_sessao(raiz)
-    protegidos = _lista(configuracao(raiz), "ramos_protegidos")
+    config = configuracao(raiz)
+    protegidos = lista_de_textos(config, "ramos_protegidos")
     ramo = ramo_atual(raiz)
     do_log = log.campos.get("Ramo", "").strip("`")
     if not ramo:
@@ -604,6 +620,8 @@ def encerrar(opcoes: argparse.Namespace, raiz: Path) -> int:
             f"`{ramo}` é ramo protegido e não recebe commit: entre no ramo da sessão "
             f"(`{do_log}`) e rode de novo"
         )
+    if not opcoes.sem_commit:
+        _conferir_o_tipo(config, TIPO_DO_ENCERRAMENTO, "encerrar")
     if do_log != ramo:
         _aviso(f"o log da sessão {log.id} cita o ramo `{do_log}`, e o ramo atual é `{ramo}`")
     indices.gerar(raiz, conferir=True)  # recusa antes de gravar se o índice não puder ser refeito
@@ -643,7 +661,7 @@ def encerrar(opcoes: argparse.Namespace, raiz: Path) -> int:
         )
         return 1
 
-    assunto = f"chore(sessao): encerra a sessão {log.id}"
+    assunto = f"{TIPO_DO_ENCERRAMENTO}(sessao): encerra a sessão {log.id}"
     if opcoes.sem_commit:
         print(f"Log da sessão {log.id} encerrado e índices refeitos, sem commit. Para registrar:")
         print(f"  git add -- {' '.join(arquivos)}")

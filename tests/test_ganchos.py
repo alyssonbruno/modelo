@@ -26,7 +26,6 @@ from tools.ganchos import (
     MARCAS_QUE_DESLIGAM_A_CI,
     PRIMEIRA_LINHA_MAX,
     linhas_da_mensagem,
-    lista_de_textos,
     problema_do_merge,
     problema_do_ramo,
     problemas_da_mensagem,
@@ -94,12 +93,6 @@ def test_chave_com_o_tipo_errado_e_erro_e_nao_protecao_desligada(valor: object) 
     ):
         with pytest.raises(ErroDeUso, match="lista de textos"):
             chamada()
-
-
-def test_lista_de_textos_usa_o_padrao_so_quando_a_chave_falta() -> None:
-    assert lista_de_textos({}, "x", ("a", "b")) == ["a", "b"]
-    assert lista_de_textos({"x": []}, "x", ("a",)) == []
-    assert lista_de_textos({"x": ("a",)}, "x") == ["a"]
 
 
 def test_merge_em_ramo_protegido_e_recusado_com_o_conserto() -> None:

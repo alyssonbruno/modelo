@@ -9,7 +9,8 @@ import pytest
 
 from tests.conftest import escrever, git
 from tools import adr, indices, sessao
-from tools.comum import INDICE_ADR, MARCADOR, MODELO_ADR, adrs, configuracao
+from tools.comum import INDICE_ADR, MARCADOR, MODELO_ADR, Contexto, adrs, configuracao
+from tools.verificacoes import adrs as verificacao_adrs
 
 HOJE = "2026-01-15"
 
@@ -180,6 +181,40 @@ def test_aceitar_troca_o_status_e_o_indice(
         encoding="utf-8"
     )
     assert indices.gerar(modelo, conferir=True) == []
+
+
+def test_aceitar_com_dois_status_le_e_troca_a_mesma_linha(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """O status que a ferramenta lê é o da linha que ela troca: a primeira."""
+    arquivo = nova(modelo, "Decisão", capsys)
+    preencher(arquivo)
+    texto = arquivo.read_text(encoding="utf-8")
+    escrever(
+        modelo,
+        f"docs/adr/{arquivo.name}",
+        texto.replace("- **Status:** Proposta\n", "- **Status:** Proposta\n- **Status:** Aceita\n"),
+    )
+    assert adr.main(["aceitar", "1"], raiz=modelo) == 0
+    capsys.readouterr()
+    assert status(arquivo) == "Aceita"
+    assert adrs(modelo)[0].campos["Status"] == "Aceita"
+
+
+def test_verificacao_reprova_campo_repetido_no_cabecalho(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arquivo = aceita(modelo, "Decisão", capsys)
+    assert verificacao_adrs.verificar(Contexto(raiz=modelo)) == []
+    texto = arquivo.read_text(encoding="utf-8")
+    texto = texto.replace(
+        "- **Status:** Aceita\n", "- **Status:** Aceita\n- **Status:** Proposta\n"
+    )
+    escrever(modelo, f"docs/adr/{arquivo.name}", texto + "\n- **Status:** citado no corpo\n")
+    (achado,) = verificacao_adrs.verificar(Contexto(raiz=modelo))
+    assert achado.arquivo == f"docs/adr/{arquivo.name}" and achado.linha == 4
+    assert "`Status`" in achado.mensagem and "linhas 3 e 4" in achado.mensagem
+    assert "uma linha só" in achado.conserto
 
 
 def test_aceitar_so_vale_para_proposta(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:

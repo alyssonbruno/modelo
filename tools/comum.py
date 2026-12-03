@@ -6,7 +6,9 @@ a leitura dos logs de sessão e das ADRs, e o contrato das verificações
 que cada regra de formato exista num lugar só.
 
 Roda só com a biblioteca padrão do Python, para as ferramentas de processo
-funcionarem onde o uv não está disponível (docs/processo/contornos.md). Se o
+funcionarem onde o uv não está disponível (docs/processo/contornos.md). Num
+Python mais velho que o `requires-python` do pyproject.toml (sem o `tomllib`),
+sai com uma linha que diz a versão exigida, e não com um rastro. Se o
 PyYAML estiver instalado, é ele que lê os cabeçalhos YAML; senão, um leitor
 simples cobre o que os cabeçalhos das skills usam.
 """
@@ -19,11 +21,29 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # o `tomllib` só existe a partir do Python 3.11
+    _PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    _EXIGIDA = re.search(
+        r'^requires-python\s*=\s*"([^"]+)"',
+        _PYPROJECT.read_text(encoding="utf-8") if _PYPROJECT.is_file() else "",
+        re.M,
+    )
+    print(
+        f"erro: as ferramentas de tools/ pedem o Python "
+        f"{_EXIGIDA[1] if _EXIGIDA else '>=3.11'} (`requires-python`, no pyproject.toml), e "
+        f"este é o {sys.version.split()[0]}. Rode com um Python dessa versão (o uv instala um: "
+        "`uv run python ...`) ou siga docs/processo/contornos.md",
+        file=sys.stderr,
+    )
+    sys.exit(2)
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -37,6 +57,15 @@ PADROES: dict[str, object] = {
     "skill_max_linhas": 500,
     "adr_slug_max": 60,
     "commit_primeira_linha_max": 100,
+    "marcas_que_desligam_a_ci": [
+        "[skip ci]",
+        "[ci skip]",
+        "[no ci]",
+        "[skip actions]",
+        "[actions skip]",
+        "skip-checks:",
+    ],
+    "arquivo_grande_max_kb": 500,
     "tipos_de_commit": [
         "feat",
         "fix",
@@ -63,12 +92,17 @@ PADROES: dict[str, object] = {
         "__pycache__",
         ".pytest_cache",
         ".ruff_cache",
+        ".mypy_cache",
+        ".tox",
+        "htmlcov",
+        "node_modules",
+        "*.egg-info",
         "build",
         "dist",
-        "tmp",
         "saida",
     ],
-    "comandos_de_mesclar": ["gh pr merge", "glab mr merge"],
+    "pastas_de_trabalho": ["tmp"],
+    "comandos_de_mesclar": ["gh pr merge", "glab mr merge", "glab mr accept"],
 }
 
 # Onde cada coisa mora (caminhos relativos à raiz, sempre com "/").
@@ -188,6 +222,28 @@ def configuracao(raiz: Path = RAIZ) -> dict[str, object]:
         dados = tomllib.loads(arquivo.read_text(encoding="utf-8"))
         valores.update(dados.get("tool", {}).get("modelo", {}))
     return valores
+
+
+def lista_de_textos(
+    config: Mapping[str, object], chave: str, padrao: tuple[str, ...] = ()
+) -> list[str]:
+    """Lista de textos de uma chave de [tool.modelo]; `padrao` se a chave faltar.
+
+    Um texto sozinho vale como lista de um item (`ramos_protegidos = "main"`).
+    Qualquer outro tipo é erro de uso: valor que a ferramenta não entende não
+    pode desligar uma proteção calado. A guarda de comandos, os ganchos, a
+    sessão e a verificação `estrutura` leem as listas por aqui.
+    """
+    valor = config.get(chave, list(padrao))
+    if isinstance(valor, str):
+        return [valor]
+    if isinstance(valor, list | tuple) and all(isinstance(item, str) for item in valor):
+        return list(valor)
+    raise ErroDeUso(
+        f"`{chave}`, em [tool.modelo] do pyproject.toml, precisa ser uma lista de textos, e "
+        f'está como `{valor!r}`. Escreva, por exemplo, `{chave} = ["texto"]`. Até o '
+        "conserto, a ferramenta recusa: a proteção não fica desligada sem ninguém ver"
+    )
 
 
 def hoje() -> datetime.date:
@@ -669,20 +725,43 @@ def secoes(texto: str) -> dict[str, str]:
     return mapa
 
 
-def campos(texto: str) -> dict[str, str]:
-    """Campos `- **Nome:** valor` do cabeçalho, até a primeira seção `##`."""
-    mapa: dict[str, str] = {}
-    for linha in texto.split("\n"):
+def _linhas_dos_campos(texto: str) -> list[tuple[int, str, str]]:
+    """(número da linha, nome, valor) de cada campo do cabeçalho, até a primeira seção `##`."""
+    achados = []
+    for numero, linha in enumerate(texto.split("\n"), start=1):
         if linha.startswith("## "):
             break
         achou = RE_CAMPO.match(linha)
         if achou:
-            mapa[achou.group(1).strip()] = achou.group(2).strip()
+            achados.append((numero, achou.group(1).strip(), achou.group(2).strip()))
+    return achados
+
+
+def campos(texto: str) -> dict[str, str]:
+    """Campos `- **Nome:** valor` do cabeçalho, até a primeira seção `##`.
+
+    Campo repetido vale pela primeira linha, a mesma que `trocar_campo` troca.
+    A verificação `adrs` reprova a repetição (`campos_repetidos`).
+    """
+    mapa: dict[str, str] = {}
+    for _numero, nome, valor in _linhas_dos_campos(texto):
+        mapa.setdefault(nome, valor)
     return mapa
 
 
+def campos_repetidos(texto: str) -> dict[str, list[int]]:
+    """Os campos que aparecem mais de uma vez no cabeçalho, com os números das linhas."""
+    linhas: dict[str, list[int]] = {}
+    for numero, nome, _valor in _linhas_dos_campos(texto):
+        linhas.setdefault(nome, []).append(numero)
+    return {nome: numeros for nome, numeros in linhas.items() if len(numeros) > 1}
+
+
 def trocar_campo(texto: str, nome: str, valor: str) -> str:
-    """Troca o valor do campo `- **Nome:**` do cabeçalho. ErroDeUso se não existir."""
+    """Troca o valor do campo `- **Nome:**` do cabeçalho. ErroDeUso se não existir.
+
+    Campo repetido: troca a primeira linha, a que `campos` lê.
+    """
     linhas = texto.split("\n")
     for indice, linha in enumerate(linhas):
         if linha.startswith("## "):

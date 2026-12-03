@@ -348,6 +348,75 @@ def test_copiar_refaz_a_copia_que_tem_o_arquivo_ponte(raiz: Path, capsys) -> Non
     assert "cópia refeita" in capsys.readouterr().out
 
 
+def _copia_que_falha_no_meio(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Troca a cópia por uma que grava um arquivo e cai, como o disco cheio no meio."""
+
+    def copia_pela_metade(origem: Path, destino: Path, **_opcoes: object) -> None:
+        Path(destino).mkdir(parents=True, exist_ok=True)
+        (Path(destino) / "pela-metade.txt").write_text("x", encoding="utf-8")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(pontes.shutil, "copytree", copia_pela_metade)
+
+
+def test_copiar_que_falha_no_meio_deixa_a_copia_anterior_inteira(
+    raiz: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cópia nova vai para uma pasta ao lado, e só no fim toma o lugar da antiga."""
+    assert pontes.main(["--skills", ".ferramenta/skills", "--copiar"], raiz=raiz) == 0
+    destino = raiz / ".ferramenta" / "skills"
+    antes = sorted(p.relative_to(destino).as_posix() for p in destino.rglob("*"))
+    capsys.readouterr()
+    _copia_que_falha_no_meio(monkeypatch)
+
+    assert pontes.main(["--skills", ".ferramenta/skills", "--copiar"], raiz=raiz) == 2
+
+    assert sorted(p.relative_to(destino).as_posix() for p in destino.rglob("*")) == antes
+    assert sorted(p.name for p in destino.parent.iterdir()) == ["skills"], "nada sobra ao lado"
+    erro = capsys.readouterr().err
+    assert "No space left on device" in erro and "ficou como estava" in erro
+    monkeypatch.undo()  # e a cópia seguinte, sem falha, segue reconhecendo a pasta como ponte
+    assert pontes.main(["--skills", ".ferramenta/skills", "--copiar"], raiz=raiz) == 0
+
+
+def test_copiar_cuja_troca_falha_devolve_a_copia_anterior(
+    raiz: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cópia nova ficou pronta, mas o `rename` dela para o destino falha: a antiga volta."""
+    assert pontes.main(["--skills", ".ferramenta/skills", "--copiar"], raiz=raiz) == 0
+    destino = raiz / ".ferramenta" / "skills"
+    antes = sorted(p.relative_to(destino).as_posix() for p in destino.rglob("*"))
+    assert ".ponte" in antes
+    capsys.readouterr()
+    rename = Path.rename
+
+    def rename_que_falha(origem: Path, alvo: Path) -> Path:
+        if origem.name.startswith(".skills.copiando-") and Path(alvo) == destino:
+            raise PermissionError(13, "Permission denied")
+        return rename(origem, alvo)
+
+    monkeypatch.setattr(Path, "rename", rename_que_falha)
+
+    assert pontes.main(["--skills", ".ferramenta/skills", "--copiar"], raiz=raiz) == 2
+
+    assert sorted(p.relative_to(destino).as_posix() for p in destino.rglob("*")) == antes
+    assert sorted(p.name for p in destino.parent.iterdir()) == ["skills"], "nada sobra ao lado"
+    erro = capsys.readouterr().err
+    assert "Permission denied" in erro and "ficou como estava" in erro
+
+
+def test_primeira_copiar_que_falha_no_meio_nao_deixa_pasta(
+    raiz: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _copia_que_falha_no_meio(monkeypatch)
+
+    assert pontes.main(["--skills", ".ferramenta/skills", "--copiar"], raiz=raiz) == 2
+
+    assert not (raiz / ".ferramenta" / "skills").exists()
+    assert list((raiz / ".ferramenta").iterdir()) == []
+    assert "No space left on device" in capsys.readouterr().err
+
+
 def test_copiar_recusa_substituir_pasta_sem_o_arquivo_ponte(raiz: Path, capsys) -> None:
     escrever(raiz, ".ferramenta/skills/minha/SKILL.md", "minha skill\n")
 

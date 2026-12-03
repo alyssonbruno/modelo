@@ -84,6 +84,7 @@ from tools.comum import (
     eh_repositorio_git,
     git,
     ler_excecoes,
+    lista_de_textos,
     ramo_atual,
 )
 
@@ -157,26 +158,6 @@ EXCECOES_DOS_COMMITS = f"{PASTA_EXCECOES}/commits.txt"
 # --------------------------------------------------------------------------
 # Ramo protegido (pre-commit e pre-push)
 # --------------------------------------------------------------------------
-
-
-def lista_de_textos(
-    config: Mapping[str, object], chave: str, padrao: tuple[str, ...] = ()
-) -> list[str]:
-    """Lista de textos de uma chave de [tool.modelo]; `padrao` se a chave faltar.
-
-    Um texto sozinho vale como lista de um item. Qualquer outro tipo é erro de
-    uso: valor que a ferramenta não entende não pode desligar a proteção calado.
-    """
-    valor = config.get(chave, list(padrao))
-    if isinstance(valor, str):
-        return [valor]
-    if isinstance(valor, list | tuple) and all(isinstance(item, str) for item in valor):
-        return list(valor)
-    raise ErroDeUso(
-        f"`{chave}`, em [tool.modelo] do pyproject.toml, precisa ser uma lista de textos, e "
-        f'está como `{valor!r}`. Escreva, por exemplo, `{chave} = ["texto"]`. Até o '
-        "conserto, o gancho recusa: a proteção não fica desligada sem ninguém ver"
-    )
 
 
 def problema_do_ramo(ramo: str, config: Mapping[str, object], tem_commits: bool) -> str | None:
@@ -710,8 +691,8 @@ def problema_da_pasta(raiz: Path) -> str | None:
         "repositórios, e o gancho gravado nela recusaria o commit, o merge e o envio em todos "
         "os que não têm `tools/ganchos.py`. Para este clone usar a pasta dele, a pessoa "
         f'responsável roda `git config --local core.hooksPath "{(comum / "hooks").as_posix()}"` '
-        "e instala de novo. Para gravar na pasta de fora assim mesmo, "
-        "`tools/ganchos.py instalar --forcar`"
+        "e instala de novo. Para gravar na pasta de fora assim mesmo, a pessoa responsável "
+        "roda `tools/ganchos.py instalar --forcar`"
     )
 
 
@@ -752,9 +733,9 @@ def instalar(raiz: Path, forcar: bool = False) -> dict[Path, bytes | None]:
         caminhos = ", ".join(f"`{(pasta / gancho).as_posix()}`" for gancho in alheios)
         raise GanchoAlheio(
             f"já existe gancho que esta ferramenta não gravou ({caminhos}), e ela não o "
-            "sobrescreve. Nenhum gancho foi gravado. Leia o arquivo: se ele não faz falta, "
-            "apague-o ou guarde-o com outro nome e rode de novo. Para sobrescrever, rode "
-            "`tools/ganchos.py instalar --forcar`"
+            "sobrescreve. Nenhum gancho foi gravado. Mostre o arquivo à pessoa responsável: "
+            "se ele não faz falta, ela o apaga ou o guarda com outro nome, e você roda de "
+            "novo. Para sobrescrever, ela roda `tools/ganchos.py instalar --forcar`"
         )
     anteriores: dict[Path, bytes | None] = {}
     pasta.mkdir(parents=True, exist_ok=True)

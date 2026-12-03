@@ -39,14 +39,20 @@ estado_max_linhas = 150
 skill_max_linhas = 500
 adr_slug_max = 60
 commit_primeira_linha_max = 100
+marcas_que_desligam_a_ci = [
+    "[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]", "skip-checks:",
+]
+arquivo_grande_max_kb = 500
 tipos_de_commit = [
     "feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert",
 ]
 dominios_de_exemplo = ["example.com", "example.org", "example.net", ".example", ".test", ".invalid"]
 pastas_descartaveis = [
-    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "build", "dist", "tmp", "saida",
+    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".tox", "htmlcov",
+    "node_modules", "*.egg-info", "build", "dist", "saida",
 ]
-comandos_de_mesclar = ["gh pr merge", "glab mr merge"]
+pastas_de_trabalho = ["tmp"]
+comandos_de_mesclar = ["gh pr merge", "glab mr merge", "glab mr accept"]
 """
 
 

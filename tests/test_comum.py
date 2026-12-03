@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -67,6 +68,66 @@ def test_configuracao_do_repositorio_tem_os_tipos_dos_padroes() -> None:
     valores = comum.configuracao(RAIZ)
     for chave, padrao in comum.PADROES.items():
         assert type(valores[chave]) is type(padrao), chave
+
+
+def test_padroes_trazem_as_chaves_do_pyproject_de_fabrica() -> None:
+    """Toda chave que o pyproject.toml de fábrica traz tem valor de fábrica em `PADROES`."""
+    assert "tmp" not in comum.PADROES["pastas_descartaveis"]
+    assert comum.PADROES["pastas_de_trabalho"] == ["tmp"]
+    assert "glab mr accept" in comum.PADROES["comandos_de_mesclar"]
+    assert "[skip ci]" in comum.PADROES["marcas_que_desligam_a_ci"]
+    assert comum.PADROES["arquivo_grande_max_kb"] == 500
+
+
+def test_padroes_e_as_constantes_dos_modulos_nao_divergem() -> None:
+    """O gancho e a verificação `formato` guardam o mesmo valor de fábrica que `PADROES`."""
+    from tools import ganchos
+    from tools.verificacoes import formato
+
+    assert comum.PADROES["marcas_que_desligam_a_ci"] == list(ganchos.MARCAS_QUE_DESLIGAM_A_CI)
+    assert comum.PADROES["arquivo_grande_max_kb"] == formato.ARQUIVO_GRANDE_MAX_KB
+
+
+def test_lista_de_textos_usa_o_padrao_so_quando_a_chave_falta() -> None:
+    assert comum.lista_de_textos({}, "x", ("a", "b")) == ["a", "b"]
+    assert comum.lista_de_textos({}, "x") == []
+    assert comum.lista_de_textos({"x": []}, "x", ("a",)) == []
+    assert comum.lista_de_textos({"x": ("a",)}, "x") == ["a"]
+    assert comum.lista_de_textos({"x": ["a", "b"]}, "x") == ["a", "b"]
+
+
+def test_lista_de_textos_aceita_um_texto_como_lista_de_um_item() -> None:
+    """`ramos_protegidos = "main"` é erro fácil de quem edita o pyproject.toml."""
+    assert comum.lista_de_textos({"ramos_protegidos": "main"}, "ramos_protegidos") == ["main"]
+
+
+@pytest.mark.parametrize("valor", [7, True, None, 1.5, {"main": 1}, ["main", 7], [["main"]]])
+def test_lista_de_textos_com_outro_tipo_e_erro_de_uso(valor: object) -> None:
+    with pytest.raises(ErroDeUso, match="ramos_protegidos") as erro:
+        comum.lista_de_textos({"ramos_protegidos": valor}, "ramos_protegidos", ("main",))
+    assert "lista de textos" in str(erro.value)
+    assert 'ramos_protegidos = ["' in str(erro.value), "a mensagem mostra o conserto"
+
+
+def test_python_sem_tomllib_sai_com_uma_linha_que_diz_o_que_fazer() -> None:
+    """Antes do 3.11 não há `tomllib`: em vez do rastro, a versão exigida e onde ler."""
+    simula_python_antigo = "import sys; sys.modules['tomllib'] = None; import tools.comum"
+    resultado = subprocess.run(
+        [sys.executable, "-c", simula_python_antigo],
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert resultado.returncode == 2
+    assert resultado.stdout == ""
+    linhas = resultado.stderr.strip().splitlines()
+    assert len(linhas) == 1, resultado.stderr
+    assert "Traceback" not in resultado.stderr
+    assert ">=3.11" in linhas[0] and "requires-python" in linhas[0]
+    assert "docs/processo/contornos.md" in linhas[0]
+    assert sys.version.split()[0] in linhas[0], "diz também a versão que está rodando"
 
 
 def test_hoje_usa_a_data_fixada(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -558,6 +619,24 @@ def test_trocar_campo_muda_so_a_linha_do_campo() -> None:
     assert depois[2] == "- **Status:** Aceita"
     assert comum.campos(novo)["Status"] == "Aceita"
     assert comum.trocar_campo(DOCUMENTO, "Vazio", "cheio").split("\n")[5] == "- **Vazio:** cheio"
+
+
+def test_campo_repetido_le_e_troca_a_mesma_linha() -> None:
+    """Com duas linhas `Status`, `campos` e `trocar_campo` valem para a primeira."""
+    texto = "# T\n\n- **Status:** Proposta\n- **Status:** Aceita\n\n## Seção\n"
+    assert comum.campos(texto)["Status"] == "Proposta"
+    novo = comum.trocar_campo(texto, "Status", "Revogada")
+    assert novo.split("\n")[2:4] == ["- **Status:** Revogada", "- **Status:** Aceita"]
+    assert comum.campos(novo)["Status"] == "Revogada"
+
+
+def test_campos_repetidos_aponta_as_linhas() -> None:
+    texto = (
+        "# T\n\n- **Status:** Proposta\n- **Data:** 2026-01-15\n- **Status:** Aceita\n"
+        "\n## Seção\n\n- **Data:** depois da seção não conta\n"
+    )
+    assert comum.campos_repetidos(texto) == {"Status": [3, 5]}
+    assert comum.campos_repetidos(DOCUMENTO) == {}
 
 
 @pytest.mark.parametrize("nome", ["Inexistente", "Torto", "status"])

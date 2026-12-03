@@ -34,8 +34,9 @@ As regras, cada uma com motivo e alternativa segura:
                              stash, no repositório e no servidor
     ramo-protegido           commit, envio, merge e o que mais cria commit num ramo de
                              `ramos_protegidos` ou o move
-    contorno-das-protecoes   --no-verify, core.hooksPath, as variáveis que desligam ganchos,
-                             mexer em .git/hooks e em .git/config
+    contorno-das-protecoes   --no-verify, core.hooksPath, as variáveis que trocam a
+                             configuração do git, mexer em .git/hooks e em .git/config, e
+                             `tools/ganchos.py instalar --forcar`
     mesclar-pr               os comandos de `comandos_de_mesclar`
     apagar-em-massa          remoção recursiva fora de `pastas_descartaveis`, das subpastas de
                              `pastas_de_trabalho` e da pasta temporária
@@ -85,7 +86,7 @@ if __package__ in (None, ""):
     # Chamado como script: põe a raiz no caminho para `import tools...` funcionar.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.comum import RAIZ, ErroDeUso, configuracao, ramo_atual
+from tools.comum import RAIZ, ErroDeUso, configuracao, lista_de_textos, ramo_atual
 
 
 @dataclass(frozen=True)
@@ -804,7 +805,7 @@ _MUDAM_DE_PASTA = {"cd", "pushd", "chdir", "set-location", "sl"}
 _PASTA_DESCONHECIDA = "~?"  # depois de `cd -` e de `popd`: nenhum caminho relativo é confiável
 _PASTAS_POSSIVEIS = 32  # em quantas pastas a guarda avalia um trecho (ver `_muda_de_pasta`)
 
-_VARIAVEIS_DE_GANCHOS = {"SKIP", "PRE_COMMIT_ALLOW_NO_CONFIG"}
+_FORCAR = "--forcar"  # a opção de `tools/ganchos.py instalar` que grava por cima do alheio
 _VARIAVEIS_DE_CONFIGURACAO = {
     "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_SYSTEM",
@@ -1128,17 +1129,6 @@ def _valores(
 # --------------------------------------------------------------------------
 
 
-def _lista(config: Mapping[str, object], chave: str) -> list[str]:
-    """Lista de textos de [tool.modelo]. Sem a chave, lista vazia; com outro tipo, erro de uso."""
-    valor = config.get(chave, [])
-    if not isinstance(valor, list | tuple) or not all(isinstance(item, str) for item in valor):
-        raise ErroDeUso(
-            f"`{chave}`, em [tool.modelo] do pyproject.toml, tem de ser uma lista de textos, "
-            f'como `{chave} = ["..."]`. Corrija o valor: até lá, a guarda bloqueia tudo'
-        )
-    return list(valor)
-
-
 @dataclass
 class _Contexto:
     """A configuração e o que os trechos anteriores do mesmo comando mudaram."""
@@ -1180,13 +1170,13 @@ class _Contexto:
 
 
 def _contexto(ramo: str, config: Mapping[str, object], raiz: Path | str) -> _Contexto:
-    de_mesclar = [comando.split() for comando in _lista(config, "comandos_de_mesclar")]
+    de_mesclar = [comando.split() for comando in lista_de_textos(config, "comandos_de_mesclar")]
     return _Contexto(
         ramo=ramo,
         raiz=posixpath.normpath(str(raiz).replace("\\", "/")),
-        protegidos=_lista(config, "ramos_protegidos"),
-        descartaveis=_lista(config, "pastas_descartaveis"),
-        de_trabalho=_lista(config, "pastas_de_trabalho"),
+        protegidos=lista_de_textos(config, "ramos_protegidos"),
+        descartaveis=lista_de_textos(config, "pastas_descartaveis"),
+        de_trabalho=lista_de_textos(config, "pastas_de_trabalho"),
         de_mesclar=[partes for partes in de_mesclar if partes],
     )
 
@@ -1930,9 +1920,7 @@ def _le_segredo(trecho: Trecho, leitura: _Leitura) -> Bloqueio | None:
 
 
 def _variavel_de_contorno(nome: str) -> str:
-    """Motivo do bloqueio se a variável desliga ganchos ou troca a configuração do git."""
-    if nome in _VARIAVEIS_DE_GANCHOS:
-        return f"a variável `{nome}` desliga ganchos instalados pelo pre-commit"
+    """Motivo do bloqueio se a variável troca a configuração do git, e com ela os ganchos."""
     if nome in _VARIAVEIS_DE_CONFIGURACAO or nome.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VAL")):
         return (
             f"a variável `{nome}` troca a configuração do git por fora do repositório, e com ela "
@@ -2162,12 +2150,116 @@ def _mexe_nos_ganchos(trecho: Trecho, leitura: _Leitura, ctx: _Contexto) -> Bloq
             "a configuração do repositório muda com `git config <chave> <valor>`. A pasta dos "
             "ganchos só muda a pedido da pessoa responsável",
         )
-    do_pre_commit = args
-    if _RE_PYTHON.match(nome) and "-m" in args:
-        modulo = args.index("-m") + 1
-        nome, do_pre_commit = _nome(" ".join(args[modulo : modulo + 1])), args[modulo + 1 :]
-    if nome in ("pre-commit", "pre_commit") and "uninstall" in do_pre_commit:
-        return _contorno("o comando remove os ganchos que o pre-commit instalou", _SO_A_PEDIDO)
+    if _instala_por_cima(leitura):
+        return _contorno(
+            "`tools/ganchos.py instalar --forcar` grava por cima de gancho que não é desta "
+            "ferramenta, e pode gravar numa pasta de ganchos compartilhada com outros repositórios",
+            "peça à pessoa responsável: só ela decide trocar o gancho alheio. Para instalar os "
+            "ganchos que faltam sem tocar nos alheios, `uv run python tools/ganchos.py instalar`",
+        )
+    return None
+
+
+def _instala_por_cima(leitura: _Leitura) -> bool:
+    """O comando roda `tools/ganchos.py instalar --forcar` (a opção pode vir abreviada)?
+
+    O programa pode vir como arquivo (`tools/ganchos.py`, com ou sem o python
+    na frente) ou como módulo, pelo nome inteiro ou pelo curto, rodado de dentro
+    de `tools/` (`python -m tools.ganchos`, `python -mganchos`,
+    `uv run -m tools.ganchos`, `uv run --module ganchos`).
+    """
+    nome, args = leitura.nome, leitura.args
+    modulo = _modulo_do_run(leitura)
+    if modulo is None and _RE_PYTHON.match(nome):
+        modulo = _modulo_do_python(args)
+    if modulo is not None:
+        if modulo[0].rsplit(".", 1)[-1] != "ganchos":
+            return False
+        depois = modulo[1]
+    elif nome == "ganchos.py":
+        depois = args
+    elif _RE_PYTHON.match(nome):
+        script = _script_do_python(args)
+        depois = (
+            args[script + 1 :] if script is not None and _nome(args[script]) == "ganchos.py" else []
+        )
+    else:
+        return False
+    if "instalar" not in depois:
+        return False
+    opcoes = depois[depois.index("instalar") + 1 :]
+    return any(len(o.split("=")[0]) > 2 and _FORCAR.startswith(o.split("=")[0]) for o in opcoes)
+
+
+# Opções do python cujo valor vem colado ou na palavra seguinte. Depois de `-c` e de `-m` não
+# vem mais opção do python: o resto é do comando ou do módulo.
+_OPCOES_DO_PYTHON_COM_VALOR = "cmWX"
+
+
+def _opcoes_do_python(args: list[str]) -> tuple[str, str, int]:
+    """Lê as opções do python: (a letra que encerrou a leitura, o valor dela, o índice seguinte).
+
+    A letra é "c" ou "m" quando elas vêm, ou "" quando as opções acabam antes
+    (o índice é o do script, se houver).
+    """
+    indice = 0
+    while indice < len(args) and args[indice].startswith("-") and args[indice] != "-":
+        palavra = args[indice]
+        indice += 1
+        if palavra == "--":
+            break
+        if palavra.startswith("--"):
+            indice += palavra == "--check-hash-based-pycs"
+            continue
+        for posicao, letra in enumerate(palavra[1:], 2):
+            if letra not in _OPCOES_DO_PYTHON_COM_VALOR:
+                continue
+            valor = palavra[posicao:]
+            if not valor:
+                valor = "".join(args[indice : indice + 1])
+                indice += 1
+            if letra in "cm":
+                return letra, valor, indice
+            break
+    return "", "", indice
+
+
+def _modulo_do_python(args: list[str]) -> tuple[str, list[str]] | None:
+    """Em `python [opções] -m <módulo> ...`, o módulo e o que vem depois dele."""
+    letra, valor, indice = _opcoes_do_python(args)
+    return (valor, args[indice:]) if letra == "m" else None
+
+
+def _script_do_python(args: list[str]) -> int | None:
+    """Em `python [opções] <script> ...`, o índice do script (None com `-c`, `-m` ou sem script)."""
+    letra, _valor, indice = _opcoes_do_python(args)
+    return indice if not letra and indice < len(args) else None
+
+
+def _modulo_do_run(leitura: _Leitura) -> tuple[str, list[str]] | None:
+    """Em `uv run [opções] -m <módulo> ...` (ou `--module`), o módulo e o que vem depois dele."""
+    antes = leitura.antes
+    inicios = [
+        indice + 1
+        for indice, palavra in enumerate(antes)
+        if palavra == "uvx" or (palavra == "run" and "uv" in antes[:indice])
+    ]
+    if not inicios:
+        return None
+    palavras = [*antes, leitura.bruto, *leitura.args] if leitura.bruto else antes
+    indice = inicios[-1]
+    while indice < len(palavras) and palavras[indice].startswith("-"):
+        palavra = palavras[indice]
+        indice += 1
+        if palavra in ("-m", "--module"):
+            return "".join(palavras[indice : indice + 1]), palavras[indice + 1 :]
+        if palavra.startswith("--module="):
+            return palavra.removeprefix("--module="), palavras[indice:]
+        if palavra.startswith("-m") and not palavra.startswith("--"):
+            return palavra[2:], palavras[indice:]
+        if palavra == "--":
+            break
+        indice += palavra in _OPCOES_DO_RUN
     return None
 
 

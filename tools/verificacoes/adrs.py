@@ -8,6 +8,8 @@ O que confere, em cada arquivo `.md` da pasta (fora o README e o modelo):
 - o `Status`: `Proposta`, `Aceita` ou `Revogada pela [ADR NNNN](arquivo.md)`, sem
   outra nota. A ADR que revoga existe, está `Aceita` e o link aponta o arquivo dela;
 - a `Data` no formato AAAA-MM-DD;
+- que nenhum campo do cabeçalho aparece duas vezes (as ferramentas leem e trocam
+  só a primeira linha, e quem lê o arquivo pode ver a outra);
 - as seções obrigatórias;
 - que só a `Proposta` tem campo por preencher.
 
@@ -37,6 +39,7 @@ from tools.comum import (
     Achado,
     Contexto,
     campos,
+    campos_repetidos,
     secoes,
 )
 
@@ -202,6 +205,17 @@ def _do_conteudo(registro: _Registro, por_numero: dict[int, _Registro]) -> list[
             )
         )
 
+    for nome, linhas in campos_repetidos(registro.texto).items():
+        lista = ", ".join(str(linha) for linha in linhas[:-1]) + f" e {linhas[-1]}"
+        achados.append(
+            _achado(
+                registro.caminho,
+                f"o campo `{nome}` aparece {len(linhas)} vezes no cabeçalho (linhas {lista}): "
+                "as ferramentas leem e trocam só a primeira, e quem lê pode ver a outra",
+                f"deixe uma linha só de `- **{nome}:**`, com o valor que vale",
+                linhas[1],
+            )
+        )
     achados.extend(_do_status(registro, por_numero))
 
     data = registro.campos.get("Data")

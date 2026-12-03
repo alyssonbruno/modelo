@@ -39,6 +39,7 @@ import argparse
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -255,6 +256,22 @@ def ligar_skills(raiz: Path, pasta: str) -> str:
     return f"{relativo}: link criado para {PASTA_SKILLS} ({mostra})."
 
 
+def _trocar_pela_nova(nova: Path, destino: Path) -> None:
+    """Põe a pasta `nova` no lugar de `destino`. Se a troca falha, a antiga volta."""
+    if not destino.exists():
+        nova.rename(destino)
+        return
+    velha = Path(tempfile.mkdtemp(prefix=f".{destino.name}.antiga-", dir=destino.parent))
+    velha.rmdir()  # só o nome, livre: o `rename` não grava por cima de pasta
+    destino.rename(velha)
+    try:
+        nova.rename(destino)
+    except OSError:
+        velha.rename(destino)
+        raise
+    shutil.rmtree(velha, ignore_errors=True)
+
+
 def copiar_skills(raiz: Path, pasta: str) -> str:
     """Copia as skills para `pasta` e marca a cópia com o arquivo .ponte."""
     raiz = raiz.resolve()
@@ -276,14 +293,32 @@ def copiar_skills(raiz: Path, pasta: str) -> str:
                 "script que o criou, e ele não o substitui. Se há skills suas nele, leve-as "
                 f"para {PASTA_SKILLS}, apague-o e rode de novo."
             )
-        shutil.rmtree(destino)
         refeita = True
-    shutil.copytree(origem, destino, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    gravar_texto(
-        destino / ARQUIVO_PONTE,
-        f"Cópia de {PASTA_SKILLS} gerada por tools/pontes.py. Não edite aqui: mude a origem "
-        f'e refaça a cópia com "{comando}".\n',
-    )
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    # A cópia nova nasce numa pasta ao lado e só no fim toma o lugar da antiga: se ela falha
+    # no meio, a antiga fica inteira, com o .ponte, e o comando seguinte a reconhece.
+    nova = Path(tempfile.mkdtemp(prefix=f".{destino.name}.copiando-", dir=destino.parent))
+    try:
+        shutil.copytree(
+            origem,
+            nova,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+            dirs_exist_ok=True,
+        )
+        gravar_texto(
+            nova / ARQUIVO_PONTE,
+            f"Cópia de {PASTA_SKILLS} gerada por tools/pontes.py. Não edite aqui: mude a origem "
+            f'e refaça a cópia com "{comando}".\n',
+        )
+        _trocar_pela_nova(nova, destino)
+    except (OSError, shutil.Error) as erro:
+        shutil.rmtree(nova, ignore_errors=True)
+        anterior = "a cópia anterior ficou como estava" if refeita else "nada foi gravado"
+        raise ErroDeUso(
+            f"a cópia para {relativo} falhou ({erro}), e {anterior}. Confira o espaço em disco "
+            f"e a permissão de escrita em {_relativo(raiz, destino.parent)} e rode {comando} "
+            "de novo."
+        ) from erro
     feito = "cópia refeita" if refeita else "cópia criada"
     return (
         f"{relativo}: {feito} a partir de {PASTA_SKILLS}. Ela não acompanha a origem: "

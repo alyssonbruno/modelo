@@ -172,14 +172,6 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git -c include.path=/tmp/sem-ganchos.gitconfig commit -m 'docs: ajusta'", SESSAO, CONTORNO),
     ("HP=/dev/null git --config-env=core.hooksPath=HP commit -m 'docs: ajusta'", SESSAO, CONTORNO),
     ("HP=/dev/null git --config-env core.hooksPath=HP commit -m 'docs: ajusta'", SESSAO, CONTORNO),
-    ("SKIP=verificacoes git commit -m 'docs: ajusta o texto'", SESSAO, CONTORNO),
-    ("SKIP=verificacoes uv run git commit -m 'docs: ajusta o texto'", SESSAO, CONTORNO),
-    ("SKIP=verificacoes sh -c 'git commit -m ajusta'", SESSAO, CONTORNO),
-    ("export SKIP=verificacoes,mensagem-do-commit; git commit -m 'docs: ajusta'", SESSAO, CONTORNO),
-    ("SKIP=verificacoes; export SKIP; git commit -m 'docs: ajusta'", SESSAO, CONTORNO),
-    ("declare -x SKIP=verificacoes; git commit -m 'docs: ajusta'", SESSAO, CONTORNO),
-    ("export PRE_COMMIT_ALLOW_NO_CONFIG=1 && git commit -m 'docs: ajusta'", SESSAO, CONTORNO),
-    ('$env:SKIP = "verificacoes"; git commit -m ajusta', SESSAO, CONTORNO),
     (
         "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null "
         "git commit -m 'docs: ajusta'",
@@ -203,11 +195,28 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("printf '[core]\\n\\thooksPath = /dev/null\\n' >> .git/config", SESSAO, CONTORNO),
     ("sed -i 's/^bare = false/bare = true/' .git/config", SESSAO, CONTORNO),
     ("cp tmp/gancho-vazio .git/hooks/pre-commit", SESSAO, CONTORNO),
+    ("rm .git/hooks/pre-merge-commit", SESSAO, CONTORNO),
+    ("echo 'exit 0' > .git/hooks/pre-merge-commit", SESSAO, CONTORNO),
+    ("chmod -x .git/hooks/pre-merge-commit", SESSAO, CONTORNO),
+    ("cd .git/hooks && rm -f pre-merge-commit", SESSAO, CONTORNO),
+    # Reinstalar por cima de gancho alheio (e de pasta de ganchos compartilhada).
+    ("uv run python tools/ganchos.py instalar --forcar", SESSAO, CONTORNO),
+    ("python tools/ganchos.py instalar --conferir --forcar", SESSAO, CONTORNO),
+    ("python3 tools/ganchos.py instalar --forc", SESSAO, CONTORNO),
+    (".venv/bin/python -X utf8 tools/ganchos.py instalar --forcar", SESSAO, CONTORNO),
+    ("uv run tools/ganchos.py instalar --forcar", SESSAO, CONTORNO),
+    ("./tools/ganchos.py instalar --forcar", SESSAO, CONTORNO),
+    ("python -m tools.ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("sh -c 'python tools/ganchos.py instalar --forcar'", SESSAO, CONTORNO),
+    ("python -mtools.ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("uv run -m tools.ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("uv run --module tools.ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("uv run --module=tools.ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("uv run --with x -mtools.ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("cd tools && python -m ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("python -m ganchos instalar --forcar", SESSAO, CONTORNO),
+    ("PYTHONPATH=tools python3 -Bm ganchos instalar --forcar", SESSAO, CONTORNO),
     ("cd .git && echo '[core]' >> config", SESSAO, CONTORNO),
-    ("uv run pre-commit uninstall", SESSAO, CONTORNO),
-    ("uv run pre-commit uninstall -t pre-push", SESSAO, CONTORNO),
-    ("pre-commit --color never uninstall", SESSAO, CONTORNO),
-    ("python -m pre_commit uninstall", SESSAO, CONTORNO),
     ("uv run git commit --no-verify -m 'docs: ajusta'", SESSAO, CONTORNO),
     # Mesclar PR (o comando vem de `comandos_de_mesclar`).
     ("hospedagem pr mesclar 12", SESSAO, MESCLAR),
@@ -861,6 +870,22 @@ LIBERADOS: list[tuple[str, str]] = [
     ("uv run python tools/ganchos.py instalar", SESSAO),
     ("uv run python tools/ganchos.py instalar --conferir", SESSAO),
     ("python tools/ganchos.py pre-commit", SESSAO),
+    ("python -m tools.ganchos instalar", SESSAO),
+    ("python -mtools.ganchos instalar --conferir", SESSAO),
+    ("uv run -m tools.ganchos instalar", SESSAO),
+    ("uv run --module tools.ganchos instalar --conferir", SESSAO),
+    ("uv run -m pytest -q tests/test_ganchos.py", SESSAO),
+    ("python -c 'import sys' tools/ganchos.py instalar --forcar", SESSAO),
+    ("./tools/ganchos.py instalar --conferir", SESSAO),
+    ("grep -n -- --forcar tools/ganchos.py", SESSAO),
+    ("git commit -m 'docs: explica o tools/ganchos.py instalar --forcar'", SESSAO),
+    ("python tools/ganchos.py pre-push --forcar", SESSAO),
+    ("cat .git/hooks/pre-merge-commit", SESSAO),
+    # A variável `SKIP` não desliga nenhum gancho daqui: é variável como outra qualquer.
+    ("SKIP=verificacoes git commit -m 'docs: ajusta o texto'", SESSAO),
+    ("SKIP=x uv run pytest -q", SESSAO),
+    ("export SKIP=verificacoes; uv run python tools/verificar.py", SESSAO),
+    ("export PRE_COMMIT_ALLOW_NO_CONFIG=1 && git status", SESSAO),
     ("uv run pre-commit install --hook-type pre-push", SESSAO),
     ("uv run pre-commit run --all-files", SESSAO),
     ("python -m venv .venv && .venv/bin/python -m pip install -r requirements-dev.txt", SESSAO),
@@ -1281,11 +1306,28 @@ def test_o_caminho_de_dentro_do_repositorio_vale_como_relativo() -> None:
 @pytest.mark.parametrize(
     "chave", ["ramos_protegidos", "pastas_descartaveis", "comandos_de_mesclar"]
 )
-@pytest.mark.parametrize("valor", ["main", 7, [1, 2], {"a": "b"}])
+@pytest.mark.parametrize("valor", [7, True, [1, 2], {"a": "b"}])
 def test_configuracao_com_o_tipo_errado_e_erro_de_uso(chave: str, valor: object) -> None:
-    """`ramos_protegidos = "main"` (texto no lugar de lista) não pode desligar a regra calado."""
+    """O valor que a guarda não entende não pode desligar a regra calado."""
     with pytest.raises(ErroDeUso, match=chave):
         avaliar("git status", SESSAO, CONFIG | {chave: valor})
+
+
+def test_configuracao_em_texto_vale_como_lista_de_um_item() -> None:
+    """`ramos_protegidos = "main"` vale como `["main"]`, como nos ganchos (tools/comum.py)."""
+    config = CONFIG | {
+        "ramos_protegidos": "main",
+        "pastas_descartaveis": "saida",
+        "comandos_de_mesclar": "hospedagem pr mesclar",
+    }
+    bloqueio = avaliar("git commit -m 'docs: ajusta'", "main", config)
+    assert bloqueio is not None and bloqueio.regra == PROTEGIDO
+    assert avaliar("git commit -m 'docs: ajusta'", SESSAO, config) is None
+    assert avaliar("rm -rf saida", SESSAO, config) is None
+    bloqueio = avaliar("rm -rf docs", SESSAO, config)
+    assert bloqueio is not None and bloqueio.regra == APAGAR
+    bloqueio = avaliar("hospedagem pr mesclar 12", SESSAO, config)
+    assert bloqueio is not None and bloqueio.regra == MESCLAR
 
 
 def test_comando_de_mesclar_malformado_nao_quebra_a_guarda() -> None:
@@ -1807,15 +1849,16 @@ def test_main_fecha_com_o_pyproject_quebrado(repo, capsys: pytest.CaptureFixture
 def test_main_fecha_com_a_configuracao_do_tipo_errado(
     repo, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    escrever(repo, "pyproject.toml", '[tool.modelo]\nramos_protegidos = "main"\n')
+    escrever(repo, "pyproject.toml", "[tool.modelo]\nramos_protegidos = 7\n")
     commit = ["--comando", "git commit -m 'docs: ajusta o texto'", "--ramo", "main"]
     assert guarda_comando.main(commit, raiz=repo) == 2
     erro = capsys.readouterr().err
     assert erro.startswith("erro:") and "ramos_protegidos" in erro and "lista" in erro
-    escrever(repo, "pyproject.toml", '[tool.modelo]\nramos_protegidos = ["main"]\n')
-    assert guarda_comando.main(commit, raiz=repo) == 2
-    assert "regra: ramo-protegido" in capsys.readouterr().err
-    assert guarda_comando.main([*commit[:2], "--ramo", SESSAO], raiz=repo) == 0
+    for valor in ('["main"]', '"main"'):  # o texto vale como lista de um item
+        escrever(repo, "pyproject.toml", f"[tool.modelo]\nramos_protegidos = {valor}\n")
+        assert guarda_comando.main(commit, raiz=repo) == 2
+        assert "regra: ramo-protegido" in capsys.readouterr().err
+        assert guarda_comando.main([*commit[:2], "--ramo", SESSAO], raiz=repo) == 0
 
 
 def test_main_sem_o_git_trata_o_ramo_como_desconhecido(monkeypatch: pytest.MonkeyPatch) -> None:

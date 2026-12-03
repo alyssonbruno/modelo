@@ -13,12 +13,15 @@ segue um ponteiro quebrado.
 Um arquivo que só existe no disco de uma pessoa (ignorado pelo git) ou que é
 link simbólico não chega a quem clona, e por isso conta como ausente.
 
-Confere também o tipo de cada chave conhecida de `[tool.modelo]`, no
-pyproject.toml: lista de textos, número inteiro maior que zero ou texto, como o
-valor de fábrica. As ferramentas leem esses valores para proteger o ramo
-principal e para medir os tetos. O valor no tipo errado (`ramos_protegidos =
-"main"`, em vez de uma lista) é erro fácil de quem edita o arquivo, e não pode
-passar calado. Chave que as ferramentas não conhecem não é conferida.
+Confere também o tipo de cada chave de `[tool.modelo]` que tem valor de fábrica
+em `PADROES` (tools/comum.py), no pyproject.toml: lista de textos, número inteiro
+maior que zero ou texto, como o valor de fábrica. As ferramentas leem esses
+valores para proteger o ramo principal e para medir os tetos. O valor no tipo
+errado (`ramos_protegidos = 7`) é erro fácil de quem edita o arquivo, e não pode
+passar calado. Nas chaves de `LISTAS_QUE_ACEITAM_TEXTO`, que as ferramentas leem
+por `lista_de_textos`, um texto sozinho vale como lista de um item. Nas outras
+listas, o texto é recusado: quem as lê espera a lista, e o texto viraria uma
+letra por item. Chave que as ferramentas não conhecem não é conferida.
 
 Confere ainda o nome de cada arquivo: nome que não é UTF-8 válido (vindo de um
 pacote compactado em outro sistema, por exemplo) muda ou some em quem clona.
@@ -32,7 +35,6 @@ from __future__ import annotations
 
 import json
 
-from tools import ganchos
 from tools.comum import (
     ARQUIVO_ESTADO,
     ARQUIVO_INSTRUCOES,
@@ -46,8 +48,9 @@ from tools.comum import (
     REPROVOU,
     Achado,
     Contexto,
+    ErroDeUso,
+    lista_de_textos,
 )
-from tools.verificacoes import formato
 
 NOME = "estrutura"
 DESCRICAO = (
@@ -97,16 +100,25 @@ PASTAS: list[tuple[str, str, str]] = [
 
 ARQUIVO_DA_CONFIGURACAO = "pyproject.toml"
 
-# Chaves de [tool.modelo] com o valor de fábrica fora de `PADROES` (tools/comum.py):
-# quem as lê é o módulo que guarda o valor.
-PADROES_A_MAIS: dict[str, object] = {
-    "marcas_que_desligam_a_ci": list(ganchos.MARCAS_QUE_DESLIGAM_A_CI),
-    "arquivo_grande_max_kb": formato.ARQUIVO_GRANDE_MAX_KB,
-}
-
 DISPENSA = (
     f"se o repositório dispensou este caminho de propósito, a pessoa responsável registra a "
     f"exceção em {PASTA_EXCECOES}/{NOME}.txt, com o motivo"
+)
+
+
+# As chaves de lista que as ferramentas leem por `lista_de_textos`, em que um texto sozinho vale
+# como lista de um item. `dominios_de_exemplo` fica de fora: tools/dados_sensiveis.py a lê como
+# lista. tests/test_verificacoes_formato.py confere este conjunto com o código das ferramentas.
+LISTAS_QUE_ACEITAM_TEXTO = frozenset(
+    {
+        "ramos_protegidos",
+        "tipos_de_commit",
+        "marcas_que_desligam_a_ci",
+        "pastas_descartaveis",
+        "pastas_de_trabalho",
+        "comandos_de_mesclar",
+        "dominios_de_exemplo",
+    }
 )
 
 
@@ -119,9 +131,15 @@ def _tipo_esperado(padrao: object) -> tuple[str, str]:
     return "um texto", json.dumps(padrao, ensure_ascii=False)
 
 
-def _tipo_certo(valor: object, padrao: object) -> bool:
+def _tipo_certo(chave: str, valor: object, padrao: object) -> bool:
     if isinstance(padrao, list | tuple):
-        return isinstance(valor, list) and all(isinstance(item, str) for item in valor)
+        if isinstance(valor, str):
+            return chave in LISTAS_QUE_ACEITAM_TEXTO
+        try:
+            lista_de_textos({chave: valor}, chave)
+        except ErroDeUso:
+            return False
+        return True
     if isinstance(padrao, int) and not isinstance(padrao, bool):
         return isinstance(valor, int) and not isinstance(valor, bool) and valor > 0
     return isinstance(valor, str)
@@ -131,8 +149,8 @@ def tipos_da_configuracao(ctx: Contexto) -> list[Achado]:
     """Um achado para cada chave conhecida de [tool.modelo] com o valor no tipo errado."""
     linhas = (ctx.texto(ARQUIVO_DA_CONFIGURACAO) or "").split("\n")
     achados = []
-    for chave, padrao in {**PADROES, **PADROES_A_MAIS}.items():
-        if chave not in ctx.config or _tipo_certo(ctx.config[chave], padrao):
+    for chave, padrao in PADROES.items():
+        if chave not in ctx.config or _tipo_certo(chave, ctx.config[chave], padrao):
             continue
         esperado, exemplo = _tipo_esperado(padrao)
         linha = next(

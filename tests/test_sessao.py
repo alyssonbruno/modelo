@@ -832,6 +832,66 @@ def test_encerrar_sem_commit_grava_e_mostra_os_comandos(
     assert f'git commit -m "chore(sessao): encerra a sessão {ID}" -m "Sessao: {ID}"' in saida
 
 
+def _tipos_de_commit(raiz: Path, *tipos: str) -> None:
+    """Troca `tipos_de_commit` no pyproject.toml da cópia e faz o commit da troca."""
+    arquivo = raiz / "pyproject.toml"
+    texto = arquivo.read_text(encoding="utf-8")
+    novo, trocas = re.subn(
+        r"^tipos_de_commit = \[.*?\]$",
+        f"tipos_de_commit = {list(tipos)!r}".replace("'", '"'),
+        texto,
+        flags=re.M | re.S,
+    )
+    assert trocas == 1
+    arquivo.write_text(novo, encoding="utf-8")
+    git(raiz, "commit", "--quiet", "-am", "chore: muda os tipos de commit")
+
+
+def test_abrir_recusa_antes_de_gravar_se_falta_o_tipo_docs(
+    modelo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tipos_de_commit(modelo, "feat", "fix", "chore")
+    antes = git(modelo, "rev-parse", "HEAD")
+    assert sessao.main(["abrir", TEMA, "--sem-ganchos"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "`docs`" in erro and "tipos_de_commit" in erro and "--sem-commit" in erro
+    assert git(modelo, "branch", "--show-current") == "main"
+    assert git(modelo, "rev-parse", "HEAD") == antes
+    assert git(modelo, "status", "--porcelain") == ""
+    assert git(modelo, "branch", "--list", "sessao/*") == ""
+    # Sem commit, a ferramenta não escreve o tipo: a abertura segue.
+    abrir(modelo, capsys, "--sem-commit")
+    assert (modelo / LOG).is_file()
+
+
+def test_encerrar_recusa_antes_de_gravar_se_falta_o_tipo_chore(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    abrir(modelo, capsys)
+    _tipos_de_commit(modelo, "feat", "fix", "docs")  # num commit da própria sessão
+    preencher_log(modelo)
+    atualizar_estado(modelo)
+    antes = retrato(modelo)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 2
+    erro = capsys.readouterr().err
+    assert "`chore`" in erro and "tipos_de_commit" in erro
+    assert retrato(modelo) == antes
+    assert verificacoes.chamadas == 0, "recusa antes de rodar as verificações"
+    assert sessao.main(["encerrar", "--rapido", "--sem-commit"], raiz=modelo) == 0
+
+
+def test_com_os_tipos_na_configuracao_abre_e_encerra(
+    modelo: Path, capsys: pytest.CaptureFixture[str], verificacoes: SimpleNamespace
+) -> None:
+    _tipos_de_commit(modelo, "docs", "chore")
+    pronta_para_encerrar(modelo, capsys)
+    assert sessao.main(["encerrar", "--rapido"], raiz=modelo) == 0
+    assert git(modelo, "log", "-2", "--format=%s").splitlines() == [
+        f"chore(sessao): encerra a sessão {ID}",
+        f"docs(sessao): abre a sessão {ID} ({TEMA})",
+    ]
+
+
 def test_commit_de_encerramento_que_falha_reabre_o_log(
     modelo: Path,
     capsys: pytest.CaptureFixture[str],
