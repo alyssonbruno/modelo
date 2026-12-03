@@ -37,6 +37,7 @@ import argparse
 import contextlib
 import hashlib
 import importlib.util
+import math
 import re
 import sys
 import unicodedata
@@ -129,16 +130,22 @@ SUFIXOS_DAS_VARIANTES = {
     "mono": ("Mono", "Mono-Regular"),
 }
 MAXIMO_DE_CARACTERES_NO_AVISO = 30
+# Parágrafo de marcação maior que isto sai em fatias de linhas inteiras (ver `fatiar`).
+CARACTERES_PARA_FATIAR = 20_000
+LINHAS_POR_FATIA = 40
 
 _RE_ESQUEMA = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]+):")
-_RE_COMENTARIOS = re.compile(r"^(?:\s*<!--.*?-->\s*)+$", re.DOTALL)
+# Cada comentário termina no primeiro "-->". Com ".*?" no lugar, a expressão podia fechar
+# em qualquer "-->" adiante, e a linha que não era só comentário levava tempo exponencial.
+_RE_COMENTARIOS = re.compile(r"^\s*(?:<!--(?:(?!-->).)*-->\s*)+$", re.DOTALL)
 _RE_QUEBRA_HTML = re.compile(r"^<br\s*/?>$", re.IGNORECASE)
 _RE_CHAVE_YAML = re.compile(r"^[A-Za-z_][\w-]*:(\s|$)")
 _RE_MARCA = re.compile(r"<[^>]*>")
 # Sintaxes comuns que não são do Markdown lido aqui: saem como estão escritas, com aviso.
 SINTAXES_NAO_CONVERTIDAS = (
     (re.compile(r"~~\S"), "texto riscado (~~texto~~)"),
-    (re.compile(r"\[\^[^\]\s]+\]"), "nota de rodapé ([^1])"),
+    # O rótulo não tem "[": sem isso, cada "[^" de "[^[^[^..." lia até o fim do texto.
+    (re.compile(r"\[\^[^\[\]\s]+\]"), "nota de rodapé ([^1])"),
     (re.compile(r"^\[[ xX]\] "), "lista de tarefas ([ ] e [x])"),
 )
 
@@ -337,6 +344,50 @@ class Recuado(Flowable):
 
     def getKeepWithNext(self):
         return self.conteudo.getKeepWithNext()
+
+
+def fatiar(paragrafo: Paragraph, largura: float) -> list[Paragraph]:
+    """Parte um parágrafo longo em fatias de linhas inteiras, quebrando as linhas uma vez só.
+
+    A cada página, o reportlab volta a quebrar em linhas todo o resto do parágrafo: num
+    parágrafo de centenas de páginas, o tempo cresce com o quadrado do tamanho (1,6 MB
+    num parágrafo só levavam 8 minutos). As fatias têm as mesmas linhas do parágrafo
+    inteiro. Só a primeira leva o marcador e o espaço de antes, e só a última, o espaço
+    de depois. Se o reportlab mudar por dentro, o parágrafo sai inteiro, como antes.
+    """
+    try:
+        paragrafo.wrap(largura, ALTURA_UTIL)
+        linhas = paragrafo.blPara.lines
+        dividir = paragrafo._get_split_blParaFunc()  # a mesma que o split do reportlab usa
+        total = len(linhas)
+        if total <= LINHAS_POR_FATIA or paragrafo.style.firstLineIndent:
+            return [paragrafo]
+        # O espaço vai no estilo, e não na fatia: a parte que o reportlab corta na virada
+        # da página nasce do estilo e perderia o que estivesse só na fatia. A fatia que
+        # continua o parágrafo pode deixar uma linha só no pé da página, como ele deixaria.
+        estilo = paragrafo.style
+        sem_depois = {"spaceAfter": 0, "keepWithNext": 0}
+        continua = {"spaceBefore": 0, "allowOrphans": 1}
+        estilos = {
+            "primeira": ParagraphStyle(f"{estilo.name}-primeira", parent=estilo, **sem_depois),
+            "meio": ParagraphStyle(f"{estilo.name}-meio", parent=estilo, **continua, **sem_depois),
+            "ultima": ParagraphStyle(f"{estilo.name}-ultima", parent=estilo, **continua),
+        }
+        fatias = []
+        for inicio in range(0, total, LINHAS_POR_FATIA):
+            fim = min(inicio + LINHAS_POR_FATIA, total)
+            posicao = "primeira" if inicio == 0 else "ultima" if fim == total else "meio"
+            fatias.append(
+                Paragraph(
+                    None,
+                    estilos[posicao],
+                    bulletText=paragrafo.bulletText if inicio == 0 else None,
+                    frags=dividir(paragrafo.blPara, inicio, fim),
+                )
+            )
+    except (AttributeError, TypeError):
+        return [paragrafo]
+    return fatias
 
 
 def quebrar_linha_de_codigo(linha: str, fonte: str, corpo: float, largura: float) -> list[str]:
@@ -730,7 +781,12 @@ class Conversor:
                     marcador = None
                 else:
                     paragrafo = self._paragrafo(segmento, estilo)
-                saida.append(self._recuar(paragrafo, contexto))
+                partes = (
+                    fatiar(paragrafo, contexto.largura)
+                    if len(segmento) > CARACTERES_PARA_FATIAR
+                    else [paragrafo]
+                )
+                saida.extend(self._recuar(parte, contexto) for parte in partes)
                 continue
             if marcador is not None:
                 # Item que não começa por texto: o marcador vai numa linha só dele.
@@ -759,7 +815,16 @@ class Conversor:
                 "analisador descartaria o que vem depois. Reduza os níveis de aninhamento. "
                 "Nada foi gravado."
             )
-        return self._blocos(SyntaxTreeNode(tokens).children, Contexto())
+        elementos = self._blocos(SyntaxTreeNode(tokens).children, Contexto())
+        # O título fica com o que vem depois. No último elemento não há o que vem depois, e
+        # o reportlab tentaria sem parar juntar com o nada o título maior que a página.
+        ultimo = elementos[-1] if elementos else None
+        if isinstance(ultimo, Recuado):
+            ultimo = ultimo.conteudo
+        if isinstance(ultimo, Paragraph) and ultimo.getKeepWithNext():
+            # No estilo, e não no elemento: a parte cortada na virada da página nasce dele.
+            ultimo.style = self._variante(ultimo.style, keepWithNext=0)
+        return elementos
 
     def _blocos(self, nos, contexto: Contexto) -> list[Flowable]:
         saida = []
@@ -965,6 +1030,13 @@ class Conversor:
         if sum(naturais) <= disponivel:
             return naturais
         teto = disponivel / len(naturais)  # palavra maior que isto será partida
+        if teto <= folga:  # a coluna não teria largura nem para uma letra
+            linha = no.map[0] + 1 if no.map else self._linha_atual
+            raise ErroDeUso(
+                f"a tabela da linha {linha} tem {len(naturais)} colunas e não cabe na largura "
+                f"da página: divida a tabela em tabelas de até {math.ceil(disponivel / folga) - 1} "
+                "colunas. Nada foi gravado."
+            )
         minimas = [min(largura + folga, teto) for largura in minimas]
         if any(largura >= teto for largura in minimas):
             self._avisar(
@@ -1032,8 +1104,15 @@ def avisos_de_cobertura(fontes: Fontes, usados: dict[str, set[str]]) -> list[str
 
 def _conferir_caminhos(entrada: Path, saida: Path) -> None:
     nome = saida.as_posix()  # nas mensagens, o caminho vai com barra normal em todo sistema
-    if not entrada.is_file():
+    if not entrada.exists():
         raise ErroDeUso(f"o arquivo de entrada {entrada.as_posix()} não existe. Confira o caminho.")
+    if entrada.is_dir():
+        raise ErroDeUso(f"a entrada {entrada.as_posix()} é uma pasta. Indique o arquivo Markdown.")
+    if not entrada.is_file():
+        raise ErroDeUso(
+            f"a entrada {entrada.as_posix()} não é um arquivo comum (é um dispositivo, um cano "
+            "ou um soquete). Indique o arquivo Markdown."
+        )
     if saida.suffix.lower() != ".pdf":
         raise ErroDeUso(f"a saída precisa terminar em .pdf: {nome}")
     if saida.resolve() == entrada.resolve():

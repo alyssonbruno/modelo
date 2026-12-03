@@ -425,6 +425,125 @@ def test_main_grava_em_saida_e_confere(tmp_path, capsys):
     assert saida.err == ""
 
 
+def gerar_com_prazo(pasta: Path, markdown: str, prazo: float = 30.0):
+    """Roda o gerador num processo à parte e falha se ele passar do prazo, em segundos.
+
+    Num processo à parte porque uma expressão regular presa não se interrompe por dentro.
+    """
+    entrada = escrever(pasta, "prazo.md", markdown)
+    try:
+        return subprocess.run(
+            [sys.executable, str(SKILL_GERAR / "scripts/gerar_pdf.py"), str(entrada)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=pasta,
+            timeout=prazo,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"o gerador passou de {prazo:.0f} s: o custo cresce mais que o tamanho")
+
+
+def test_comentarios_em_sequencia_nao_prendem_o_gerador(tmp_path):
+    # Antes, cada comentário a mais triplicava o tempo da linha que não era só comentário.
+    processo = gerar_com_prazo(tmp_path, "# T\n\n" + "<!-- nota --> " * 200 + "texto\n")
+    assert processo.returncode == 0, processo.stderr
+    assert "bloco de HTML não é convertido" in processo.stderr
+
+    # O caso vizinho: a linha só de comentários continua sumindo, sem aviso.
+    resultado = gerar_de(tmp_path, "# T\n\n" + "<!-- nota --> " * 200 + "\n\nTexto.\n")
+    assert resultado.avisos == ()
+    assert "nota" not in ler_pdf.extrair(resultado.saida).texto
+    for linha, so_comentario in [
+        ("<!-- a -->", True),
+        ("  <!-- a -->  <!-- b -->\n", True),
+        ("<!-- várias\nlinhas -->\n", True),
+        ("<!-- a --->", True),
+        ("<!-- a --> x", False),
+        ("<!-- a", False),
+        ("x <!-- a -->", False),
+    ]:
+        assert bool(gerar_pdf._RE_COMENTARIOS.match(linha)) is so_comentario, linha
+
+
+def test_colchetes_em_sequencia_nao_prendem_o_aviso_de_nota(tmp_path):
+    # Antes, a busca da nota de rodapé recomeçava em cada "[^" e lia até o fim do texto.
+    processo = gerar_com_prazo(tmp_path, "# T\n\n" + "[^" * 100_000 + "\n\nNota[^1].\n")
+    assert processo.returncode == 0, processo.stderr
+    assert processo.stderr.count("nota de rodapé") == 1, processo.stderr
+
+    # O caso vizinho: a nota de verdade continua avisada, e o colchete solto, não.
+    resultado = gerar_de(tmp_path, "# T\n\nUma nota[^nota-1] e um [^ solto] e um [^a[^b.\n")
+    assert [aviso for aviso in resultado.avisos if "nota de rodapé" in aviso] != []
+    solto = gerar_de(tmp_path, "# T\n\nUm [^ solto] e um [^a[^b.\n", nome="solto")
+    assert solto.avisos == ()
+
+
+def test_paragrafo_enorme_nao_prende_o_gerador(tmp_path):
+    # Antes, cada página voltava a quebrar as linhas do resto do parágrafo: 1 MB num
+    # parágrafo só passava de um minuto, e 1,6 MB levava 8 minutos.
+    processo = gerar_com_prazo(tmp_path, "# T\n\n" + "palavra " * 131_072 + "\n\nFim.\n")
+    assert processo.returncode == 0, processo.stderr
+    lido = ler_pdf.extrair(tmp_path / "saida/prazo.pdf")
+    assert sem_espacos(lido.texto).count("palavra") == 131_072
+    assert lido.paginas[-1].texto.split()[-2] == "Fim."
+
+
+def test_paragrafo_em_fatias_sai_igual_ao_inteiro(tmp_path, monkeypatch):
+    # O caso vizinho: as fatias não mudam a página. Parágrafo com marcação, em lista,
+    # em citação e com subitem, para passar pelos estilos e pelos recuos.
+    markdown = (
+        "# Fatias\n\n- item curto\n- "
+        + "palavra **negrito** e *itálico* com [link](https://example.org/) " * 600
+        + "\n\n> "
+        + "citação **longa** " * 2500
+        + "\n\n1. "
+        + "item numerado " * 2000
+        + "\n   - "
+        + "sub " * 6000
+        + "\n\nFim.\n"
+    )
+    em_fatias = gerar_de(tmp_path, markdown, nome="fatias")
+    monkeypatch.setattr(gerar_pdf, "CARACTERES_PARA_FATIAR", 10**12)
+    inteiro = gerar_de(tmp_path, markdown, nome="inteiro")
+
+    paginas = [pagina.texto for pagina in ler_pdf.extrair(em_fatias.saida).paginas]
+    assert paginas == [pagina.texto for pagina in ler_pdf.extrair(inteiro.saida).paginas]
+    assert len(paginas) > 10 and em_fatias.avisos == ()
+
+
+def test_titulo_maior_que_a_pagina_no_fim_nao_prende_o_gerador(tmp_path):
+    # O título fica com o que vem depois. No fim do documento, o reportlab tentava
+    # sem parar juntar o título maior que a página com o nada que vinha depois dele.
+    processo = gerar_com_prazo(tmp_path, "# Título " + "comprido " * 1500, prazo=20)
+    assert processo.returncode == 0, processo.stderr
+
+    # O caso vizinho: o título que não é o último continua preso ao parágrafo seguinte.
+    fontes, _ = gerar_pdf.preparar_fontes()
+    elementos = gerar_pdf.Conversor(fontes, tmp_path).converter("# Um\n\nTexto.\n\n## Dois\n")
+    assert [elemento.getKeepWithNext() for elemento in elementos] == [1, 0, 0]
+
+
+def tabela_de(colunas: int) -> str:
+    cabecalho = "| " + " | ".join(f"c{numero}" for numero in range(colunas)) + " |\n"
+    return cabecalho + "|" + "---|" * colunas + "\n| " + " | ".join(["x"] * colunas) + " |\n"
+
+
+def test_tabela_larga_demais_e_erro_de_uso_e_nao_grava(tmp_path, capsys):
+    escrever(tmp_path, "larga.md", "# Larga\n\nAntes.\n\n" + tabela_de(60))
+    assert gerar_pdf.main(["larga.md", "--saida", "larga.pdf"], raiz=tmp_path) == 2
+    erro = capsys.readouterr().err
+    assert "linha 5" in erro and "60 colunas" in erro and "divida a tabela" in erro, erro
+    assert "Traceback" not in erro
+    assert not (tmp_path / "larga.pdf").exists()
+
+    # O caso vizinho: a tabela larga que ainda cabe sai, com o aviso das palavras partidas.
+    escrever(tmp_path, "cabe.md", "# Cabe\n\n" + tabela_de(50))
+    assert gerar_pdf.main(["cabe.md", "--saida", "cabe.pdf"], raiz=tmp_path) == 0
+    assert "palavras partidas" in capsys.readouterr().err
+    assert (tmp_path / "cabe.pdf").exists()
+
+
 def test_erros_de_uso_do_gerador(tmp_path, capsys):
     entrada = escrever(tmp_path, "doc.md", "# Título\n\nTexto.\n")
     notas = escrever(tmp_path, "notas.pdf", "anotações que não são um PDF\n")
@@ -497,12 +616,54 @@ def test_arquivo_que_nao_e_pdf_da_erro_claro(tmp_path, capsys, conteudo, trecho)
     assert arquivo.as_posix() in saida.err
 
 
+def test_ponteiro_do_lfs_manda_baixar_pelo_caminho_no_repositorio(tmp_path, capsys):
+    # O git lfs compara o --include com o caminho a partir da raiz do repositório: com o
+    # caminho absoluto ele não baixa nada, e a pessoa volta ao mesmo erro.
+    ponteiro = b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"a" * 64 + b"\n"
+    repositorio = tmp_path / "repo"
+    (repositorio / ".git").mkdir(parents=True)
+    (repositorio / "docs").mkdir()
+    (repositorio / "docs/doc.pdf").write_bytes(ponteiro)
+
+    assert ler_pdf.main(["doc.pdf"], raiz=repositorio / "docs") == 2
+    erro = capsys.readouterr().err
+    assert 'git lfs pull --include "docs/doc.pdf"' in erro, erro
+    assert f'--include "{tmp_path.as_posix()}' not in erro
+
+    # Fora de um repositório, o filtro leva só o nome, que vale de qualquer pasta.
+    solto = tmp_path / "solto.pdf"
+    solto.write_bytes(ponteiro)
+    with pytest.raises(ler_pdf.ErroDeUso) as excecao:
+        ler_pdf.conferir_arquivo(solto)
+    if not any((pasta / ".git").exists() for pasta in tmp_path.parents):
+        assert '--include "solto.pdf"' in str(excecao.value)
+    assert f'--include "{tmp_path.as_posix()}' not in str(excecao.value)
+
+
 def test_arquivo_ausente_e_pasta(tmp_path, capsys):
     assert ler_pdf.main(["sub/nao-existe.pdf"], raiz=tmp_path) == 2
     erro = capsys.readouterr().err
     assert "não existe" in erro
     assert (tmp_path / "sub/nao-existe.pdf").as_posix() in erro and "\\" not in erro
     assert ler_pdf.main(["."], raiz=tmp_path) == 2
+    assert "é uma pasta" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="o sistema não cria canos com nome")
+def test_entrada_que_nao_e_arquivo_comum_nem_pasta(tmp_path, capsys):
+    # Um cano com nome (ou /dev/null) existe e não é pasta: dizer "é uma pasta" confunde.
+    cano = tmp_path / "cano.pdf"
+    os.mkfifo(cano)
+    assert ler_pdf.main(["cano.pdf"], raiz=tmp_path) == 2
+    erro = capsys.readouterr().err
+    assert "não é um arquivo comum" in erro and "é uma pasta" not in erro, erro
+
+    cano_md = tmp_path / "cano.md"
+    os.mkfifo(cano_md)
+    assert gerar_pdf.main(["cano.md", "--saida", "cano-saida.pdf"], raiz=tmp_path) == 2
+    erro = capsys.readouterr().err
+    assert "não é um arquivo comum" in erro and "não existe" not in erro, erro
+    assert gerar_pdf.main([".", "--saida", "pasta.pdf"], raiz=tmp_path) == 2
     assert "é uma pasta" in capsys.readouterr().err
 
 

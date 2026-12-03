@@ -177,13 +177,30 @@ def _data_legivel(valor: str) -> str:
 # --------------------------------------------------------------------------
 
 
+def _no_repositorio(caminho: Path) -> str:
+    """O caminho a partir da raiz do repositório git, que é o que o `git lfs pull` compara.
+
+    Fora de um repositório, devolve só o nome do arquivo.
+    """
+    absoluto = caminho.resolve()
+    for pasta in absoluto.parents:
+        if (pasta / ".git").exists():
+            return absoluto.relative_to(pasta).as_posix()
+    return absoluto.name
+
+
 def conferir_arquivo(caminho: Path) -> None:
     """Levanta ErroDeUso, com o que fazer, se o arquivo não for um PDF de verdade."""
     nome = caminho.as_posix()  # nas mensagens, o caminho vai com barra normal em todo sistema
     if not caminho.exists():
         raise ErroDeUso(f"o arquivo {nome} não existe. Confira o caminho e o nome.")
-    if not caminho.is_file():
+    if caminho.is_dir():
         raise ErroDeUso(f"{nome} é uma pasta. Indique o arquivo PDF.")
+    if not caminho.is_file():
+        raise ErroDeUso(
+            f"{nome} não é um arquivo comum (é um dispositivo, um cano ou um soquete). "
+            "Indique o arquivo PDF."
+        )
     with caminho.open("rb") as arquivo:
         inicio = arquivo.read(JANELA_DA_MARCA)
     if not inicio:
@@ -191,8 +208,8 @@ def conferir_arquivo(caminho: Path) -> None:
     if inicio.startswith(MARCA_DE_PONTEIRO):
         raise ErroDeUso(
             f"{nome} é só o ponteiro do armazenamento de arquivos grandes do git: o PDF "
-            f'não foi baixado. Rode `git lfs pull --include "{nome}"` e tente '
-            "de novo."
+            f'não foi baixado. Rode `git lfs pull --include "{_no_repositorio(caminho)}"` '
+            "dentro do repositório e tente de novo."
         )
     if b"%PDF-" in inicio:
         return
