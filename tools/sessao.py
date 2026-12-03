@@ -31,7 +31,7 @@ Como desfazer:
               o log e o commit de abertura, fica para trás e não muda o ramo
               principal. Apagá-lo é decisão da pessoa responsável. Com --ramo-atual,
               desfaça o commit de abertura com `git revert <commit>`. Os ganchos
-              saem com `uv run pre-commit uninstall`.
+              ficam instalados: tirá-los é decisão da pessoa responsável.
     encerrar  `git revert <commit de encerramento>` reabre o log e desfaz o índice.
 
 Códigos de saída: 0 = feito; 1 = há o que consertar (ou não há sessão aberta, em

@@ -71,8 +71,8 @@ mensagens, na [ADR 0005](../adr/0005-commits-convencionais-com-rodape-de-sessao.
 
 ## 3. Confirmação antes do irreversível
 
-Pede confirmação da pessoa responsável, a cada vez, o que não tem volta ou tem efeito fora do
-repositório:
+O que não tem volta ou tem efeito fora do repositório pede confirmação da pessoa responsável, a
+cada vez:
 
 - **apagar**: dados, arquivos que não estão no git, ramos no servidor;
 - **publicar**: tornar algo visível para leitores, usuários ou alunos;
@@ -163,15 +163,17 @@ outro agente (opção `--stdin`) e antes do commit (opção `--preparados`).
 
 ### Se o dado já entrou
 
-Quando o dado já está na conversa ou num commit:
+Quando o dado já está na conversa, num arquivo do repositório ou num commit:
 
 1. pare o que fazia com ele;
 2. não repita o dado, nem para explicar o que achou;
 3. avise a pessoa responsável na hora, com a categoria e o lugar;
 4. trate a credencial como exposta: o conserto é trocá-la, porque apagar do histórico não desfaz
    o vazamento;
-5. não reescreva o histórico por conta própria: essa decisão é da pessoa responsável (seção 2);
-6. registre o ocorrido no log da sessão, sem o dado.
+5. não faça outro commit que leve o dado, não envie o ramo e não reescreva o histórico por
+   conta própria: tirar o dado do histórico é decisão da pessoa responsável (seção 2);
+6. registre o ocorrido no log da sessão, em "Problemas e lições", sem o dado, com
+   `[omitido: motivo]` no lugar.
 
 ### O que cada camada pega neste assunto
 
@@ -186,8 +188,9 @@ arquivo e pedir à pessoa responsável que o confira.
 
 ### O que o repositório guarda
 
-- **Segredo entra pelo nome.** O repositório guarda nomes e referências, nunca valores. O
-  `.env.example` traz os nomes das variáveis com valores falsos, e o `.env` fica fora do git.
+- **Segredo entra pelo nome.** O repositório guarda nomes e referências, nunca valores. Quando
+  o projeto precisar de segredos, crie um `.env.example` com os nomes das variáveis e valores
+  falsos. O `.env` fica fora do git.
 - **O agente não lê nem exibe valor de segredo.** Não abre o `.env`, não imprime variável de
   ambiente que guarde segredo e não escreve token em comando, em endereço ou em log. Para saber
   se uma variável está preenchida, pergunta à pessoa responsável.

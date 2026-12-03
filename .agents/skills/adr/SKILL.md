@@ -115,8 +115,8 @@ substituição por inteiro, a ADR aceita que não se edita) estão na
   do sim. Se a resposta for outra, o trabalho se perde. Siga com o que não depende dela.
 - **Valor dentro da ADR.** Sintoma: número, versão ou limite no texto. Mudar o valor passaria a
   pedir uma ADR nova. Escreva o mecanismo e o campo em que o valor mora.
-- **Duas decisões numa ADR.** Sintoma: o título precisa de "e" para caber. Substituir uma das
-  duas obriga a repetir a outra. Separe em duas ADRs.
+- **Duas decisões numa ADR.** Sintoma: a seção "Decisão" junta duas escolhas que podem mudar em
+  separado. Substituir uma das duas obriga a repetir a outra. Separe em duas ADRs.
 - **"O resto segue a ADR antiga."** Sintoma: a ADR nova remete à que ela revoga. A revogada não
   vale mais nada: repita na nova o que continua valendo.
 - **Citar ADR revogada como se valesse.** Sintoma: instrução ou comentário que aponta para uma

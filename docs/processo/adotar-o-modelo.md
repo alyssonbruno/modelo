@@ -138,7 +138,9 @@ diga o que sai e por quê. Se ela desmente uma ADR aceita, ela a substitui por i
 manda a [ADR 0001](../adr/0001-registrar-decisoes-com-adrs.md). Depois do seu aceite:
 
 - **Uma skill.** O agente apaga a pasta dela em `.agents/skills/` e a linha dela na tabela do
-  `AGENTS.md`. Se só ela usava uma dependência, a dependência sai pela skill `uv`.
+  `AGENTS.md`. Depois roda a verificação `links` e tira as citações que sobraram em outros
+  arquivos, como o `CREDITOS.md`. Se só ela usava uma dependência, a dependência sai pela skill
+  `uv`.
 - **Uma verificação.** O agente apaga o módulo dela em `tools/verificacoes/`, o arquivo de
   exceções em `tools/excecoes/` e os testes dela. Depois busca o nome dela no repositório e tira
   as citações que sobraram, como a lista do fluxo de integração contínua.

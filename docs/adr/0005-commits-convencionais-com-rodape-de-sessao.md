@@ -34,7 +34,7 @@ ADR: NNNN
 ```
 
 - O `tipo` é um dos de `tipos_de_commit`. O escopo é opcional. Um `!` antes dos dois-pontos
-  marca mudança incompatível.
+  marca mudança incompatível. A primeira linha cabe no teto de `commit_primeira_linha_max`.
 - O rodapé `Sessao:` é obrigatório. O rodapé `ADR:` entra quando o commit cria ou aplica uma
   ADR. As chaves dos rodapés não levam acento.
 - As mensagens que o próprio git gera, como as de merge e de reversão, passam sem conferência.

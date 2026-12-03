@@ -50,7 +50,8 @@ formato das mensagens de commit, que os ganchos conferem, está descrito na
 
    A primeira linha é `tipo(escopo): descrição`. O tipo é um dos de `tipos_de_commit`, no
    `pyproject.toml`, e o escopo é opcional. A descrição diz o que o commit faz, em português, no
-   presente ("cria", "corrige", "registra"), sem ponto final. O rodapé `Sessao:` leva o ID da
+   presente ("cria", "corrige", "registra"), sem ponto final, e cabe no teto de
+   `commit_primeira_linha_max`, também no `pyproject.toml`. O rodapé `Sessao:` leva o ID da
    sessão e é obrigatório.
 
    Com corpo, ou com o rodapé `ADR:` (o commit que cria ou aplica uma ADR), grave a mensagem num

@@ -98,8 +98,9 @@ hospedagem. Nada é executado no seu lado, então:
 
 1. **ID.** A data de hoje e o próximo número do dia, no formato `AAAA-MM-DD-NN`. Olhe os nomes de
    `docs/sessoes/` e os ramos que já existem.
-2. **Ramo.** `sessao/<ID>-<tema>`, criado a partir do ramo principal. O tema usa minúsculas,
-   números e hífens, sem acento. Se o ambiente não cria ramos, peça à pessoa responsável. Nunca
+2. **Ramo.** `<prefixo><ID>-<tema>`, criado a partir do ramo principal. O prefixo é o de
+   `prefixo_do_ramo_de_sessao`, no `pyproject.toml`. O tema usa minúsculas, números e hífens,
+   sem acento. Se o ambiente não cria ramos, peça à pessoa responsável. Nunca
    grave no ramo principal.
 3. **Log.** Copie `docs/sessoes/template.md` para `docs/sessoes/<ID>-<tema>.md` e troque:
 

@@ -117,14 +117,10 @@ dúvida sobre a classe de um dado.
    identificador. Os indícios só aparecem aqui, à mão. Indício em arquivo que você escreveu, que
    fala do tema sem falar de uma pessoa, não barra o commit: confira cada linha apontada e rode
    de novo com `--so-achados`. Nunca pule os ganchos nem as verificações: é regra dos guard rails.
-6. **Se o dado já entrou** na conversa, num arquivo do repositório ou num commit:
-   - pare e não repita o dado: não o cite, não o resuma e não o use no trabalho;
-   - avise a pessoa responsável na hora, com a categoria e o lugar, sem o valor;
-   - trate a credencial como exposta. O conserto é trocá-la, e quem troca é a pessoa;
-   - não faça outro commit que leve o dado, não envie o ramo e não reescreva o histórico por
-     conta própria. Tirar o dado do histórico é decisão da pessoa responsável: veja os
-     [guard rails](../../../docs/processo/guard-rails.md);
-   - registre o incidente em "Problemas e lições", sem o dado, com `[omitido: motivo]` no lugar.
+6. **Se o dado já entrou** na conversa, num arquivo do repositório ou num commit, pare e siga a
+   lista "Se o dado já entrou" dos [guard rails](../../../docs/processo/guard-rails.md), na
+   ordem em que está. Ela diz o que não repetir, como avisar, o que fazer com a credencial e o
+   que não fazer com o commit, com o ramo e com o histórico.
 7. **Registre no log da sessão**, em "Verificação". Em "Verificado": o que foi varrido (arquivo,
    texto de saída, commit preparado), o comando e o resultado, com a contagem por categoria. Em
    "Não verificado": o que o varredor não leu e o que seguiu sem varredura, com o motivo.

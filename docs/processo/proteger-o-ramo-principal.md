@@ -44,7 +44,8 @@ Três observações:
   aprová-lo, e o merge ficaria travado. A revisão é a sua leitura antes de mesclar. Em equipe,
   exija uma aprovação.
 - **O resultado `Portão` resume os outros.** Ele só fica verde quando todos os trabalhos do fluxo
-  terminam em sucesso. Exija só ele: a lista de trabalhos pode mudar sem você mexer na regra.
+  de integração contínua terminam em sucesso. Trabalho é cada etapa do fluxo que roda numa
+  máquina separada. Exija só o `Portão`: a lista de trabalhos pode mudar sem você mexer na regra.
 - **Exigir o ramo atualizado antes do merge é opcional.** A opção pega o conflito entre duas
   sessões que passaram separadas. Em troca, cada sessão traz o ramo principal por merge antes de
   entrar.
