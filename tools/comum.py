@@ -251,10 +251,18 @@ def arquivos_do_repositorio(raiz: Path = RAIZ) -> list[Path]:
 
     Links simbólicos ficam de fora: as pontes de `tools/pontes.py` apontam para
     pastas que já são verificadas no lugar de origem.
+
+    A lista do git é lida em bytes e convertida como o sistema converte nomes de
+    arquivo (`os.fsdecode`): o nome que não é UTF-8 válido continua abrindo no
+    disco. Lido como texto, ele não seria achado e sumiria das verificações.
     """
     if eh_repositorio_git(raiz):
-        saida = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", raiz=raiz)
-        nomes = [n for n in saida.split("\0") if n]
+        comando = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+        resultado = subprocess.run(comando, cwd=raiz, capture_output=True, check=False)
+        if resultado.returncode != 0:
+            detalhe = resultado.stderr.decode("utf-8", errors="replace").strip()
+            raise ErroDeUso(f"`{' '.join(comando)}` falhou: {detalhe}")
+        nomes = [os.fsdecode(n) for n in resultado.stdout.split(b"\0") if n]
     else:
         ignoradas = {".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache"}
         nomes = [
@@ -710,26 +718,60 @@ class Contexto:
     base: str | None = None
     config: dict[str, object] = field(default_factory=dict)
     _arquivos: list[Path] | None = field(default=None, repr=False)
+    _todos: list[Path] | None = field(default=None, repr=False)
     _textos: dict[Path, str | None] = field(default_factory=dict, repr=False)
+    _le_as_copias: bool = field(default=False, repr=False)
+    _visao_com_as_copias: Contexto | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not self.config:
             self.config = configuracao(self.raiz)
 
-    def arquivos(self) -> list[Path]:
+    def arquivos(self, com_copias: bool = False) -> list[Path]:
         """Arquivos do repositório (relativos à raiz) que as verificações conferem.
 
-        Ficam de fora os links simbólicos e as pastas que trazem um arquivo
-        `.ponte`: são cópias das skills feitas por `tools/pontes.py --copiar`, e o
-        original já é conferido no lugar dele.
+        Os links simbólicos ficam sempre de fora. Sem `com_copias`, ficam de fora
+        também as pastas que trazem um arquivo `.ponte`: são cópias das skills
+        feitas por `tools/pontes.py --copiar`, e o formato do original já é
+        conferido no lugar dele.
+
+        Com `com_copias`, a lista traz tudo. É o que as verificações de proteção
+        (`privacidade`, `segredos`, `termos`) pedem: um `.ponte` criado à mão não
+        pode esconder delas uma pasta de dados.
         """
+        if self._todos is None:
+            self._todos = arquivos_do_repositorio(self.raiz)
+        if com_copias or self._le_as_copias:
+            return self._todos
         if self._arquivos is None:
-            todos = arquivos_do_repositorio(self.raiz)
-            copias = {caminho.parent for caminho in todos if caminho.name == ARQUIVO_PONTE}
+            copias = {caminho.parent for caminho in self._todos if caminho.name == ARQUIVO_PONTE}
             self._arquivos = [
-                caminho for caminho in todos if not any(pai in copias for pai in caminho.parents)
+                caminho
+                for caminho in self._todos
+                if not any(pai in copias for pai in caminho.parents)
             ]
         return self._arquivos
+
+    def com_as_copias(self) -> Contexto:
+        """Este contexto visto por quem lê tudo: nele, `arquivos()` traz também as cópias.
+
+        Serve para entregar o contexto a uma função que chama `arquivos()` sem
+        argumento e precisa ler as pastas com `.ponte`. A visão é uma só por
+        contexto e divide com ele a lista de arquivos e os textos já lidos.
+        """
+        if self._le_as_copias:
+            return self
+        if self._visao_com_as_copias is None:
+            self.arquivos(com_copias=True)
+            self._visao_com_as_copias = Contexto(
+                raiz=self.raiz,
+                base=self.base,
+                config=self.config,
+                _todos=self._todos,
+                _textos=self._textos,
+                _le_as_copias=True,
+            )
+        return self._visao_com_as_copias
 
     def texto(self, caminho: Path | str) -> str | None:
         """Conteúdo de um arquivo de texto, ou None se faltar ou for binário."""

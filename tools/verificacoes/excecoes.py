@@ -1,9 +1,15 @@
-"""Os arquivos de tools/excecoes/ só trazem exceção com motivo, de verificação que existe.
+"""A pasta tools/excecoes/ só traz listas de exceções, com motivo, de verificação que existe.
 
 Uso:
     uv run python tools/verificar.py --so excecoes
 
-O que confere em cada `.txt` de `tools/excecoes/`:
+O que confere:
+
+- a pasta `tools/excecoes/` só traz o README.md e os arquivos `<NOME>.txt`, sem
+  subpastas. Outro arquivo ali não é lido por verificação nenhuma como lista, e
+  a pasta não é lugar de guardar dado;
+
+e, em cada `.txt` de `tools/excecoes/`:
 
 - o nome do arquivo é o `NOME` de uma verificação. Um arquivo de verificação
   que não existe (apagada, renomeada, nome digitado errado) é uma lista que
@@ -23,6 +29,9 @@ from tools.comum import PASTA_EXCECOES, REPROVOU, Achado, Contexto, ler_excecoes
 NOME = "excecoes"
 DESCRICAO = "toda exceção tem motivo e todo arquivo de exceções é de uma verificação que existe"
 
+# O único arquivo da pasta que não é lista de exceções.
+ARQUIVO_DE_APRESENTACAO = "README.md"
+
 
 def nomes_das_verificacoes() -> list[str]:
     """Os `NOME` das verificações que o executor carrega."""
@@ -35,10 +44,29 @@ def nomes_das_verificacoes() -> list[str]:
 def verificar(ctx: Contexto) -> list[Achado]:
     nomes = nomes_das_verificacoes()
     achados = []
-    for caminho in ctx.arquivos():
-        if caminho.parent.as_posix() != PASTA_EXCECOES or caminho.suffix != ".txt":
-            continue
+    for caminho in ctx.arquivos(com_copias=True):
         arquivo = caminho.as_posix()
+        if not arquivo.startswith(PASTA_EXCECOES + "/"):
+            continue
+        na_pasta = caminho.parent.as_posix() == PASTA_EXCECOES
+        if na_pasta and caminho.name == ARQUIVO_DE_APRESENTACAO:
+            continue
+        if not na_pasta or caminho.suffix != ".txt":
+            achados.append(
+                Achado(
+                    nivel=REPROVOU,
+                    verificacao=NOME,
+                    arquivo=arquivo,
+                    mensagem="o arquivo não é lista de exceções: nenhuma verificação o lê como "
+                    "lista, e a pasta não guarda outra coisa",
+                    conserto=(
+                        f"tire o arquivo de {PASTA_EXCECOES}/. A pasta só traz o "
+                        f"{ARQUIVO_DE_APRESENTACAO} e um `<nome-da-verificação>.txt` por "
+                        "verificação, sem subpastas"
+                    ),
+                )
+            )
+            continue
         if caminho.stem not in nomes:
             achados.append(
                 Achado(

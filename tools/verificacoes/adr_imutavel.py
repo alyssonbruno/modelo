@@ -1,9 +1,13 @@
-"""Verificação `adr_imutavel`: ADR aceita não muda, salvo a linha de status.
+"""Verificação `adr_imutavel`: ADR aceita só muda a linha de status, e a revogada não muda.
 
 O que confere: cada ADR que está `Aceita` na base de comparação continua com o
 mesmo texto. Só a linha `- **Status:**` pode ter mudado, e só para
 `Revogada pela [ADR NNNN](arquivo.md)`. Apagar ou renomear a ADR também reprova.
 Para mudar uma decisão aceita, cria-se uma ADR nova que a substitui.
+
+A ADR que está revogada na base é registro histórico: não muda em nada, nem na
+linha de status. Sem isso, uma decisão seria reescrita em dois passos: primeiro
+só o status passa a revogada, depois o texto muda e o status volta a `Aceita`.
 
 A comparação parte do ponto em que o trabalho saiu da base (`git merge-base`),
 para o que mudou na base depois disso não contar como mudança deste trabalho. Se
@@ -39,12 +43,18 @@ from tools.comum import (
 )
 
 NOME = "adr_imutavel"
-DESCRICAO = "ADR aceita na base só muda a linha de status"
+DESCRICAO = "ADR aceita na base só muda a linha de status, e a revogada não muda"
 PRECISA_DE_BASE = True
 
 ARQUIVO_DE_EXCECOES = f"{PASTA_EXCECOES}/{NOME}.txt"
 CONSERTO = (
     "desfaça a mudança e crie uma ADR nova que a substitua "
+    '(`uv run python tools/adr.py nova "Título"`). Se foi só a correção do link de um '
+    "arquivo renomeado, peça à pessoa responsável a exceção `{nome} | motivo` em "
+    f"{ARQUIVO_DE_EXCECOES}"
+)
+CONSERTO_DA_REVOGADA = (
+    "desfaça a mudança. Para a decisão voltar a valer ou mudar, crie uma ADR nova "
     '(`uv run python tools/adr.py nova "Título"`). Se foi só a correção do link de um '
     "arquivo renomeado, peça à pessoa responsável a exceção `{nome} | motivo` em "
     f"{ARQUIVO_DE_EXCECOES}"
@@ -62,9 +72,14 @@ def _achado(nivel: str, arquivo: str, mensagem: str, conserto: str, linha: int |
     )
 
 
+def _linhas(texto: str) -> list[str]:
+    """As linhas do texto, sem contar o fim de linha de cada sistema nem o do arquivo."""
+    return texto.replace("\r\n", "\n").rstrip("\n").split("\n")
+
+
 def _sem_status(texto: str) -> tuple[list[str], int | None]:
     """As linhas do texto sem a linha de status, e o índice em que ela estava."""
-    linhas = texto.replace("\r\n", "\n").rstrip("\n").split("\n")
+    linhas = _linhas(texto)
     for indice, linha in enumerate(linhas):
         if linha.startswith("## "):
             break
@@ -126,13 +141,26 @@ def verificar(ctx: Contexto) -> list[Achado]:
             texto_na_base = git("show", f"{ponto}:{caminho}", raiz=ctx.raiz)
         except ErroDeUso:
             continue
-        if campos(texto_na_base).get("Status") != STATUS_ACEITA:
+        status_na_base = campos(texto_na_base).get("Status", "")
+        revogada_na_base = bool(RE_STATUS_REVOGADA.match(status_na_base))
+        if status_na_base != STATUS_ACEITA and not revogada_na_base:
             continue
         mudaram.add(nome)
         if nome in excecoes or caminho in excecoes:
             continue
         conserto = CONSERTO.format(nome=nome)
         texto = ctx.texto(caminho)
+        if texto is None and revogada_na_base:
+            achados.append(
+                _achado(
+                    REPROVOU,
+                    caminho,
+                    "a ADR estava revogada na base e foi apagada ou renomeada",
+                    "restaure o arquivo com o mesmo nome: a ADR revogada é registro histórico "
+                    "e não se apaga",
+                )
+            )
+            continue
         if texto is None:
             achados.append(
                 _achado(
@@ -144,6 +172,20 @@ def verificar(ctx: Contexto) -> list[Achado]:
                     "`uv run python tools/adr.py revogar NNNN --pela MMMM`",
                 )
             )
+            continue
+        if revogada_na_base:
+            antes, agora = _linhas(texto_na_base), _linhas(texto)
+            if antes != agora:
+                achados.append(
+                    _achado(
+                        REPROVOU,
+                        caminho,
+                        "a ADR estava revogada na base e mudou: a ADR revogada é registro "
+                        "histórico, não muda nem volta a valer",
+                        CONSERTO_DA_REVOGADA.format(nome=nome),
+                        _primeira_diferenca(antes, agora, None),
+                    )
+                )
             continue
         antes, _ = _sem_status(texto_na_base)
         agora, indice_do_status = _sem_status(texto)

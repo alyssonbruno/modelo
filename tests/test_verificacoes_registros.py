@@ -511,6 +511,64 @@ def test_adr_imutavel_reprova_status_mudado_junto_com_o_texto(com_base: Path) ->
     assert unico(imutavel(com_base), "o texto dela mudou").linha == 10
 
 
+REVOGADA = "- **Status:** Revogada pela [ADR 0003](0003-guardar-em-outro-formato.md)"
+
+
+@pytest.fixture
+def com_revogada(com_base: Path) -> Path:
+    """A ADR 0001 já está revogada pela 0003 no ramo principal."""
+    git(com_base, "switch", "--quiet", "main")
+    adr(com_base, "0003-guardar-em-outro-formato", "Aceita")
+    editar(com_base, ACEITA, "- **Status:** Aceita", REVOGADA)
+    commit(com_base, "docs(adr): revoga a 0001")
+    git(com_base, "switch", "--quiet", "-C", "sessao/2026-01-15-02-outra")
+    return com_base
+
+
+def test_adr_imutavel_passa_com_a_revogada_intacta(com_revogada: Path) -> None:
+    assert imutavel(com_revogada) == []
+    adr(com_revogada, "0004-mais-uma", "Proposta")
+    commit(com_revogada)
+    assert imutavel(com_revogada) == []
+
+
+def test_adr_imutavel_reprova_revogada_que_volta_a_valer(com_revogada: Path) -> None:
+    editar(com_revogada, ACEITA, REVOGADA, "- **Status:** Aceita")
+    achado = unico(imutavel(com_revogada), "estava revogada na base")
+    assert achado.arquivo == ACEITA and achado.linha == 3
+    assert "crie uma ADR nova" in achado.conserto
+    editar(com_revogada, ACEITA, "Escolhemos a primeira.", "Escolhemos a segunda.")
+    commit(com_revogada)
+    assert unico(imutavel(com_revogada), "estava revogada na base").linha == 3
+
+
+def test_adr_imutavel_reprova_texto_mudado_na_revogada(com_revogada: Path) -> None:
+    editar(com_revogada, ACEITA, "Escolhemos a primeira.", "Escolhemos a segunda.")
+    achado = unico(imutavel(com_revogada), "estava revogada na base")
+    assert achado.linha == 18
+    assert "0001-guardar-em-texto.md | motivo" in achado.conserto
+
+
+def test_adr_imutavel_reprova_revogada_que_troca_de_revogadora(com_revogada: Path) -> None:
+    adr(com_revogada, "0004-mais-uma", "Aceita")
+    editar(com_revogada, ACEITA, "[ADR 0003](0003-guardar-em-outro-formato.md)", "[ADR 0004](x.md)")
+    assert unico(imutavel(com_revogada), "estava revogada na base").linha == 3
+
+
+def test_adr_imutavel_reprova_revogada_apagada(com_revogada: Path) -> None:
+    (com_revogada / ACEITA).unlink()
+    achado = unico(imutavel(com_revogada), "foi apagada ou renomeada")
+    assert "estava revogada na base" in achado.mensagem
+    assert "restaure o arquivo" in achado.conserto
+
+
+def test_adr_imutavel_excecao_vale_para_o_link_corrigido_na_revogada(com_revogada: Path) -> None:
+    editar(com_revogada, ACEITA, "(../sessoes/2026-01-15-01-tema.md)", "(../sessoes/novo.md)")
+    unico(imutavel(com_revogada), "estava revogada na base")
+    escrever(com_revogada, EXCECOES, "0001-guardar-em-texto.md | link do log renomeado\n")
+    assert imutavel(com_revogada) == []
+
+
 def test_adr_imutavel_deixa_a_proposta_mudar(com_base: Path) -> None:
     editar(com_base, PROPOSTA, "Escolhemos a primeira.", "Escolhemos a terceira.")
     editar(com_base, PROPOSTA, "- **Status:** Proposta", "- **Status:** Aceita")

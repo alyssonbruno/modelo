@@ -8,6 +8,7 @@ Um defeito novo da biblioteca entra aqui primeiro como teste marcado com
 from __future__ import annotations
 
 import datetime
+import os
 import sys
 from pathlib import Path
 
@@ -738,6 +739,41 @@ def test_arquivos_do_repositorio_com_a_raiz_por_link_simbolico(tmp_path: Path) -
     assert [p.as_posix() for p in comum.arquivos_do_repositorio(tmp_path / "atalho")] == ["a.md"]
 
 
+def arquivo_de_nome_fora_do_utf8(raiz: Path) -> bytes:
+    """Cria docs/relat<ó em Latin-1>rio.md e devolve o nome em bytes, relativo à raiz.
+
+    Pula o teste no sistema de arquivos que não aceita nome fora do UTF-8.
+    """
+    relativo = b"docs/relat\xf3rio.md"
+    (raiz / "docs").mkdir(exist_ok=True)
+    try:
+        with open(os.path.join(os.fsencode(raiz), relativo), "wb") as arquivo:
+            arquivo.write(b"x\n")
+    except (OSError, UnicodeError):
+        pytest.skip("este sistema de arquivos não aceita nome fora do UTF-8")
+    return relativo
+
+
+@pytest.mark.parametrize("com_git", [True, False], ids=["com-git", "sem-git"])
+def test_arquivos_do_repositorio_traz_o_nome_que_nao_e_utf8(tmp_path: Path, com_git: bool) -> None:
+    """O arquivo de nome em outra codificação não some das verificações."""
+    raiz = tmp_path / "raiz"
+    raiz.mkdir()
+    if com_git:
+        git(raiz, "init", "--quiet")
+    escrever(raiz, "docs/ação.md", "x\n")
+    relativo = arquivo_de_nome_fora_do_utf8(raiz)
+
+    arquivos = comum.arquivos_do_repositorio(raiz)
+
+    assert sorted(os.fsencode(caminho.as_posix()) for caminho in arquivos) == sorted(
+        [relativo, "docs/ação.md".encode()]
+    )
+    assert all((raiz / caminho).is_file() for caminho in arquivos)
+    ctx = Contexto(raiz=raiz)
+    assert [ctx.texto(caminho) for caminho in ctx.arquivos()] == ["x\n", "x\n"]
+
+
 def test_ler_texto_e_gravar_texto(tmp_path: Path) -> None:
     arquivo = tmp_path / "pasta" / "nova" / "texto.md"
     comum.gravar_texto(arquivo, "ação\nlinha 2\n")
@@ -822,3 +858,32 @@ def test_contexto_le_cada_arquivo_e_a_lista_uma_vez_so(tmp_path: Path) -> None:
     escrever(tmp_path, "b.md", "novo\n")
     assert (ctx.texto("a.md"), len(ctx.arquivos())) == ("antes\n", 1)
     assert ctx.arquivos() is ctx.arquivos()
+
+
+def test_contexto_separa_as_copias_das_pontes(tmp_path: Path) -> None:
+    """A pasta com `.ponte` fica fora da lista comum e dentro da lista com as cópias."""
+    for caminho in ("docs/a.md", ".ferramenta/skills/x/SKILL.md", ".ferramenta/fora.md"):
+        escrever(tmp_path, caminho, "texto\n")
+    escrever(tmp_path, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
+    ctx = Contexto(raiz=tmp_path)
+
+    sem_copias = [".ferramenta/fora.md", "docs/a.md"]
+    todos = [
+        ".ferramenta/fora.md",
+        ".ferramenta/skills/.ponte",
+        ".ferramenta/skills/x/SKILL.md",
+        "docs/a.md",
+    ]
+    assert [p.as_posix() for p in ctx.arquivos()] == sem_copias
+    assert [p.as_posix() for p in ctx.arquivos(com_copias=True)] == todos
+    assert [p.as_posix() for p in ctx.arquivos()] == sem_copias  # um pedido não muda o outro
+
+    visao = ctx.com_as_copias()
+    assert [p.as_posix() for p in visao.arquivos()] == todos
+    assert visao is ctx.com_as_copias(), "a visão é uma só: quem a recebe guarda nela o que leu"
+    assert (visao.raiz, visao.base, visao.config) == (ctx.raiz, ctx.base, ctx.config)
+    assert visao.com_as_copias() is visao
+    # Os textos lidos por um servem ao outro.
+    assert visao.texto("docs/a.md") == "texto\n"
+    (tmp_path / "docs/a.md").write_text("depois\n", encoding="utf-8")
+    assert ctx.texto("docs/a.md") == "texto\n"

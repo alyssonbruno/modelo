@@ -10,6 +10,7 @@ em tests/test_dados_sensiveis.py: aqui se testa o que cada verificação reprova
 
 from __future__ import annotations
 
+import os
 import zipfile
 from email.message import Message
 from pathlib import Path
@@ -20,7 +21,7 @@ import pytest
 from tests.conftest import RAIZ, escrever, git
 from tools import dados_sensiveis, verificar
 from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
-from tools.verificacoes import licencas, privacidade, segredos, termos
+from tools.verificacoes import excecoes, licencas, privacidade, segredos, termos
 
 MODULOS = [privacidade, segredos, termos, licencas]
 
@@ -104,9 +105,24 @@ def test_repositorio_de_verdade_passa(modulo):
     assert reprovacoes == []
 
 
-def test_lista_de_termos_do_modelo_nasce_vazia():
-    assert termos.ler_termos(RAIZ) == ({}, [])
-    assert (RAIZ / termos.ARQUIVO_DE_TERMOS).read_text(encoding="utf-8").startswith("#")
+def conferir_lista_de_termos(raiz: Path) -> None:
+    """O que a lista de termos vetados tem de cumprir, vazia ou preenchida."""
+    _termos_lidos, sem_motivo = termos.ler_termos(raiz)
+    assert sem_motivo == [], "linha sem motivo em tools/termos-vetados.txt: escreva `termo | motivo`"
+    assert (raiz / termos.ARQUIVO_DE_TERMOS).read_text(encoding="utf-8").startswith("#")
+
+
+def test_lista_de_termos_do_repositorio_so_tem_linha_com_motivo():
+    """Vale também no repositório de quem adota o modelo e já escreveu os termos dele."""
+    conferir_lista_de_termos(RAIZ)
+
+
+def test_conferencia_da_lista_de_termos_aceita_lista_preenchida(repo):
+    lista_de_termos(repo, "# cabeçalho", f"{TERMO} | cliente; o contrato proíbe citar o nome")
+    conferir_lista_de_termos(repo)
+    lista_de_termos(repo, "# cabeçalho", TERMO)
+    with pytest.raises(AssertionError, match="linha sem motivo"):
+        conferir_lista_de_termos(repo)
 
 
 def test_privacidade_e_segredos_dividem_uma_varredura_so(repo, monkeypatch):
@@ -199,7 +215,7 @@ def test_privacidade_nao_reprova_os_indicios_do_varredor(repo):
     escrever(
         repo,
         "docs/relato.md",
-        "Telefone (63) 91234-5678, nascimento em 05/03/1990, CEP 77000-000.\n"
+        "Telefone (29) 91234-5678, nascimento em 05/03/1990, CEP 00000-000.\n"
         "Fez quimioterapia. O processo corre sob sigilo.\n",
     )
     assert achados_de(privacidade, repo) == []
@@ -222,22 +238,30 @@ def test_privacidade_excecao_com_motivo_libera_e_sem_motivo_nao(repo):
     assert achados_de(privacidade, repo) == []
 
 
-def test_privacidade_nao_confere_gerados_excecoes_lista_skill_nem_copias_de_ponte(repo):
+def test_privacidade_nao_confere_os_gerados_nem_a_lista_de_excecoes_dela(repo):
     texto = f"{EMAIL_DE_VERDADE}\n{CPF}\n"
-    for caminho in (
-        "uv.lock",
-        "requirements.txt",
-        "requirements-dev.txt",
-        f"{PASTA_EXCECOES}/outra.txt",
-        ".agents/skills/proteger-dados/SKILL.md",
-        ".ferramenta/skills/exemplo/SKILL.md",
-    ):
+    for caminho in ("uv.lock", "requirements.txt", "requirements-dev.txt"):
         escrever(repo, caminho, texto)
-    escrever(repo, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
-    escrever(repo, dados_sensiveis.ARQUIVO_DE_TERMOS, f"saude | {EMAIL_DE_VERDADE}\n")
+    excecao(repo, privacidade, f"docs/outro.md:{EMAIL_DE_VERDADE} | canal público de atendimento")
     assert achados_de(privacidade, repo) == []
     escrever(repo, "docs/requirements.md", texto)
     assert {a.arquivo for a in achados_de(privacidade, repo)} == {"docs/requirements.md"}
+
+
+def copia_de_ponte(raiz: Path, caminho: str, texto: str) -> str:
+    """Grava um arquivo numa pasta marcada com `.ponte` e devolve o caminho dele."""
+    escrever(raiz, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
+    escrever(raiz, f".ferramenta/skills/{caminho}", texto)
+    return f".ferramenta/skills/{caminho}"
+
+
+def test_privacidade_le_a_pasta_marcada_como_copia_de_ponte(repo):
+    """Um `.ponte` criado à mão não esconde uma pasta de dados."""
+    arquivo = copia_de_ponte(repo, "alunos.csv", f"nome,cpf\nPessoa de Teste,{CPF}\n")
+    [achado] = achados_de(privacidade, repo)
+    assert (achado.nivel, achado.arquivo) == (REPROVOU, arquivo)
+    escrever(repo, arquivo, "nome,nota\nPessoa de Teste,10\n")
+    assert achados_de(privacidade, repo) == []
 
 
 def test_privacidade_le_documento_de_escritorio(repo):
@@ -386,15 +410,25 @@ def test_segredos_le_documento_de_escritorio_e_confere_os_gerados(repo):
     assert "(word/document.xml:1)" in achados[0].mensagem
 
 
-def test_segredos_nao_confere_excecoes_lista_skill_nem_copias_de_ponte(repo):
-    for caminho in (
-        f"{PASTA_EXCECOES}/outra.txt",
-        ".agents/skills/proteger-dados/assets/exemplo.md",
-        ".ferramenta/skills/exemplo/SKILL.md",
-    ):
-        escrever(repo, caminho, f"{CABECALHO_DE_CHAVE}\n")
-    escrever(repo, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
+def test_segredos_le_a_pasta_marcada_como_copia_de_ponte(repo):
+    arquivo = copia_de_ponte(repo, "exemplo/SKILL.md", f"{CABECALHO_DE_CHAVE}\n")
+    [achado] = achados_de(segredos, repo)
+    assert (achado.nivel, achado.arquivo, achado.linha) == (REPROVOU, arquivo, 1)
+    escrever(repo, arquivo, "# Skill de exemplo\n")
     assert achados_de(segredos, repo) == []
+
+
+def test_segredos_ve_o_arquivo_de_nome_fora_do_utf8(repo):
+    """O nome em outra codificação (comum em pacote vindo de outro sistema) não esconde o arquivo."""
+    (repo / "docs").mkdir()
+    try:
+        with open(os.path.join(os.fsencode(repo), b"docs/relat\xf3rio.md"), "wb") as arquivo:
+            arquivo.write(f"{CABECALHO_DE_CHAVE}\n".encode())
+    except (OSError, UnicodeError):
+        pytest.skip("este sistema de arquivos não aceita nome fora do UTF-8")
+    [achado] = achados_de(segredos, repo)
+    assert achado.nivel == REPROVOU
+    assert os.fsencode(achado.arquivo) == b"docs/relat\xf3rio.md"
 
 
 # --------------------------------------------------------------------------
@@ -453,6 +487,15 @@ def test_termos_reprova_termo_no_caminho_do_arquivo(repo):
     assert achado.nivel == REPROVOU
     assert (achado.arquivo, achado.linha) == (f"docs/{TERMO.lower()}-contrato.md", None)
     assert "caminho do arquivo" in achado.mensagem
+
+
+def test_termos_le_a_pasta_marcada_como_copia_de_ponte(repo):
+    lista_de_termos(repo, f"{TERMO} | cliente")
+    arquivo = copia_de_ponte(repo, "notas.md", f"Reunião com a {TERMO}.\n")
+    [achado] = achados_de(termos, repo)
+    assert (achado.nivel, achado.arquivo, achado.linha) == (REPROVOU, arquivo, 1)
+    escrever(repo, arquivo, "Reunião com o cliente.\n")
+    assert achados_de(termos, repo) == []
 
 
 def test_termos_excecao_vale_para_um_arquivo_so(repo):
@@ -624,3 +667,29 @@ def test_licencas_fora_de_ambiente_virtual_avisa_que_nao_conferiu(repo, monkeypa
     assert achado.nivel == AVISO
     assert "não foram conferidas" in achado.mensagem
     assert "docs/processo/contornos.md" in achado.conserto
+
+
+# --------------------------------------------------------------------------
+# excecoes: o que não é lista de exceções não mora em tools/excecoes/
+# --------------------------------------------------------------------------
+
+
+def test_excecoes_reprova_arquivo_estranho_na_pasta_de_excecoes(repo):
+    escrever(repo, f"{PASTA_EXCECOES}/README.md", "# Exceções\n")
+    escrever(repo, f"{PASTA_EXCECOES}/termos.txt", "# cabeçalho\n")
+    assert achados_de(excecoes, repo) == []
+    escrever(repo, f"{PASTA_EXCECOES}/alunos.md", "nome,nota\n")
+    escrever(repo, f"{PASTA_EXCECOES}/dados/alunos.csv", "nome,nota\n")
+    escrever(repo, f"{PASTA_EXCECOES}/dados/termos.txt", "# cabeçalho\n")
+    escrever(repo, f"{PASTA_EXCECOES}/.ponte", "")
+    achados = achados_de(excecoes, repo)
+    assert {a.arquivo for a in achados} == {
+        f"{PASTA_EXCECOES}/.ponte",
+        f"{PASTA_EXCECOES}/alunos.md",
+        f"{PASTA_EXCECOES}/dados/alunos.csv",
+        f"{PASTA_EXCECOES}/dados/termos.txt",
+    }
+    for achado in achados:
+        assert achado.nivel == REPROVOU
+        assert "não é lista de exceções" in achado.mensagem
+        assert "README.md" in achado.conserto
