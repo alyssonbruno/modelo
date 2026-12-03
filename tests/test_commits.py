@@ -157,6 +157,33 @@ def test_reversao_e_reversao_da_reversao_que_o_git_escreve_passam(repo: Path) ->
     assert _verificar(repo) == []
 
 
+def test_reversao_escrita_a_mao_reprova(repo: Path) -> None:
+    """Achado a14: bastavam `Revert "..."` e um hash qualquer no corpo para dispensar o formato."""
+    _ramo_da_sessao(repo)
+    escrever(repo, "a.txt", "a\n")
+    git(repo, "add", "a.txt")
+    revertido = _commit(repo, BOA)
+    inventado = _commit(
+        repo, 'Revert "qualquer coisa, sem sessão e sem formato"\n\nThis reverts commit 0000000.\n'
+    )
+    outro_assunto = _commit(
+        repo, f'Revert "qualquer coisa, sem formato"\n\nThis reverts commit {revertido}.\n'
+    )
+    # O commit citado existe e tem o assunto, mas não está no histórico do que o cita.
+    git(repo, "switch", "--quiet", "-c", "outro", "main")
+    de_outro_ramo = _commit(repo, "docs: fica noutro ramo\n\nSessao: 2026-01-15-01\n")
+    git(repo, "switch", "--quiet", SESSAO)
+    de_fora = _commit(
+        repo, f'Revert "docs: fica noutro ramo"\n\nThis reverts commit {de_outro_ramo}.\n'
+    )
+    git(repo, "revert", "--no-edit", revertido)  # a de verdade, vizinha das escritas à mão
+    achados = _verificar(repo)
+    for commit in (inventado, outro_assunto, de_fora):
+        assert any(commit[:10] in achado.mensagem for achado in achados), commit
+    reprovados = {achado.mensagem.split()[1] for achado in achados}
+    assert reprovados == {inventado[:10], outro_assunto[:10], de_fora[:10]}
+
+
 def test_commit_com_marca_que_desliga_a_integracao_continua_reprova(repo: Path) -> None:
     _ramo_da_sessao(repo)
     marca = MARCAS_QUE_DESLIGAM_A_CI[0]

@@ -24,7 +24,7 @@ FLUXO = RAIZ / ".github" / "workflows" / "verificar.yml"
 ATUALIZACOES = RAIZ / ".github" / "dependabot.yml"
 MODELO_DE_PR = RAIZ / ".github" / "pull_request_template.md"
 SISTEMAS = ["ubuntu-latest", "windows-latest", "macos-latest"]
-VERIFICACOES_SEM_INSTALAR = "adrs,sessoes,indices,skills,links,estrutura,instrucoes"
+VERIFICACOES_SEM_INSTALAR = "adrs,sessoes,indices,skills,links,estrutura,instrucoes,formato"
 
 
 def _ler(arquivo: Path) -> dict:
@@ -59,7 +59,13 @@ def _todos_os_passos(fluxo: dict) -> list[tuple[str, dict]]:
 def test_roda_em_pr_em_envio_para_o_ramo_principal_e_a_mao(fluxo: dict) -> None:
     gatilhos = fluxo["gatilhos"]
     assert set(gatilhos) == {"pull_request", "push", "workflow_dispatch"}
-    assert gatilhos["push"] == {"branches": configuracao(RAIZ)["ramos_protegidos"]}
+    protegidos = configuracao(RAIZ)["ramos_protegidos"]
+    assert gatilhos["push"] == {"branches": protegidos}, (
+        "os ramos de `on.push.branches`, em .github/workflows/verificar.yml, têm de ser os de "
+        f"`ramos_protegidos`, no pyproject.toml ({protegidos}). Quem mudou `ramos_protegidos` "
+        "muda também o `branches:` do fluxo e a regra do servidor "
+        "(docs/processo/proteger-o-ramo-principal.md)"
+    )
 
 
 def test_a_permissao_e_so_de_leitura(fluxo: dict) -> None:
@@ -204,6 +210,7 @@ def test_os_passos_do_trabalho_sem_o_uv(fluxo: dict) -> None:
     assert comandos == [
         "python3 tools/indices.py --conferir",
         f"python3 tools/verificar.py --so {VERIFICACOES_SEM_INSTALAR}",
+        "python3 tools/ganchos.py instalar\npython3 tools/ganchos.py instalar --conferir",
         "python3 -m venv .venv\n.venv/bin/python -m pip install -r requirements-dev.txt",
         ".venv/bin/python -m ruff check .",
         ".venv/bin/python -m ruff format --check .",
@@ -262,7 +269,12 @@ def test_as_dependencias_sao_atualizadas_por_semana_e_em_grupo() -> None:
         assert item["directory"] == "/"
         assert item["schedule"] == {"interval": "weekly"}
         assert item["groups"], f"{nome}: as atualizações saem agrupadas num PR"
-        assert item["commit-message"]["prefix"] in tipos
+        prefixo = item["commit-message"]["prefix"]
+        assert prefixo in tipos, (
+            f"o `prefix` de `{nome}`, em .github/dependabot.yml, é `{prefixo}`, que não está em "
+            f"`tipos_de_commit`, no pyproject.toml ({', '.join(tipos)}). Quem tirou o tipo da "
+            "lista troca também o `prefix` por um tipo que ficou, ou devolve o tipo à lista"
+        )
 
 
 def test_o_modelo_de_pr_tem_as_secoes_e_as_instrucoes_em_comentario() -> None:

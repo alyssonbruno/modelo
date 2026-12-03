@@ -248,6 +248,28 @@ def test_privacidade_nao_confere_os_gerados_nem_a_lista_de_excecoes_dela(repo):
     assert {a.arquivo for a in achados_de(privacidade, repo)} == {"docs/requirements.md"}
 
 
+def test_privacidade_le_a_skill_a_lista_de_termos_e_as_outras_listas_de_excecoes(repo):
+    """Só a lista de exceções dela fica de fora: nela, as chaves repetem os trechos aceitos."""
+    texto = f"nome,cpf\nPessoa de Teste,{CPF}\n"
+    lidos = (
+        ".agents/skills/proteger-dados/assets/alunos.md",
+        f"{PASTA_EXCECOES}/segredos.txt",
+        f"{PASTA_EXCECOES}/alunos.md",
+    )
+    for caminho in lidos:
+        escrever(repo, caminho, texto)
+    escrever(repo, f"{PASTA_EXCECOES}/privacidade.txt", f"# {CPF}\n")
+    assert {a.arquivo for a in achados_de(privacidade, repo)} == set(lidos)
+
+
+def test_privacidade_excecao_de_um_trecho_nao_libera_o_outro(repo):
+    outro = "outra" + EMAIL_DE_VERDADE
+    escrever(repo, "docs/contato.md", f"Fale com {EMAIL_DE_VERDADE}.\nOu com {outro}.\n")
+    excecao(repo, privacidade, f"docs/contato.md:{EMAIL_DE_VERDADE} | canal público de atendimento")
+    [achado] = achados_de(privacidade, repo)
+    assert (achado.arquivo, achado.linha) == ("docs/contato.md", 2)
+
+
 def copia_de_ponte(raiz: Path, caminho: str, texto: str) -> str:
     """Grava um arquivo numa pasta marcada com `.ponte` e devolve o caminho dele."""
     escrever(raiz, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
@@ -418,8 +440,19 @@ def test_segredos_le_a_pasta_marcada_como_copia_de_ponte(repo):
     assert achados_de(segredos, repo) == []
 
 
+def test_segredos_le_a_skill_e_as_listas_de_excecoes(repo):
+    lidos = (
+        ".agents/skills/proteger-dados/assets/exemplo.md",
+        f"{PASTA_EXCECOES}/segredos.txt",
+        f"{PASTA_EXCECOES}/outra.txt",
+    )
+    for caminho in lidos:
+        escrever(repo, caminho, f"# {CABECALHO_DE_CHAVE}\n")
+    assert {a.arquivo for a in achados_de(segredos, repo)} == set(lidos)
+
+
 def test_segredos_ve_o_arquivo_de_nome_fora_do_utf8(repo):
-    """O nome em outra codificação, comum em pacote vindo de outro sistema, não esconde o arquivo."""
+    """O nome em outra codificação (pacote vindo de outro sistema) não esconde o arquivo."""
     (repo / "docs").mkdir()
     try:
         with open(os.path.join(os.fsencode(repo), b"docs/relat\xf3rio.md"), "wb") as arquivo:

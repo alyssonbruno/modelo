@@ -205,7 +205,104 @@ CABECALHOS = {
     "linha sem chave": "name: a\nlinha solta\n",
     "sem espaço depois dos dois-pontos": "name:a\n",
     "aspas que não fecham": 'name: a\ndescription: "Faz isto.\n',
+    # Onde o leitor de reserva e o PyYAML divergiam: o gancho roda sem o PyYAML, e a
+    # integração contínua com ele.
+    "valor que começa por traço e espaço": "name: a\ndescription: - Use quando X.\n",
+    "valor que é só um traço": "name: a\ndescription: -\n",
+    "sinais reservados": "name: =\ndescription: <<\n",
+    "valor que começa por traço colado": "name: a\ndescription: -Use quando X.\n",
+    "valor que começa por interrogação": "name: a\ndescription: ? Use quando X.\n",
+    "sinal de bloco colado ao texto": "name: a\ndescription: >Use quando X.\n",
+    "barra de bloco colada ao texto": "name: a\ndescription: |Use quando X.\n",
+    "tabulação depois dos dois-pontos": "name:\ta\n",
+    "tabulação antes dos dois-pontos": "name\t: a\n",
+    "aspas duplas e comentário": 'name: "a" # o nome\ndescription: Faz.\n',
+    "aspas simples e comentário": "name: 'a'   # o nome\ndescription: Faz.\n",
+    "aspas e texto depois": 'name: "a" b\n',
+    "cerquilha dentro das aspas": 'name: "a # b"\n',
+    "espaço antes dos dois-pontos": "name : a\ndescription : Faz.\n",
+    "booleano": "name: true\n",
+    "booleano por extenso": "name: yes\nlicense: No\ncompatibility: ON\n",
+    "booleano entre aspas": 'name: "true"\n',
+    "quase booleano": "name: tRue\ndescription: y\n",
+    "nulo": "name: null\ndescription: ~\n",
+    "inteiro": "name: 42\ndescription: -7\nlicense: +5\ncompatibility: 0\n",
+    "inteiro com sublinhado": "name: 1_000\n",
+    "octal": "name: 0123\n",
+    "quase octal": "name: 008\n",
+    "hexadecimal e binário": "name: 0x1F\ndescription: 0b101\n",
+    "decimal": "name: 1.0\ndescription: .5\nlicense: 1.\n",
+    "quase decimal": "name: 1e3\ndescription: 1.2.3\n",
+    "infinito": "name: .inf\ndescription: -.INF\n",
+    "data": "name: 2026-01-15\n",
+    "número no mapa aninhado": "name: a\nmetadata:\n  versao: 1.0\n  n: 3\n  ok: true\n",
+    "vazio no mapa aninhado": "name: a\nmetadata:\n  a:\n  b: x\n",
+    # A tabulação fora das aspas e do comentário: o PyYAML recusa em qualquer lugar da linha.
+    "tabulação antes do valor": "name: \ta\n",
+    "tabulação antes do valor, com espaço na chave": "name : \ta\n",
+    "tabulação no fim do valor": "name: a\t\n",
+    "tabulação no meio do valor": "name: a\tb\n",
+    "tabulação antes do comentário": "name: a\t# o nome\n",
+    "tabulação dentro do comentário": "name: a #\to nome\n",
+    "tabulação dentro das aspas": "name: \"a\tb\"\ndescription: 'c\td'\n",
+    "tabulação antes das aspas": 'name: \t"a"\n',
+    "tabulação depois das aspas": 'name: "a"\t\n',
+    "tabulação entre as aspas e o comentário": "name: 'a'\t# o nome\n",
+    "tabulação depois de um número": "name: 1\t\n",
+    "tabulação depois do sinal de bloco": "name: >-\t\n  a\n",
+    "tabulação no recuo do bloco": "name: >-\n  a\n\tb\n",
+    "tabulação no texto do bloco": "name: |-\n  a\tb\n  \tc\n",
+    "linha só de tabulação no bloco": "name: >-\n  a\n\t\n",
+    "tabulação na linha que continua": "name: a\n  b\tc\n",
+    "tabulação no recuo da linha que continua": "name: a\n\tb\n",
+    "tabulação antes do valor no mapa aninhado": "name: a\nmetadata:\n  v: \t1\n",
+    "tabulação no fim do valor no mapa aninhado": "name: a\nmetadata:\n  v: a\t\n",
+    "tabulação no recuo do mapa aninhado": "name: a\nmetadata:\n\tv: a\n",
+    "tabulação depois do recuo do mapa aninhado": "name: a\nmetadata:\n  \tv: a\n",
+    "bloco vazio": "name: >\nb: 1\n",
+    "bloco só com linha em branco": "name: |\n  \n",
+    "tabulação depois dos dois-pontos no mapa aninhado": "name: a\nmetadata:\n  v:\ta\n",
+    "tabulação antes de um comentário solto": "name: a\n\t# nota\ndescription: b\n",
+    # O valor que é só um comentário é vazio, e o que começa por sinal de fecho é erro.
+    "valor que é só comentário": "name: a\ndescription: # a fazer\n",
+    "valor que é só comentário, colado": "name: a\ndescription: #x\n",
+    "comentário no mapa aninhado": "name: a\nmetadata:\n  v: # a fazer\n  w: 1\n",
+    "valor que começa por colchete de fecho": "name: ]\n",
+    "valor que começa por chave de fecho": "name: }a\n",
+    "valor que começa por vírgula": "name: , a\n",
+    "sinal de fecho no mapa aninhado": "name: a\nmetadata:\n  v: ]\n",
+    "sinal de fecho no meio do valor": "name: a] b} c, d\n",
+    "comentário e depois o valor continua": "name: a # nota\n  mais\n",
+    "aspas, comentário e depois continua": "name: 'a' # nota\n  mais\n",
+    "bloco dobrado na última linha, sem quebra": "name: a\ndescription: >\n  Faz isto.",
+    "bloco literal na última linha, sem quebra": "name: a\ndescription: |\n  Faz isto.",
+    "fim de linha do Windows": "name: a\r\ndescription: Faz.\r\n",
 }
+
+# Fora do leitor de reserva: ele devolve None (a skill reprova e a pessoa põe aspas), e o
+# PyYAML lê. Ficam aqui para a diferença ser sabida e não crescer.
+SO_O_PYYAML_LE = {
+    "bloco com recuo declarado": "description: >2\n   a\n",
+    "data e hora": "name: 2026-01-15 10:00:00\n",
+    "base sessenta": "name: 12:30\n",
+    "comentário colado às aspas": "name: 'a'#nota\n",
+    "valor que começa na linha seguinte": "name:\n  a\n",
+    "comentário e o valor na linha seguinte": "name: # nota\n  a\n",
+    "tabulação nas aspas que continuam": 'name: "a\n  \tb"\n',
+}
+
+
+@pytest.mark.parametrize("bruto", SO_O_PYYAML_LE.values(), ids=SO_O_PYYAML_LE.keys())
+def test_yaml_simples_recusa_o_que_nao_sabe_ler(bruto: str) -> None:
+    assert comum.yaml_simples(bruto) is None
+    assert _com_pyyaml(bruto) is not None
+
+
+def test_ler_yaml_nao_quebra_com_data_que_nao_existe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """O PyYAML levanta ValueError, e não erro de YAML, para a data impossível."""
+    assert comum.ler_yaml("name: 2026-02-30\n") is None
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    assert comum.ler_yaml("name: 2026-02-30\n") is None
 
 
 def _com_pyyaml(bruto: str) -> dict[str, object] | None:
@@ -781,6 +878,58 @@ def test_arquivos_do_repositorio_traz_o_nome_que_nao_e_utf8(tmp_path: Path, com_
     assert all((raiz / caminho).is_file() for caminho in arquivos)
     ctx = Contexto(raiz=raiz)
     assert [ctx.texto(caminho) for caminho in ctx.arquivos()] == ["x\n", "x\n"]
+
+
+def test_ler_texto_tira_a_marca_de_ordem_dos_bytes(tmp_path: Path) -> None:
+    """O arquivo gravado com a marca (BOM) no começo é lido como os outros."""
+    marca = b"\xef\xbb\xbf"
+    skill = tmp_path / "SKILL.md"
+    skill.write_bytes(marca + "---\nname: a\n---\n\n# Título\n".encode())
+    assert comum.ler_texto(skill) == "---\nname: a\n---\n\n# Título\n"
+    assert comum.frontmatter(comum.ler_texto(skill) or "")[0] == {"name": "a"}
+
+    adr = tmp_path / "docs/adr/0001-guardar-em-texto.md"
+    adr.parent.mkdir(parents=True)
+    adr.write_bytes(marca + b"# ADR 0001: Guardar em texto\n\n- **Status:** Aceita\n")
+    [lida] = comum.adrs(tmp_path)
+    assert (lida.titulo, lida.status) == ("Guardar em texto", "Aceita")
+
+    sem_marca = tmp_path / "a.md"
+    sem_marca.write_bytes("ação\n".encode())
+    assert comum.ler_texto(sem_marca) == "ação\n"
+
+
+def test_sem_o_git_instalado_as_ferramentas_dizem_o_que_falta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    escrever(tmp_path, "raiz/docs/a.md", "x\n")
+    vazia = tmp_path / "sem-programas"
+    vazia.mkdir()
+    monkeypatch.setenv("PATH", str(vazia))
+    raiz = tmp_path / "raiz"
+
+    assert comum.eh_repositorio_git(raiz) is False
+    assert comum.ramo_atual(raiz) == ""
+    assert [p.as_posix() for p in comum.arquivos_do_repositorio(raiz)] == ["docs/a.md"]
+    with pytest.raises(ErroDeUso, match="o git não está instalado"):
+        comum.git("status", raiz=raiz)
+    with pytest.raises(ErroDeUso, match="o git não está instalado"):
+        comum.git("status", raiz=raiz, conferir=False)
+
+
+def test_base_existe_separa_a_base_que_falta_do_git_que_falta(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert comum.base_existe("main", repo) is True
+    assert comum.base_existe("origin/nao-existe", repo) is False
+    alvo = tmp_path / "injetado"
+    assert comum.base_existe(f"--output={alvo}", repo) is False
+    assert not list(tmp_path.glob("injetado*"))
+    vazia = tmp_path / "sem-programas"
+    vazia.mkdir()
+    monkeypatch.setenv("PATH", str(vazia))
+    with pytest.raises(comum.GitAusente, match="o git não está instalado"):
+        comum.base_existe("main", repo)
 
 
 def test_ler_texto_e_gravar_texto(tmp_path: Path) -> None:

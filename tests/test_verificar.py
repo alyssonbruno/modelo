@@ -362,6 +362,26 @@ def test_main_so_com_nome_desconhecido_devolve_dois(
     assert all(modulo.chamadas == [] for modulo in falsas.values())
 
 
+@pytest.mark.parametrize("base", ["--output=x", "-n", "", "  "])
+def test_main_recusa_base_que_nao_e_referencia_sem_rodar_nada(
+    falsas: dict[str, SimpleNamespace],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    base: str,
+) -> None:
+    """Achado f8: o valor de --base que começa por hífen virava opção do git."""
+    assert verificar.main([f"--base={base}"], raiz=tmp_path) == 2
+    fora, erro = saida(capsys)
+    assert fora == ""
+    assert erro.startswith("erro: `--base` pede uma referência do git")
+    assert "origin/main" in erro  # mostra um valor válido
+    assert all(modulo.chamadas == [] for modulo in falsas.values())
+    # O vizinho legítimo: referência com barra, com hífen no meio ou hash.
+    for boa in ("origin/main", "sessao/2026-01-15-01-x", "0123abc"):
+        assert verificar.main([f"--base={boa}"], raiz=tmp_path) in (0, 1), boa
+    capsys.readouterr()
+
+
 def test_main_verificacao_que_quebra_devolve_dois(
     falsas: dict[str, SimpleNamespace],
     tmp_path: Path,

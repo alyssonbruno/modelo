@@ -23,7 +23,7 @@ from tests.test_verificacoes_protecao import (
     cartao_de_teste,
     documento_de_escritorio,
 )
-from tools import dados_sensiveis, verificar
+from tools import comum, dados_sensiveis, verificar
 from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
 from tools.verificacoes import historico, privacidade, segredos
 
@@ -88,6 +88,18 @@ def test_so_roda_com_base_e_diz_quando_a_base_nao_existe(ramo: Path) -> None:
     assert achado.nivel == REPROVOU and "não existe neste repositório" in achado.mensagem
     [achado] = historico.verificar(Contexto(raiz=ramo))
     assert "nenhuma foi informada" in achado.mensagem and "--base" in achado.conserto
+
+
+def test_sem_o_git_diz_que_falta_o_git_e_nao_a_base(
+    ramo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vazia = tmp_path / "sem-programas"
+    vazia.mkdir()
+    monkeypatch.setenv("PATH", str(vazia))
+    [achado] = do_historico(ramo)
+    assert achado.nivel == REPROVOU and "o git não está instalado" in achado.mensagem
+    assert "instale o git" in achado.conserto
+    assert "não existe" not in achado.mensagem and "fetch" not in achado.conserto
 
 
 def test_base_com_cara_de_opcao_nao_vira_opcao_do_git(ramo: Path, tmp_path: Path) -> None:
@@ -204,6 +216,47 @@ def test_reprova_o_arquivo_de_ambiente_e_aceita_o_de_exemplo(ramo: Path) -> None
     assert dados_sensiveis.TIPO_ARQUIVO_ENV in achado.mensagem
 
 
+def test_excecao_do_arquivo_de_ambiente_vale_so_com_o_caminho(ramo: Path) -> None:
+    escrever(ramo, ".env", "PORTA=8080\n")
+    commit(ramo, "chore: ambiente")
+    git(ramo, "rm", "--quiet", ".env")
+    commit(ramo, "chore: tira o ambiente")
+    assert [achado.arquivo for achado in reprovados(ramo)] == [".env"]
+    escrever(ramo, f"{PASTA_EXCECOES}/segredos.txt", "outro.env | só tem a porta\n")
+    assert len(reprovados(ramo)) == 1, "a exceção de outro arquivo não vale para este"
+    escrever(ramo, f"{PASTA_EXCECOES}/segredos.txt", ".env | só tem a porta\n")
+    assert do_historico(ramo) == []
+
+
+def test_link_simbolico_nao_e_lido_e_o_arquivo_que_o_substitui_e(ramo: Path) -> None:
+    """O alvo do link é um caminho, e não conteúdo: não conta nem como versão anterior."""
+    try:
+        os.symlink(EMAIL_DE_VERDADE, ramo / "docs/atalho")
+    except (OSError, NotImplementedError):
+        pytest.skip("este sistema não cria link simbólico")
+    commit(ramo, "docs: atalho")
+    assert do_historico(ramo) == []
+
+    (ramo / "docs/atalho").unlink()
+    escrever(ramo, "docs/atalho", EMAIL_DE_VERDADE)
+    virou_arquivo = commit(ramo, "docs: o atalho vira arquivo")
+    (ramo / "docs/atalho").unlink()
+    commit(ramo, "docs: tira o atalho")
+    [achado] = reprovados(ramo)
+    assert achado.arquivo == "docs/atalho" and virou_arquivo[:10] in achado.mensagem
+    assert dados_sensiveis.TIPO_EMAIL in achado.mensagem
+
+
+def test_le_o_primeiro_commit_de_um_ramo_sem_historia_em_comum_com_a_base(ramo: Path) -> None:
+    git(ramo, "switch", "--quiet", "--orphan", "do-zero")
+    escrever(ramo, "config.py", f"{SEGREDO}\n")
+    primeiro = commit(ramo, "feat: começa do zero")
+    escrever(ramo, "config.py", "limpo = True\n")
+    commit(ramo, "fix: tira o valor")
+    [achado] = reprovados(ramo)
+    assert achado.arquivo == "config.py" and primeiro[:10] in achado.mensagem
+
+
 def test_le_documento_de_escritorio_que_ja_saiu_do_ramo(ramo: Path) -> None:
     documento_de_escritorio(ramo / "docs/lista.docx", f"Contato: {EMAIL_DE_VERDADE}")
     commit(ramo)
@@ -277,6 +330,32 @@ def test_merge_que_escreve_dado_novo_reprova(repo: Path) -> None:
     assert achado.arquivo == "a.md" and do_merge[:10] in achado.mensagem
 
 
+def test_merge_com_conflito_nao_cobra_o_que_veio_do_segundo_pai(repo: Path) -> None:
+    """A resolução do conflito difere dos dois pais, e o dado já estava no ramo principal."""
+    escrever(repo, "docs/contato.md", "Contato\n")
+    commit(repo)
+    git(repo, "switch", "--quiet", "-c", RAMO)
+    escrever(repo, "docs/contato.md", "Contato da sessão\n")
+    commit(repo)
+    git(repo, "switch", "--quiet", "main")
+    escrever(repo, "docs/contato.md", f"Contato geral\nFale com {EMAIL_DE_VERDADE}.\n")
+    commit(repo, "docs: contato aceito no ramo principal")
+    git(repo, "switch", "--quiet", RAMO)
+    comum.git("merge", "--quiet", "--no-edit", "main", raiz=repo, conferir=False)
+    assert "<<<<<<<" in (repo / "docs/contato.md").read_text(encoding="utf-8")
+    escrever(repo, "docs/contato.md", f"Contato da sessão\nFale com {EMAIL_DE_VERDADE}.\n")
+    commit(repo, "Merge do ramo principal, com o conflito resolvido")
+    assert do_historico(repo) == []
+
+    # O vizinho: o que a resolução escreveu e nenhum dos pais trazia continua cobrado.
+    git(repo, "reset", "--quiet", "--hard", "HEAD~1")
+    comum.git("merge", "--quiet", "--no-edit", "main", raiz=repo, conferir=False)
+    escrever(repo, "docs/contato.md", f"Fale com {EMAIL_DE_VERDADE}.\n{SEGREDO}\n")
+    do_merge = commit(repo, "Merge do ramo principal, com um valor novo")
+    [achado] = reprovados(repo)
+    assert do_merge[:10] in achado.mensagem and dados_sensiveis.TIPO_EMAIL not in achado.mensagem
+
+
 # --------------------------------------------------------------------------
 # Exceções
 # --------------------------------------------------------------------------
@@ -316,6 +395,17 @@ def test_excecao_dos_segredos_vale_pela_linha_e_nao_pelo_numero(ramo: Path) -> N
     assert trocou[:10] in achado.mensagem
 
 
+def test_excecao_dos_segredos_vale_para_a_linha_que_mudou_de_recuo(ramo: Path) -> None:
+    escrever(ramo, "config.py", f"{SEGREDO}\n")
+    commit(ramo, "feat: valor de demonstração")
+    escrever(ramo, "config.py", f"if True:\n    {SEGREDO}\n")
+    commit(ramo, "refactor: recua a linha")
+    assert len(reprovados(ramo)) == 1
+    escrever(ramo, f"{PASTA_EXCECOES}/segredos.txt", "config.py:2 | valor de demonstração\n")
+    assert segredos.verificar(Contexto(raiz=ramo)) == []
+    assert do_historico(ramo) == []
+
+
 def test_excecao_do_historico_libera_o_commit_e_o_arquivo_dela(ramo: Path) -> None:
     escrever(ramo, "a.md", f"{SEGREDO}\n")
     escrever(ramo, "b.md", f"{SEGREDO}\n")
@@ -343,6 +433,18 @@ def test_excecao_fora_do_formato_reprova_e_a_que_sobra_avisa(ramo: Path) -> None
     assert "não está em uso" in achados[1].mensagem and "apague a linha" in achados[1].conserto
 
 
+def test_excecao_com_hash_curto_demais_reprova(ramo: Path) -> None:
+    """Com poucos caracteres, o começo do hash casaria com mais de um commit."""
+    escrever(ramo, "a.md", f"{SEGREDO}\n")
+    feito = commit(ramo)
+    escrever(ramo, EXCECOES, f"{feito[:6]}:a.md | token trocado na origem\n")
+    achados = reprovados(ramo)
+    assert sorted(a.arquivo for a in achados) == sorted([EXCECOES, "a.md"])
+    assert any("não tem a forma `hash:arquivo`" in a.mensagem for a in achados)
+    escrever(ramo, EXCECOES, f"{feito[:7]}:a.md | token trocado na origem\n")
+    assert do_historico(ramo) == []
+
+
 # --------------------------------------------------------------------------
 # O que não deu para ler
 # --------------------------------------------------------------------------
@@ -365,6 +467,18 @@ def test_avisa_da_versao_que_nao_deu_para_ler_e_ja_saiu(ramo: Path) -> None:
     assert f"git show {gravou[:10]}:docs/estragado.docx" in achado.conserto
 
     escrever(ramo, EXCECOES, f"{gravou[:10]}:docs/estragado.docx | conferido à mão\n")
+    assert do_historico(ramo) == []
+
+
+def test_excecao_da_privacidade_para_o_arquivo_cala_o_aviso_da_versao_nao_lida(ramo: Path) -> None:
+    (ramo / "docs/estragado.docx").write_bytes(b"PK\x03\x04 isto nao e um pacote")
+    commit(ramo)
+    (ramo / "docs/estragado.docx").unlink()
+    commit(ramo)
+    assert [(a.nivel, a.arquivo) for a in do_historico(ramo)] == [(AVISO, "docs/estragado.docx")]
+    escrever(ramo, f"{PASTA_EXCECOES}/privacidade.txt", "docs/outro.docx | conferido à mão\n")
+    assert len(do_historico(ramo)) == 1, "a exceção de outro arquivo não cala este"
+    escrever(ramo, f"{PASTA_EXCECOES}/privacidade.txt", "docs/estragado.docx | conferido à mão\n")
     assert do_historico(ramo) == []
 
 

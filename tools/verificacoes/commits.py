@@ -7,7 +7,8 @@ num clone sem os ganchos instalados aparece na integração contínua.
 
 Aqui a mensagem é a que o git gravou: a linha que começa por `#` é texto, e não
 comentário, e nenhuma mensagem é de merge (o `git log --no-merges` já os tirou).
-Só a reversão que o próprio git escreve dispensa o formato.
+Só a reversão que o próprio git escreve dispensa o formato: o commit que ela cita
+tem de existir, ter o assunto que a primeira linha traz e estar no histórico dela.
 
 Exceções em tools/excecoes/commits.txt. A chave é o começo do hash do commit.
 Elas existem para o commit que já foi enviado: o histórico não se reescreve.
@@ -15,7 +16,6 @@ Elas existem para o commit que já foi enviado: o histórico não se reescreve.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from tools import ganchos
@@ -26,7 +26,7 @@ DESCRICAO = "as mensagens dos commits do ramo seguem o formato (tipo, descriçã
 PRECISA_DE_BASE = True
 
 # A chave de uma exceção é o começo do hash: curta demais, casaria com vários commits.
-_RE_CHAVE = re.compile(r"^[0-9a-f]{7,40}$")
+_RE_CHAVE = ganchos.RE_CHAVE_DE_EXCECAO
 
 
 def commits_desde(base: str, raiz: Path) -> list[tuple[str, str]]:
@@ -40,21 +40,7 @@ def commits_desde(base: str, raiz: Path) -> list[tuple[str, str]]:
     if base.startswith("-"):
         raise ErroDeUso(f"`{base}` começa por hífen e não é uma referência do git")
     git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}", raiz=raiz)
-    saida = git(
-        "log",
-        "--no-merges",
-        "--reverse",
-        "--format=%H%x1f%B%x1e",
-        "--end-of-options",
-        f"{base}..HEAD",
-        raiz=raiz,
-    )
-    commits = []
-    for registro in saida.split("\x1e"):
-        hash_do_commit, separador, mensagem = registro.strip("\n").partition("\x1f")
-        if separador:
-            commits.append((hash_do_commit, mensagem))
-    return commits
+    return ganchos.mensagens_dos_commits(f"{base}..HEAD", raiz=raiz)
 
 
 def verificar(ctx: Contexto) -> list[Achado]:
@@ -92,7 +78,9 @@ def verificar(ctx: Contexto) -> list[Achado]:
     for hash_do_commit, mensagem in commits:
         if any(hash_do_commit.startswith(chave) for chave in chaves):
             continue
-        problemas = ganchos.problemas_da_mensagem(mensagem, ctx.config, do_historico=True)
+        problemas = ganchos.problemas_da_mensagem(
+            mensagem, ctx.config, do_historico=True, raiz=ctx.raiz, commit=hash_do_commit
+        )
         primeira = (ganchos.linhas_da_mensagem(mensagem, com_comentarios=False) or [""])[0]
         for problema in problemas:
             achados.append(

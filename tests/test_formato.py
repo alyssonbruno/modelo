@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -75,6 +76,26 @@ def test_fim_de_linha_do_windows_nao_conta_como_espaco(tmp_path: Path) -> None:
     assert _verificar(tmp_path) == []
 
 
+def test_espaco_antes_do_fim_de_linha_do_windows_reprova(tmp_path: Path) -> None:
+    (tmp_path / "texto.txt").write_bytes(b"a \r\nb\r\n")
+    (achado,) = _verificar(tmp_path)
+    assert "espaço no fim da linha (linhas 1)" in achado.mensagem
+    (tmp_path / "texto.txt").write_bytes(b"a\r\nb\r\n")
+    assert _verificar(tmp_path) == []
+
+
+def test_linha_longa_de_espacos_nao_trava_a_verificacao(tmp_path: Path) -> None:
+    """A conferência do fim da linha custa o tamanho da linha, e não o quadrado dele."""
+    linha = " " * 200_000 + "x"
+    escrever(tmp_path, "texto.txt", f"{linha}\n")
+    comeco = time.perf_counter()
+    assert _verificar(tmp_path) == []
+    assert formato._fim_de_linha("texto.txt", [linha, ""], False) == []
+    assert time.perf_counter() - comeco < 1, "uma linha de 200 mil espaços levou mais de 1 s"
+    (achado,) = formato._fim_de_linha("texto.txt", [linha + " \t", ""], False)
+    assert achado.linha == 1
+
+
 def test_arquivo_que_nao_termina_com_quebra_de_linha_reprova(tmp_path: Path) -> None:
     escrever(tmp_path, "texto.txt", "uma linha\noutra linha")
     escrever(tmp_path, "nota.md", "# Título")
@@ -83,6 +104,22 @@ def test_arquivo_que_nao_termina_com_quebra_de_linha_reprova(tmp_path: Path) -> 
     for achado in achados:
         assert achado.nivel == REPROVOU and "não termina com uma quebra de linha" in achado.mensagem
     assert {a.arquivo: a.linha for a in achados} == {"texto.txt": 2, "nota.md": 1}
+
+
+def test_marca_bom_no_comeco_do_arquivo_reprova_uma_vez_so(tmp_path: Path) -> None:
+    """Achado t15: com a marca, a primeira linha parece certa e as ferramentas não a leem."""
+    bom = "\ufeff".encode()
+    (tmp_path / "nota.md").write_bytes(bom + "# Título\n".encode())
+    (tmp_path / "dados.json").write_bytes(bom + b'{"a": 1}\n')
+    achados = _verificar(tmp_path)
+    assert sorted(achado.arquivo for achado in achados) == ["dados.json", "nota.md"]
+    for achado in achados:
+        assert achado.nivel == REPROVOU and achado.linha == 1
+        assert "marca BOM" in achado.mensagem and "sem BOM" in achado.conserto
+    # O vizinho legítimo: o mesmo caractere no meio do texto não é a marca.
+    (tmp_path / "nota.md").write_bytes("# Título\n".encode() + bom + b"\n")
+    (tmp_path / "dados.json").unlink()
+    assert _verificar(tmp_path) == []
 
 
 def test_arquivo_binario_fica_fora_das_regras_de_texto(tmp_path: Path) -> None:
@@ -102,6 +139,18 @@ def test_marca_de_conflito_reprova(tmp_path: Path, nome: str) -> None:
     assert [achado.linha for achado in achados] == [2, 4, 6], _mensagens(achados)
     assert all(achado.nivel == REPROVOU for achado in achados)
     assert "resolva o conflito" in achados[0].conserto
+
+
+def test_marca_de_conflito_com_fim_de_linha_do_windows_reprova(tmp_path: Path) -> None:
+    (tmp_path / "texto.txt").write_bytes(CONFLITO.replace("\n", "\r\n").encode())
+    achados = [a for a in _verificar(tmp_path) if "conflito" in a.mensagem]
+    assert [achado.linha for achado in achados] == [2, 4, 6], _mensagens(achados)
+
+
+def test_linha_com_mais_de_sete_sinais_nao_e_marca_de_conflito(tmp_path: Path) -> None:
+    """O git escreve sete sinais e um espaço (ou o fim da linha): oito ou mais é enfeite."""
+    escrever(tmp_path, "texto.txt", f"{'<' * 8}\nenfeite\n{'>' * 10}\n{ABRE}sem espaço\n")
+    assert _verificar(tmp_path) == []
 
 
 def test_em_markdown_a_marca_dentro_de_bloco_de_codigo_e_exemplo(tmp_path: Path) -> None:

@@ -68,12 +68,21 @@ tipos_de_commit = [
 ]
 # Domínios e terminações reservados para exemplos, aceitos na verificação de dados pessoais.
 dominios_de_exemplo = ["example.com", "example.org", "example.net", ".example", ".test", ".invalid"]
-# Pastas que podem ser apagadas sem perda: o que está nelas se recria.
+# Pastas que podem ser apagadas inteiras, sem perda: o que está nelas se recria (ambiente,
+# caches, o que as ferramentas geram). O nome vale em qualquer nível dentro do repositório, e
+# aceita curinga (`*.egg-info`).
 pastas_descartaveis = [
-    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "build", "dist", "tmp", "saida",
+    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".tox", "htmlcov",
+    "node_modules", "*.egg-info", "build", "dist", "saida",
 ]
-# Comandos de serviços de hospedagem que mesclam pull request: o agente nunca os roda.
-comandos_de_mesclar = ["gh pr merge", "glab mr merge"]
+# Pastas de trabalho, na raiz do repositório: guardam também o que a pessoa responsável entrega,
+# que não se recria. A guarda de comandos deixa apagar uma subpasta pelo nome
+# (`rm -rf tmp/rascunho`), mas não a pasta inteira nem tudo o que há nela.
+pastas_de_trabalho = ["tmp"]
+# Comandos de serviços de hospedagem que mesclam pull request: o agente nunca os roda. A guarda
+# acha as palavras nesta ordem, mesmo com opções no meio, e barra também `<programa> api` num
+# endereço que termina em `/merge`.
+comandos_de_mesclar = ["gh pr merge", "glab mr merge", "glab mr accept"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

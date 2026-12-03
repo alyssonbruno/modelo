@@ -12,30 +12,45 @@ O que faz: separa o comando em trechos (nos operadores `&&`, `||`, `;`, `|` e
 nas quebras de linha, respeitando as aspas) e olha o programa e os argumentos de
 cada trecho. Texto entre aspas não bloqueia: uma mensagem de commit pode citar
 um comando proibido. O que o shell executaria por dentro também é avaliado:
-`sh -c "..."`, `$(...)` e crases, mesmo entre aspas duplas. Não executa nada e
-não altera nenhum arquivo.
+`sh -c "..."`, `$(...)` e crases, mesmo entre aspas duplas ou no texto entregue
+com `<<MARCA` sem aspas na marca. O programa que só roda outro (`sudo`, `env`,
+`timeout`, `xargs`, `uv run`, `find -exec`) não esconde o comando que ele roda.
+Não executa nada e não altera nenhum arquivo.
 
 Códigos de saída: 0 = liberado, sem imprimir nada; 2 = bloqueado, com `motivo:`
-e `alternativa:` em stderr. Erro de uso também sai com 2: na dúvida, a guarda
-fecha.
+e `alternativa:` em stderr. Erro de uso, configuração malformada e qualquer
+falha da própria guarda também saem com 2, com uma linha `erro:`: na dúvida, a
+guarda fecha. Quem liga a guarda a uma ferramenta bloqueia o comando sempre que
+o código não for 0.
 
 As regras, cada uma com motivo e alternativa segura:
     reescrita-de-historico   envio forçado, rebase, filter-branch e filter-repo
-    perda-de-trabalho        reset --hard, clean -f, descartar tudo, apagar ramo, etiqueta e stash
-    ramo-protegido           commit, envio e merge em ramo de `ramos_protegidos`
-    contorno-das-protecoes   --no-verify, core.hooksPath, mexer em .git/hooks
+    perda-de-trabalho        reset --hard, clean -f, descartar tudo, apagar ramo, etiqueta e
+                             stash, no repositório e no servidor
+    ramo-protegido           commit, envio, merge e o que mais cria commit num ramo de
+                             `ramos_protegidos` ou o move
+    contorno-das-protecoes   --no-verify, core.hooksPath, as variáveis que desligam ganchos,
+                             mexer em .git/hooks e em .git/config
     mesclar-pr               os comandos de `comandos_de_mesclar`
-    apagar-em-massa          remoção recursiva fora de `pastas_descartaveis` e da pasta temporária
-    segredos                 ler o `.env` e as variantes dele (o `.env.example` pode)
-    baixar-e-executar        saída de curl ou de wget entregue a um interpretador
+    apagar-em-massa          remoção recursiva fora de `pastas_descartaveis`, das subpastas de
+                             `pastas_de_trabalho` e da pasta temporária
+    segredos                 todo comando que cita o `.env` ou uma variante dele, menos os que
+                             não mostram o conteúdo (o `.env.example` pode)
+    baixar-e-executar        programa baixado da rede e entregue a um interpretador
 
 As listas entre crases moram em [tool.modelo] do pyproject.toml.
 
 Limites: é cinto de segurança contra acidente, não fronteira. A guarda só vê o
-comando que recebe. Não vê o que um script faz por dentro, não resolve apelidos
-nem variáveis do shell, e a ferramenta de editar arquivos não passa por ela. A
-leitura segue as regras do shell POSIX (aspas, escapes, operadores): em outros
-shells, como os do Windows, ela pega menos. A fronteira é a regra do servidor
+comando que recebe. Não vê o que um script faz por dentro (nem o código passado
+a `python -c`), não resolve apelidos, variáveis do shell nem o resultado de uma
+substituição (`cat $(echo .env)`), não sabe o que chega a um programa pela
+entrada (`xargs`), e a ferramenta de editar arquivos não passa por ela. O
+arquivo gravado num comando e executado no comando seguinte também passa. O
+ramo considerado é o da pasta em que a guarda roda: `git -C outra-pasta` e
+`cd outro-repositorio` não mudam o ramo que ela usa, e com o HEAD solto as
+regras que dependem do ramo ficam de fora. A leitura segue as regras do shell
+POSIX (aspas, escapes, operadores): em outros shells, como os do Windows, ela
+pega menos. A fronteira é a regra do servidor
 (docs/processo/proteger-o-ramo-principal.md). Como ligar a guarda a uma
 ferramenta: docs/processo/guard-rails.md.
 """
@@ -44,6 +59,8 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import fnmatch
+import functools
 import itertools
 import json
 import posixpath
@@ -54,6 +71,7 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 if __package__ in (None, ""):
     # Chamado como script: põe a raiz no caminho para `import tools...` funcionar.
@@ -84,44 +102,217 @@ class Trecho:
     saidas: list[str] = field(default_factory=list)  # arquivos que recebem a saída (>, >>)
     entradas: list[str] = field(default_factory=list)  # arquivos lidos pela entrada (<)
     internos: list[str] = field(default_factory=list)  # comandos de $(...), de crases e de <(...)
-    corpo: str = ""  # texto entregue pela entrada com <<MARCA
+    corpo: str = ""  # texto entregue pela entrada com <<MARCA ou com <<<
     liga: str = ""  # operador que vem depois: "|", "&&", ";"...
+    atribuidas: dict[str, str] = field(default_factory=dict)  # de `VAR=$(comando)`: VAR e comando
 
 
 _SEPARADORES = ("&&", "||", ";;", "|&", ";", "|", "&", "(", ")")
 _REDIRECOES = ("&>>", "&>", ">>", ">&", ">|", "<<<", "<<-", "<<", "<&", "<>", ">", "<")
 # O que a palavra depois de cada redireção é. As que faltam aqui são arquivos de saída.
-_PAPEIS = {"<": "entrada", "<<": "marca", "<<-": "marca-com-tabs", "<<<": "texto", "<&": "texto"}
+_PAPEIS = {"<": "entrada", "<<<": "texto-entregue", "<&": "descritor-de-entrada"}
+_FIM_DE_PALAVRA = " \t\r\n;|&()<>"
+_RE_ATRIBUI_SUBSTITUICAO = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=\$\(\)")
+# Palavras do shell que vêm antes do programa e não são o programa.
+_PALAVRAS_DO_SHELL = {"{", "}", "!", "if", "then", "elif", "else", "do", "while", "until"}
 
 
 def _comeca_com(texto: str, posicao: int, opcoes: tuple[str, ...]) -> str:
     return next((opcao for opcao in opcoes if texto.startswith(opcao, posicao)), "")
 
 
-def _fecha_parentese(texto: str, posicao: int) -> int:
-    """Posição do ")" que fecha o parêntese aberto antes de `posicao`, pulando as aspas."""
-    nivel = 1
+def _fecha_aspas_simples(texto: str, posicao: int) -> int:
+    """Posição da aspa simples que fecha a aberta antes de `posicao`."""
+    fim = texto.find("'", posicao)
+    return len(texto) if fim < 0 else fim
+
+
+def _fecha_aspas_com_cifrao(texto: str, posicao: int) -> int:
+    """Posição da aspa que fecha um `$'...'`: nele, `\\'` não fecha."""
+    while posicao < len(texto) and texto[posicao] != "'":
+        posicao += 2 if texto[posicao] == "\\" else 1
+    return min(posicao, len(texto))
+
+
+def _fecha_crase(texto: str, posicao: int) -> int:
+    """Posição da crase que fecha a aberta antes de `posicao`."""
+    while posicao < len(texto) and texto[posicao] != "`":
+        posicao += 2 if texto[posicao] == "\\" else 1
+    return min(posicao, len(texto))
+
+
+def _fecha_aspas_duplas(texto: str, posicao: int) -> int:
+    """Posição da aspa dupla que fecha a aberta antes de `posicao`, pulando as substituições."""
     while posicao < len(texto):
         letra = texto[posicao]
+        if letra == '"':
+            return posicao
         if letra == "\\":
             posicao += 2
-            continue
-        if letra == "'":
-            fim = texto.find("'", posicao + 1)
-            posicao = len(texto) if fim < 0 else fim + 1
-            continue
-        if letra == '"':
+        elif letra == "`" or texto.startswith("$(", posicao):
+            posicao = _substituicao(texto, posicao)[1]
+        else:
             posicao += 1
-            while posicao < len(texto) and texto[posicao] != '"':
-                posicao += 2 if texto[posicao] == "\\" else 1
-        elif letra == "(":
-            nivel += 1
-        elif letra == ")":
-            nivel -= 1
-            if nivel == 0:
-                return posicao
-        posicao += 1
     return len(texto)
+
+
+@functools.lru_cache(maxsize=32)
+def _pares(texto: str) -> dict[int, int]:
+    """Para cada "(" do texto, a posição do ")" que o fecha, sem olhar as aspas.
+
+    Calculado uma vez por texto: perguntar pelo par de cada "((" custaria o
+    quadrado do tamanho num comando cheio de parênteses.
+    """
+    pares: dict[int, int] = {}
+    abertos: list[int] = []
+    for achado in re.finditer(r"[()]", texto):
+        if achado[0] == "(":
+            abertos.append(achado.start())
+        elif abertos:
+            pares[abertos.pop()] = achado.start()
+    return pares
+
+
+def _fecha_conta(texto: str, posicao: int) -> int:
+    """Posição do `))` que fecha a conta aberta com `((` antes de `posicao`, ou -1.
+
+    É conta (`(( n << 2 ))`, `$(( n + 1 ))`) quando os dois parênteses se fecham
+    juntos. Senão são dois parênteses de comando, e o shell lê assim.
+    """
+    pares = _pares(texto)
+    interno = pares.get(posicao - 1, -1)
+    return interno if interno > 0 and pares.get(posicao - 2) == interno + 1 else -1
+
+
+def _le_marca(texto: str, posicao: int) -> tuple[str, bool, int]:
+    """Lê a marca depois de `<<`. Devolve (marca sem aspas, se tinha aspas, onde ela acaba)."""
+    while posicao < len(texto) and texto[posicao] in " \t":
+        posicao += 1
+    marca: list[str] = []
+    com_aspas = False
+    while posicao < len(texto) and texto[posicao] not in _FIM_DE_PALAVRA:
+        letra = texto[posicao]
+        if letra == "\\":
+            com_aspas = True
+            marca.append(texto[posicao + 1 : posicao + 2])
+            posicao += 2
+        elif letra in "'\"":
+            com_aspas = True
+            fim = texto.find(letra, posicao + 1)
+            fim = len(texto) if fim < 0 else fim
+            marca.append(texto[posicao + 1 : fim])
+            posicao = fim + 1
+        else:
+            marca.append(letra)
+            posicao += 1
+    return "".join(marca), com_aspas, min(posicao, len(texto))
+
+
+def _corpo(
+    texto: str, posicao: int, marca: str, tira_tabs: bool, na_substituicao: bool = False
+) -> tuple[str, int]:
+    """Texto entregue com `<<MARCA`, a partir de `posicao`. Devolve (texto, onde ele acaba).
+
+    Dentro de `$( )`, o bash aceita a marca colada ao parêntese que fecha (`MARCA)`).
+    """
+    linhas = []
+    while posicao < len(texto):
+        fim = texto.find("\n", posicao)
+        fim = len(texto) if fim < 0 else fim
+        linha = texto[posicao:fim]
+        limpa = linha.lstrip("\t") if tira_tabs else linha
+        if limpa == marca:
+            posicao = min(fim + 1, len(texto))
+            break
+        if na_substituicao and marca and limpa.startswith(f"{marca})"):
+            posicao = fim - len(limpa) + len(marca)
+            break
+        linhas.append(linha)
+        posicao = min(fim + 1, len(texto))
+    return "\n".join(linhas) + "\n", posicao
+
+
+def _fecha_parentese(texto: str, posicao: int) -> int:
+    """Posição do ")" que fecha o parêntese aberto antes de `posicao`.
+
+    Pula o que o shell não lê como parêntese: aspas, escapes, comentários,
+    contas e o texto entregue com `<<MARCA`, que vai até a linha da marca.
+    """
+    nivel = 1
+    marcas: list[tuple[str, bool]] = []
+    comeco_de_palavra = True
+    while posicao < len(texto):
+        letra = texto[posicao]
+        no_comeco, comeco_de_palavra = comeco_de_palavra, False
+        if letra == "\\":
+            posicao += 2
+        elif letra == "'":
+            posicao = _fecha_aspas_simples(texto, posicao + 1) + 1
+        elif texto.startswith("$'", posicao):
+            posicao = _fecha_aspas_com_cifrao(texto, posicao + 2) + 1
+        elif letra == '"':
+            posicao = _fecha_aspas_duplas(texto, posicao + 1) + 1
+        elif letra == "`" or texto.startswith("$(", posicao):
+            posicao = _substituicao(texto, posicao)[1]
+        elif letra == "#" and no_comeco:
+            fim = texto.find("\n", posicao)
+            posicao = len(texto) if fim < 0 else fim
+        elif letra == "\n" and marcas:
+            posicao += 1
+            for marca, tira_tabs in marcas:
+                posicao = _corpo(texto, posicao, marca, tira_tabs, na_substituicao=True)[1]
+            marcas.clear()
+            comeco_de_palavra = True
+        elif texto.startswith("<<<", posicao):
+            posicao += 3
+        elif texto.startswith("<<", posicao):
+            tira_tabs = texto.startswith("<<-", posicao)
+            marca, _, posicao = _le_marca(texto, posicao + (3 if tira_tabs else 2))
+            if marca:
+                marcas.append((marca, tira_tabs))
+        elif no_comeco and texto.startswith("((", posicao) and _fecha_conta(texto, posicao + 2) > 0:
+            posicao = _fecha_conta(texto, posicao + 2) + 2
+        else:
+            if letra == "(":
+                nivel += 1
+            elif letra == ")":
+                nivel -= 1
+                if nivel == 0:
+                    return posicao
+            comeco_de_palavra = letra in " \t\r\n;|&()"
+            posicao += 1
+    return len(texto)
+
+
+def _substituicao(texto: str, posicao: int) -> tuple[list[str], int]:
+    """Lê a substituição que começa em `posicao`: crases, `$(...)`, `<(...)` ou `$((...))`.
+
+    Devolve os comandos que o shell executaria nela e a posição seguinte.
+    """
+    if texto[posicao] == "`":
+        fim = _fecha_crase(texto, posicao + 1)
+        return [texto[posicao + 1 : fim]], fim + 1
+    if texto.startswith("$((", posicao):
+        fim = _fecha_conta(texto, posicao + 3)
+        if fim > 0:  # é conta: só roda o que estiver em outra substituição, dentro dela
+            return _substituicoes(texto[posicao + 3 : fim]), fim + 2
+    fim = _fecha_parentese(texto, posicao + 2)
+    return [texto[posicao + 2 : fim]], fim + 1
+
+
+def _substituicoes(texto: str) -> list[str]:
+    """Comandos das substituições de um texto que o shell expande como entre aspas duplas."""
+    achadas: list[str] = []
+    posicao = 0
+    while posicao < len(texto):
+        if texto[posicao] == "\\":
+            posicao += 2
+        elif texto[posicao] == "`" or texto.startswith("$(", posicao):
+            comandos, posicao = _substituicao(texto, posicao)
+            achadas.extend(comandos)
+        else:
+            posicao += 1
+    return achadas
 
 
 class _Leitor:
@@ -133,16 +324,22 @@ class _Leitor:
         self.trechos = [Trecho()]
         self.palavra: str | None = None  # None: fora de palavra
         self.papel = ""  # o que a próxima palavra é ("" = argumento)
-        self.marcas: list[tuple[Trecho, str, bool]] = []  # <<MARCA à espera do fim da linha
+        self.da_palavra: list[str] = []  # substituições da palavra em montagem
+        # Cada <<MARCA à espera do fim da linha: trecho, marca, tira tabs, a marca tinha aspas.
+        self.marcas: list[tuple[Trecho, str, bool, bool]] = []
 
     def ler(self) -> list[Trecho]:
+        """Devolve todos os trechos, inclusive os vazios (o `liga` deles conta os parênteses)."""
         texto = self.texto
         while self.posicao < len(texto):
             letra = texto[self.posicao]
             if letra == "'":
-                fim = texto.find("'", self.posicao + 1)
-                fim = len(texto) if fim < 0 else fim
+                fim = _fecha_aspas_simples(texto, self.posicao + 1)
                 self._junta(texto[self.posicao + 1 : fim])
+                self.posicao = fim + 1
+            elif texto.startswith("$'", self.posicao):
+                fim = _fecha_aspas_com_cifrao(texto, self.posicao + 2)
+                self._junta(re.sub(r"\\(.)", r"\1", texto[self.posicao + 2 : fim], flags=re.S))
                 self.posicao = fim + 1
             elif letra == '"':
                 self._aspas_duplas()
@@ -163,12 +360,19 @@ class _Leitor:
             elif letra in " \t\r":
                 self._fecha_palavra()
                 self.posicao += 1
+            elif self._conta():
+                pass
             elif redirecao := _comeca_com(texto, self.posicao, _REDIRECOES):
                 if self.palavra is not None and self.palavra.isdigit():
                     self.palavra = None  # o número colado antes de ">" é o descritor
                 self._fecha_palavra()
-                self.papel = _PAPEIS.get(redirecao, "descritor" if redirecao == ">&" else "saida")
                 self.posicao += len(redirecao)
+                if redirecao in ("<<", "<<-"):
+                    marca, com_aspas, self.posicao = _le_marca(texto, self.posicao)
+                    self.marcas.append((self.trechos[-1], marca, redirecao == "<<-", com_aspas))
+                else:
+                    padrao = "descritor" if redirecao == ">&" else "saida"
+                    self.papel = _PAPEIS.get(redirecao, padrao)
             elif separador := _comeca_com(texto, self.posicao, _SEPARADORES):
                 self._separa(separador)
                 self.posicao += len(separador)
@@ -176,7 +380,7 @@ class _Leitor:
                 self._junta(letra)
                 self.posicao += 1
         self._fecha_palavra()
-        return [t for t in self.trechos if t.palavras or t.saidas or t.entradas or t.internos]
+        return self.trechos
 
     def _junta(self, pedaco: str) -> None:
         self.palavra = (self.palavra or "") + pedaco
@@ -184,17 +388,20 @@ class _Leitor:
     def _fecha_palavra(self) -> None:
         if self.palavra is None:
             return
-        palavra, papel = self.palavra, self.papel
-        self.palavra, self.papel = None, ""
+        palavra, papel, da_palavra = self.palavra, self.papel, self.da_palavra
+        self.palavra, self.papel, self.da_palavra = None, "", []
         trecho = self.trechos[-1]
         if papel == "saida" or (papel == "descritor" and not (palavra.isdigit() or palavra == "-")):
             trecho.saidas.append(palavra)
         elif papel == "entrada":
             trecho.entradas.append(palavra)
-        elif papel.startswith("marca"):
-            self.marcas.append((trecho, palavra, papel.endswith("tabs")))
+        elif papel == "texto-entregue":
+            trecho.corpo += palavra + "\n"
         elif not papel:
             trecho.palavras.append(palavra)
+            atribuicao = _RE_ATRIBUI_SUBSTITUICAO.fullmatch(palavra)
+            if atribuicao and len(da_palavra) == 1:
+                trecho.atribuidas[atribuicao[1]] = da_palavra[0]
 
     def _separa(self, operador: str) -> None:
         self._fecha_palavra()
@@ -221,39 +428,45 @@ class _Leitor:
         self.posicao += 1
 
     def _interno(self) -> None:
-        """Guarda o comando de uma substituição (crases, `$(...)`, `<(...)`), avaliado à parte."""
-        texto = self.texto
-        if texto[self.posicao] == "`":
-            inicio = fim = self.posicao + 1
-            while fim < len(texto) and texto[fim] != "`":
-                fim += 2 if texto[fim] == "\\" else 1
-        else:
-            inicio = self.posicao + 2
-            fim = _fecha_parentese(texto, inicio)
-        self.trechos[-1].internos.append(texto[inicio:fim])
+        """Guarda os comandos de uma substituição (crases, `$(...)`, `<(...)`), lidos à parte."""
+        comandos, self.posicao = _substituicao(self.texto, self.posicao)
+        self.trechos[-1].internos.extend(comandos)
+        self.da_palavra.extend(comandos)
         self._junta("$()")
-        self.posicao = fim + 1
+
+    def _conta(self) -> bool:
+        """Pula a conta `(( ... ))` no começo de um comando: nela, `<<` não entrega texto."""
+        if self.palavra is not None or not self.texto.startswith("((", self.posicao):
+            return False
+        trecho = self.trechos[-1]
+        if not all(palavra in _PALAVRAS_DO_SHELL for palavra in trecho.palavras):
+            return False
+        fim = _fecha_conta(self.texto, self.posicao + 2)
+        if fim < 0:
+            return False
+        # O bash faz a conta. O `sh` de alguns sistemas lê dois parênteses de comando e roda o
+        # que está dentro: por isso o miolo também é avaliado como comando.
+        trecho.internos.append(self.texto[self.posicao + 2 : fim])
+        self.posicao = fim + 2
+        return True
 
     def _pula_corpos(self) -> None:
         """Depois da quebra de linha, guarda o texto de cada `<<MARCA` até a linha da marca."""
-        texto = self.texto
-        for trecho, marca, tira_tabs in self.marcas:
-            linhas = []
-            while self.posicao < len(texto):
-                fim = texto.find("\n", self.posicao)
-                fim = len(texto) if fim < 0 else fim
-                linha = texto[self.posicao : fim]
-                self.posicao = min(fim + 1, len(texto))
-                if (linha.lstrip("\t") if tira_tabs else linha) == marca:
-                    break
-                linhas.append(linha)
-            trecho.corpo += "\n".join(linhas) + "\n"
+        for trecho, marca, tira_tabs, com_aspas in self.marcas:
+            corpo, self.posicao = _corpo(self.texto, self.posicao, marca, tira_tabs)
+            trecho.corpo += corpo
+            if not com_aspas:  # sem aspas na marca, o shell executa `$( )` e crases do texto
+                trecho.internos.extend(_substituicoes(corpo))
         self.marcas.clear()
+
+
+def _tem_conteudo(trecho: Trecho) -> bool:
+    return bool(trecho.palavras or trecho.saidas or trecho.entradas or trecho.internos)
 
 
 def separar(comando: str) -> list[Trecho]:
     """Separa o comando em trechos, respeitando aspas, escapes e redireções."""
-    return _Leitor(comando).ler()
+    return [trecho for trecho in _Leitor(comando).ler() if _tem_conteudo(trecho)]
 
 
 # --------------------------------------------------------------------------
@@ -261,33 +474,95 @@ def separar(comando: str) -> list[Trecho]:
 # --------------------------------------------------------------------------
 
 _RE_ATRIBUICAO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_RE_NOME_DE_VARIAVEL = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(?:(?:\[[^\]]*\])?\+?=.*)?", re.S)
+_RE_VARIAVEL_DO_POWERSHELL = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)", re.I)
 _RE_PYTHON = re.compile(r"^(?:python[\d.]*|py)$")
-_PALAVRAS_DO_SHELL = {"{", "}", "!", "if", "then", "elif", "else", "do", "while", "until", "time"}
-# Programas que só rodam outro programa: o que interessa vem depois deles.
-_ENVOLTORIOS = {"sudo", "command", "builtin", "exec", "nohup", "env", "nice", "xargs"}
-_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell"}
+_RE_UNIDADE = re.compile(r"^[A-Za-z]:/")
+
+# Opções do `uv run` e dos parecidos cujo valor é a palavra seguinte.
+_OPCOES_DO_RUN = (
+    "--with", "--with-editable", "--with-requirements", "-w", "-p", "--python", "--project",
+    "--directory", "--group", "--only-group", "--no-group", "--extra", "--env-file", "--index",
+    "--default-index", "--index-url", "-i", "--extra-index-url", "--find-links", "-f",
+    "--package", "--from", "--color", "--cache-dir", "--config-file", "--upgrade-package", "-P",
+    "--refresh-package", "--reinstall-package", "--resolution", "--prerelease",
+    "--exclude-newer", "--link-mode", "--config-setting", "-C", "--python-preference",
+)  # fmt: skip
+# Programas que só rodam outro programa: o que interessa vem depois deles. Cada um traz quantas
+# palavras próprias vêm antes do comando (a duração do `timeout`) e as opções cujo valor é a
+# palavra seguinte, para o valor não ser lido como o programa.
+_ENVOLTORIOS: dict[str, tuple[int, tuple[str, ...]]] = {
+    "sudo": (0, (
+        "-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t", "-T", "-D", "-R", "--user", "--group",
+        "--host", "--prompt", "--chdir", "--chroot", "--role", "--type", "--other-user",
+        "--close-from",
+    )),
+    "doas": (0, ("-u", "-C")),
+    "command": (0, ()),
+    "builtin": (0, ()),
+    "exec": (0, ("-a",)),
+    "nohup": (0, ()),
+    "env": (0, ("-u", "-C", "--unset", "--chdir")),
+    "nice": (0, ("-n", "--adjustment")),
+    "ionice": (0, ("-c", "-n", "--class", "--classdata")),
+    "xargs": (0, (
+        "-n", "-L", "-P", "-I", "-d", "-s", "-E", "-a", "--max-args", "--max-lines",
+        "--max-procs", "--delimiter", "--max-chars", "--arg-file", "--process-slot-var",
+    )),
+    "timeout": (1, ("-s", "-k", "--signal", "--kill-after")),
+    "setsid": (0, ()),
+    "stdbuf": (0, ("-i", "-o", "-e", "--input", "--output", "--error")),
+    "chronic": (0, ()),
+    "busybox": (0, ()),
+    "time": (0, ("-f", "-o", "--format", "--output")),
+    "uvx": (0, _OPCOES_DO_RUN),
+}  # fmt: skip
+# Gerenciadores de ambiente: `<nome> run <comando>` roda o comando.
+_RODAM_COM_RUN = {"uv", "poetry", "pdm", "hatch", "pipenv"}
+_DIVIDEM_O_TEXTO = ("-S", "--split-string")  # no `env`: o valor é o comando, num texto só
+
+_SHELLS = {"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "pwsh", "powershell"}
+_SHELLS_DO_WINDOWS = {"pwsh", "powershell"}
 _INTERPRETADORES = {"perl", "ruby", "node", "php"}
 _EXECUTAM_SEMPRE = {"iex", "invoke-expression"}
 _BAIXADORES = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"}
-_LEITORES = {
-    "cat", "tac", "nl", "less", "more", "head", "tail", "type", "get-content", "bat", "strings",
-    "xxd", "od", "base64",
-}  # fmt: skip
+_ENTRADA_PADRAO = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
+# Programas que não alteram o arquivo que recebem: podem olhar `.git/hooks` e `.git/config`.
 _SO_LEEM = {
-    "ls", "dir", "cat", "head", "tail", "less", "more", "file", "stat", "wc", "test", "[", "echo",
-    "printf", "grep", "diff",
+    "ls", "dir", "cat", "tac", "nl", "head", "tail", "less", "more", "file", "stat", "wc", "test",
+    "[", "[[", "echo", "printf", "grep", "rg", "diff", "cmp", "sort", "cut", "awk", "cd", "pushd",
+    "md5sum", "sha256sum",
 }  # fmt: skip
 _REMOVEDORES = {"rm", "rmdir", "rd", "del", "erase", "remove-item", "ri"}
-_VARIAVEIS_DE_CONTORNO = {"SKIP", "PRE_COMMIT_ALLOW_NO_CONFIG"}
+# Programas que não mostram o conteúdo do arquivo que recebem: podem receber o `.env`.
+_NAO_MOSTRAM = {
+    "ls", "dir", "test", "[", "[[", "stat", "touch", "wc", "echo", "printf", "chmod", "chown",
+    "find",
+}  # fmt: skip
+_GIT_NAO_MOSTRA = {"check-ignore", "ls-files", "status", "rm"}
+_BUSCADORES = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}  # o primeiro argumento é o padrão
+_DEIXAM_DE_FORA = {
+    "--exclude",
+    "--exclude-dir",
+    "--ignore",
+}  # opções que tiram um arquivo da leitura
+_COPIADORES = {"cp", "mv", "copy", "copy-item", "move", "move-item"}  # o último é o destino
+_MUDAM_DE_PASTA = {"cd", "pushd", "chdir", "set-location", "sl"}
+_PASTA_DESCONHECIDA = "~?"  # depois de `cd -` e de `popd`: nenhum caminho relativo é confiável
+
+_VARIAVEIS_DE_GANCHOS = {"SKIP", "PRE_COMMIT_ALLOW_NO_CONFIG"}
+_VARIAVEIS_DE_CONFIGURACAO = {
+    "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+}  # fmt: skip
 _VARIAVEIS_DE_TEMPORARIO = (
-    "$TMPDIR", "${TMPDIR}", "$TEMP", "${TEMP}", "$TMP", "${TMP}", "%TEMP%", "%TMP%", "$env:TEMP",
-    "$env:TMP",
+    "$TMPDIR", "${TMPDIR}", "${TMPDIR:-/tmp}", "$TEMP", "${TEMP}", "$TMP", "${TMP}", "%TEMP%",
+    "%TMP%", "$env:TEMP", "$env:TMP",
 )  # fmt: skip
-# Pathspecs do git que querem dizer "tudo".
-_TUDO = {".", "./", "*", ":/", ":/.", ":/*"}
 
 _GIT_GLOBAIS_COM_VALOR = {
     "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env",
+    "--attr-source", "--exec-path",
 }  # fmt: skip
 # Opções do git cujo valor é a palavra seguinte. O valor não conta como opção nem como alvo.
 _GIT_LONGAS_COM_VALOR = {
@@ -308,9 +583,61 @@ _GIT_CURTAS_COM_VALOR = {
     "branch": "u",
     "revert": "m",
     "cherry-pick": "m",
+    "update-ref": "m",
 }
+_FALSO_NO_GIT = {"false", "no", "off", "0"}
 
-_NIVEL_MAXIMO = 5  # profundidade de comandos dentro de comandos (sh -c, $(...))
+_NIVEL_MAXIMO = 20  # profundidade de comandos dentro de comandos (sh -c, $(...))
+_ALVOS_DO_FIND = 16  # quantos alvos de um `find` entram no lugar do `{}`
+_EXECUTAM_NO_FIND = ("-exec", "-execdir", "-ok", "-okdir")
+_FILTROS_DO_FIND = (
+    "-name", "-iname", "-lname", "-ilname", "-path", "-ipath", "-wholename", "-iwholename",
+    "-regex", "-iregex",
+)  # fmt: skip
+_LEITURAS_MAXIMAS = 16  # quantas leituras de um trecho a guarda avalia (ver `_programas`)
+
+
+class _Seguintes(NamedTuple):
+    """Os trechos que vêm depois de um, sem copiar a lista a cada trecho."""
+
+    trechos: list[Trecho]
+    inicio: int
+    executam: dict[int, bool]  # por índice: o cano que começa ali executa o que recebe?
+
+    def primeiro(self) -> Trecho | None:
+        return self.trechos[self.inicio] if self.inicio < len(self.trechos) else None
+
+    def cano_executa(self) -> bool:
+        """Algum programa do cano que começa no primeiro seguinte executa o que chega nele?
+
+        A resposta de cada trecho fica guardada: num cano comprido, perguntar de
+        novo a cada trecho custaria o quadrado do tamanho.
+        """
+        percorridos = []
+        resposta = False
+        for indice in range(self.inicio, len(self.trechos)):
+            if indice in self.executam:
+                resposta = self.executam[indice]
+                break
+            percorridos.append(indice)
+            leitura = _programas(self.trechos[indice].palavras)[0]
+            resposta = _executa_a_entrada(leitura.nome, leitura.args)
+            if resposta or self.trechos[indice].liga not in ("|", "|&"):
+                break
+        self.executam.update(dict.fromkeys(percorridos, resposta))
+        return resposta
+
+
+_SEM_SEGUINTES = _Seguintes([], 0, {})
+
+
+class _Leitura(NamedTuple):
+    """Uma leitura do trecho: o programa, os argumentos e o que veio antes."""
+
+    nome: str  # sem a pasta, sem `.exe` e em minúsculas
+    args: list[str]
+    antes: list[str]  # variáveis, envoltórios e as opções deles
+    bruto: str  # o programa como foi escrito
 
 
 def _nome(palavra: str) -> str:
@@ -318,36 +645,130 @@ def _nome(palavra: str) -> str:
     return palavra.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
 
 
-def _programa(palavras: list[str]) -> tuple[str, list[str], list[str]]:
-    """Devolve (programa, argumentos, o que veio antes: variáveis e envoltórios)."""
-    antes: list[str] = []
-    indice = 0
-    while indice < len(palavras):
-        palavra = palavras[indice]
-        if palavra in _PALAVRAS_DO_SHELL or _RE_ATRIBUICAO.match(palavra):
-            antes.append(palavra)
-        elif _nome(palavra) in _ENVOLTORIOS:
-            antes.append(_nome(palavra))
-            while indice + 1 < len(palavras) and palavras[indice + 1].startswith("-"):
-                indice += 1  # opções do envoltório
-        else:
-            return _nome(palavra), palavras[indice + 1 :], antes
-        indice += 1
-    return "", [], antes
+def _divide(texto: str) -> list[str]:
+    try:
+        return shlex.split(texto)
+    except ValueError:  # aspas sem par: fica a divisão simples
+        return texto.split()
 
 
-def _subcomando(args: list[str]) -> tuple[str, list[str], list[str]]:
+def _depois_do_run(palavras: list[str], indice: int) -> int | None:
+    """Em `uv [opções] run ...`, o índice da palavra depois de `run`. None se não é `run`."""
+    while indice < len(palavras) and palavras[indice].startswith("-"):
+        indice += 2 if palavras[indice] in _OPCOES_DO_RUN else 1
+    if palavras[indice : indice + 2] == ["tool", "run"]:
+        return indice + 2
+    return indice + 1 if palavras[indice : indice + 1] == ["run"] else None
+
+
+def _programas(palavras: list[str]) -> list[_Leitura]:
+    """As leituras possíveis do trecho. A primeira é a principal.
+
+    Há mais de uma quando um envoltório traz uma opção que a guarda não
+    conhece: a palavra seguinte pode ser o valor da opção ou o programa, e as
+    duas leituras são avaliadas. Cada leitura nova começa mais adiante no
+    trecho: o número delas não passa do número de palavras.
+    """
+    leituras: list[_Leitura] = []
+    # Cada partida: as palavras, o índice, o que veio antes, o envoltório em curso (com as
+    # opções de valor dele e as palavras próprias que faltam pular).
+    partidas: list[tuple[list[str], int, list[str], str, tuple[str, ...] | None, int]] = [
+        (palavras, 0, [], "", None, 0)
+    ]
+    while partidas:
+        if len(leituras) >= _LEITURAS_MAXIMAS:
+            raise ErroDeUso(
+                f"o comando tem mais de {_LEITURAS_MAXIMAS} opções que a guarda não conhece antes "
+                "do programa, e ela não sabe qual palavra é o programa. Simplifique o comando"
+            )
+        palavras, indice, antes, envoltorio, com_valor, a_pular = partidas.pop()
+        duvida = False  # a palavra anterior é uma opção desconhecida, que pode levar um valor
+        outra = False  # esta leitura já deixou a outra na fila
+        nome, bruto = "", ""
+        while indice < len(palavras):
+            palavra = palavras[indice]
+            if com_valor is not None and len(palavra) > 1 and palavra.startswith("-"):
+                antes.append(palavra)
+                curta = not palavra.startswith("--")
+                duvida = False
+                if envoltorio == "env" and _valor_colado(palavra, _DIVIDEM_O_TEXTO) is not None:
+                    colado = _valor_colado(palavra, _DIVIDEM_O_TEXTO)
+                    texto = colado or " ".join(palavras[indice + 1 : indice + 2])
+                    resto = palavras[indice + (1 if colado else 2) :]
+                    palavras, indice, com_valor = [*_divide(texto), *resto], 0, None
+                    continue
+                if palavra == "--":
+                    com_valor = () if a_pular else None
+                elif palavra in com_valor:
+                    antes.extend(palavras[indice + 1 : indice + 2])
+                    indice += 1
+                elif "=" not in palavra and not (curta and palavra[:2] in com_valor):
+                    duvida = True
+                indice += 1
+                continue
+            if duvida and not outra:
+                # A outra leitura: esta palavra é o valor da opção, e o programa vem depois.
+                outra = True
+                partidas.append((palavras, indice + 1, [*antes], envoltorio, com_valor, a_pular))
+            duvida = False
+            if com_valor is not None and a_pular:
+                antes.append(palavra)
+                a_pular -= 1
+            elif palavra in _PALAVRAS_DO_SHELL or _RE_ATRIBUICAO.match(palavra):
+                antes.append(palavra)
+            elif palavra == "function":
+                antes.extend(palavras[indice : indice + 2])
+                indice += 1  # o nome da função
+            elif _nome(palavra) in _ENVOLTORIOS:
+                envoltorio = _nome(palavra)
+                antes.append(envoltorio)
+                a_pular, com_valor = _ENVOLTORIOS[envoltorio]
+            elif _nome(palavra) in _RODAM_COM_RUN and _depois_do_run(palavras, indice + 1):
+                depois_do_run = _depois_do_run(palavras, indice + 1) or 0
+                antes.extend([_nome(palavra), *palavras[indice + 1 : depois_do_run]])
+                envoltorio, com_valor, a_pular = "run", _OPCOES_DO_RUN, 0
+                indice = depois_do_run - 1
+            else:
+                nome, bruto = _nome(palavra), palavra
+                break
+            indice += 1
+        leituras.append(_Leitura(nome, palavras[indice + 1 :] if bruto else [], antes, bruto))
+    return leituras
+
+
+def _valor_colado(palavra: str, opcoes: tuple[str, ...]) -> str | None:
+    """Se a palavra é uma das opções, o valor colado a ela ("" se o valor é a palavra seguinte)."""
+    for opcao in opcoes:
+        if palavra == opcao:
+            return ""
+        if opcao.startswith("--") and palavra.startswith(f"{opcao}="):
+            return palavra[len(opcao) + 1 :]
+        if not opcao.startswith("--") and palavra.startswith(opcao) and palavra[:2] != "--":
+            return palavra[len(opcao) :]
+    return None
+
+
+def _subcomando(args: list[str]) -> tuple[str, list[str], dict[str, str]]:
     """Subcomando do git e os argumentos dele, pulando as opções globais.
 
-    Devolve também as chaves de configuração passadas por `-c chave=valor`.
+    Devolve também a configuração passada na linha de comando (`-c chave=valor` e
+    `--config-env chave=VARIAVEL`), com a chave em minúsculas. O valor que vem de
+    uma variável fica vazio.
     """
-    chaves: list[str] = []
+    chaves: dict[str, str] = {}
     indice = 0
     while indice < len(args):
         argumento = args[indice]
-        if argumento in _GIT_GLOBAIS_COM_VALOR:
-            if argumento == "-c" and indice + 1 < len(args):
-                chaves.append(args[indice + 1].split("=", 1)[0].lower())
+        if argumento.startswith("--config-env="):
+            chaves[argumento.split("=", 2)[1].lower()] = ""
+            indice += 1
+        elif argumento in _GIT_GLOBAIS_COM_VALOR:
+            valor = args[indice + 1] if indice + 1 < len(args) else ""
+            if argumento == "-c":
+                chave, igual, conteudo = valor.partition("=")
+                chaves[chave.lower()] = conteudo if igual else "true"
+            elif argumento == "--config-env":
+                chaves[valor.split("=", 1)[0].lower()] = ""
             indice += 2
         elif argumento.startswith("-"):
             indice += 1
@@ -390,15 +811,103 @@ def _argumentos(
     return opcoes, posicionais, []
 
 
+def _tem(opcoes: set[str], nome: str, minimo: int) -> bool:
+    """Alguma opção é `nome` ou uma abreviação dele com `minimo` letras ou mais?
+
+    O git e os programas que usam o `getopt` aceitam a opção longa abreviada,
+    desde que ela não se confunda com outra: `--forc` vale por `--force`.
+    """
+    return any(nome.startswith(opcao) and len(opcao) >= minimo for opcao in opcoes)
+
+
+# --------------------------------------------------------------------------
+# O que a guarda sabe enquanto lê um comando
+# --------------------------------------------------------------------------
+
+
+def _lista(config: Mapping[str, object], chave: str) -> list[str]:
+    """Lista de textos de [tool.modelo]. Sem a chave, lista vazia; com outro tipo, erro de uso."""
+    valor = config.get(chave, [])
+    if not isinstance(valor, list | tuple) or not all(isinstance(item, str) for item in valor):
+        raise ErroDeUso(
+            f"`{chave}`, em [tool.modelo] do pyproject.toml, tem de ser uma lista de textos, "
+            f'como `{chave} = ["..."]`. Corrija o valor: até lá, a guarda bloqueia tudo'
+        )
+    return list(valor)
+
+
+@dataclass
+class _Contexto:
+    """A configuração e o que os trechos anteriores do mesmo comando mudaram."""
+
+    ramo: str  # ramo em que o trecho roda ("" = não se sabe)
+    raiz: str  # raiz do repositório, com "/"
+    protegidos: list[str]
+    descartaveis: list[str]
+    de_trabalho: list[str]
+    de_mesclar: list[list[str]]
+    pasta: str = ""  # pasta em que o trecho roda, a partir da raiz ("" = a própria raiz)
+    temporarias: set[str] = field(default_factory=set)  # variáveis que receberam `$(mktemp)`
+    baixados: set[str] = field(default_factory=set)  # arquivos que um baixador gravou
+    movidos: set[str] = field(default_factory=set)  # destinos de `mv`
+    nivel: int = 0
+
+    def interno(self) -> _Contexto:
+        """Contexto de um comando de dentro (`$( )`, `sh -c`): herda o estado e não o devolve."""
+        return dataclasses.replace(
+            self,
+            temporarias=set(self.temporarias),
+            baixados=set(self.baixados),
+            movidos=set(self.movidos),
+            nivel=self.nivel + 1,
+        )
+
+
+def _contexto(ramo: str, config: Mapping[str, object], raiz: Path | str) -> _Contexto:
+    de_mesclar = [comando.split() for comando in _lista(config, "comandos_de_mesclar")]
+    return _Contexto(
+        ramo=ramo,
+        raiz=posixpath.normpath(str(raiz).replace("\\", "/")),
+        protegidos=_lista(config, "ramos_protegidos"),
+        descartaveis=_lista(config, "pastas_descartaveis"),
+        de_trabalho=_lista(config, "pastas_de_trabalho"),
+        de_mesclar=[partes for partes in de_mesclar if partes],
+    )
+
+
+def _caminho(alvo: str, ctx: _Contexto) -> str:
+    """O alvo como caminho normalizado, a partir da raiz do repositório quando fica nela."""
+    caminho = alvo.replace("\\", "/")
+    solto = caminho.startswith(("/", "~", "$", "%")) or _RE_UNIDADE.match(caminho)
+    if ctx.pasta and not solto:
+        caminho = posixpath.join(ctx.pasta, caminho)
+    normal = posixpath.normpath(caminho) if caminho else "."
+    if normal == ctx.raiz:
+        return "."
+    return normal.removeprefix(f"{ctx.raiz}/")
+
+
 # --------------------------------------------------------------------------
 # Regras
 # --------------------------------------------------------------------------
 
 _SEM_FORCAR = "traga o ramo remoto por merge (`git pull --no-rebase`) e envie de novo, sem forçar"
 _ENVIE_O_RAMO = "envie o ramo da sessão (`git push -u origin <ramo da sessão>`) e abra o PR"
+_USE_UM_RAMO = (
+    "leve as alterações para um ramo próprio com `git switch -c <ramo>` e trabalhe nele. A skill "
+    "`sessao` abre o ramo e o log"
+)
 _CONSERTE = (
     "conserte o que o gancho apontou. Se o gancho errou, registre no log da sessão e proponha o "
     "ajuste (docs/processo/guard-rails.md)"
+)
+_PELA_CONFIGURACAO = (
+    "os ganchos mudam pelo `.pre-commit-config.yaml`, a pedido da pessoa responsável. Para "
+    "reinstalar os que faltam, `uv run pre-commit install`"
+)
+_ILEGIVEL = (
+    f"o comando tem mais de {_NIVEL_MAXIMO} comandos uns dentro dos outros (`$( )`, `sh -c`), e a "
+    "guarda não lê tão fundo. Divida o comando em comandos menores"
 )
 
 
@@ -418,25 +927,34 @@ def _contorno(motivo: str, alternativa: str = _CONSERTE) -> Bloqueio:
     return Bloqueio("contorno-das-protecoes", motivo, alternativa)
 
 
-def _lista(config: Mapping[str, object], chave: str) -> list[str]:
-    valor = config.get(chave, [])
-    return [str(item) for item in valor] if isinstance(valor, list | tuple) else []
+def _apagar(motivo: str, alternativa: str) -> Bloqueio:
+    return Bloqueio("apagar-em-massa", motivo, alternativa)
+
+
+def _ramo_de(referencia: str) -> str:
+    """Nome do ramo de uma referência: sem o `+` de forçar e sem `refs/heads/`."""
+    nome = referencia.removeprefix("+")
+    return nome.removeprefix("refs/heads/").removeprefix("heads/")
 
 
 def _push(
-    opcoes: set[str], posicionais: list[str], ramo: str, protegidos: list[str]
+    opcoes: set[str], posicionais: list[str], chaves: Mapping[str, str], ctx: _Contexto
 ) -> Bloqueio | None:
     if opcoes & {"-n", "--dry-run"}:
         return None  # ensaio: o git mostra o que enviaria e não envia
     destinos = posicionais[1:]  # o primeiro posicional é o repositório remoto
-    forcado = opcoes & {"-f", "--force", "--force-with-lease", "--force-if-includes"}
+    # O destino também pode vir da configuração passada no próprio comando.
+    destinos += [v for chave, v in chaves.items() if re.fullmatch(r"remote\..+\.push", chave)]
+    forcado = "-f" in opcoes or any(
+        _tem(opcoes, nome, 5) for nome in ("--force-with-lease", "--force-if-includes")
+    )
     if forcado or any(destino.startswith("+") for destino in destinos):
         return _historico(
             "o envio forçado troca o histórico do servidor pelo local e apaga os commits que "
             "outras sessões já enviaram",
             _SEM_FORCAR,
         )
-    todos = sorted(opcoes & {"--all", "--mirror", "--branches"})
+    todos = [nome for nome in ("--all", "--mirror", "--branches") if _tem(opcoes, nome, 4)]
     if todos:
         return _protegido(
             f"`{todos[0]}` envia todos os ramos de uma vez, inclusive os protegidos", _ENVIE_O_RAMO
@@ -444,51 +962,114 @@ def _push(
     for destino in destinos:
         alvo = destino.rpartition(":")[2]
         if alvo in ("HEAD", "@"):
-            alvo = ramo
-        alvo = alvo.removeprefix("refs/heads/")
-        if alvo in protegidos or "*" in alvo:
+            alvo = ctx.ramo
+        alvo = _ramo_de(alvo)
+        if alvo in ctx.protegidos or "*" in alvo:
             return _protegido(
                 f"o envio mudaria o ramo protegido `{alvo}`, que só muda por PR mesclado pela "
                 "pessoa responsável",
                 _ENVIE_O_RAMO,
             )
-    if not destinos and ramo in protegidos and "--tags" not in opcoes:
+    if not destinos and ctx.ramo in ctx.protegidos and "--tags" not in opcoes:
         return _protegido(
-            f"sem destino, o envio vai para o ramo atual, `{ramo}`, que é protegido", _ENVIE_O_RAMO
+            f"sem destino, o envio vai para o ramo atual, `{ctx.ramo}`, que é protegido",
+            _ENVIE_O_RAMO,
+        )
+    apaga = "-d" in opcoes or _tem(opcoes, "--delete", 4) or _tem(opcoes, "--prune", 5)
+    if apaga or any(destino.startswith(":") for destino in destinos):
+        return _perda(
+            "o comando apaga ramo ou etiqueta no servidor, e isso não se desfaz daqui",
+            "peça a confirmação da pessoa responsável, com o nome do que seria apagado e o "
+            "motivo (docs/processo/guard-rails.md, seção 3). Com a confirmação, é ela quem roda "
+            "o comando",
         )
     return None
 
 
-def _git(
-    args: list[str], antes: list[str], ramo: str, config: Mapping[str, object]
-) -> Bloqueio | None:
+def _chave_dos_ganchos(chave: str) -> bool:
+    """A chave de configuração do git muda de onde vêm os ganchos?"""
+    return chave in ("core.hookspath", "include.path") or chave.startswith("includeif.")
+
+
+def _e_tudo(alvo: str) -> bool:
+    """O pathspec do git quer dizer "tudo"? (`.`, `./*`, `:/`, `:(top)`...)"""
+    resto = alvo
+    if resto.startswith(":("):
+        magia, fecha, resto = resto[2:].partition(")")
+        if not fecha or "exclude" in magia:
+            return False
+    elif resto.startswith((":!", ":^")):
+        return False
+    elif resto.startswith(":/"):
+        resto = resto[2:]
+    return posixpath.normpath(resto or ".") in (".", "*", "**", "**/*")
+
+
+def _do_remoto(referencia: str, ramo: str) -> bool:
+    """A referência é o mesmo ramo, no remoto? (`origin/main`, `@{u}`)"""
+    if referencia in ("@{u}", "@{upstream}", f"{ramo}@{{u}}", f"{ramo}@{{upstream}}"):
+        return True
+    remoto, barra, nome = referencia.removeprefix("refs/remotes/").partition("/")
+    return bool(remoto and barra) and nome == ramo
+
+
+def _move_o_protegido(
+    subcomando: str, opcoes: set[str], posicionais: list[str], ctx: _Contexto
+) -> str:
+    """Nome do ramo protegido que o comando criaria de novo ou moveria, de qualquer ramo."""
+    forca = "-f" in opcoes or _tem(opcoes, "--force", 5)
+    candidatos: list[str] = []
+    if subcomando == "branch" and (forca or opcoes & {"-M", "-C"}):
+        candidatos = [*posicionais[:1], *posicionais[-1:]] if opcoes & {"-M", "-C"} else []
+        candidatos += posicionais[:1] if forca else []
+    elif subcomando in ("checkout", "switch") and (
+        opcoes & {"-B", "-C"} or _tem(opcoes, "--force-create", 9)
+    ):
+        candidatos = posicionais[:1]
+    elif subcomando == "update-ref":
+        candidatos = [_ramo_de(posicional) for posicional in posicionais[:1]]
+    elif subcomando == "fetch":
+        for referencia in posicionais[1:]:
+            origem, dois_pontos, destino = referencia.rpartition(":")
+            de_fora = posicionais[0] != "." and _ramo_de(origem) == _ramo_de(destino)
+            if dois_pontos and not (de_fora and not origem.startswith("+")):
+                candidatos.append(_ramo_de(destino))
+    return next((nome for nome in candidatos if nome in ctx.protegidos), "")
+
+
+def _git(args: list[str], ctx: _Contexto) -> Bloqueio | None:
     subcomando, resto, chaves = _subcomando(args)
+    apelido = chaves.get(f"alias.{subcomando.lower()}")
+    if apelido:  # o apelido definido no próprio comando vale pelo que ele manda rodar
+        if apelido.startswith("!"):
+            return _avaliar(f"{apelido[1:]} {shlex.join(resto)}", ctx.interno())
+        return _git([*apelido.split(), *resto], ctx)
     opcoes, posicionais, caminhos = _argumentos(resto, _GIT_CURTAS_COM_VALOR.get(subcomando, ""))
-    protegidos = _lista(config, "ramos_protegidos")
+    ramo, protegidos = ctx.ramo, ctx.protegidos
     alvos = [*posicionais, *caminhos]
 
     # Contorno das proteções.
-    if "core.hookspath" in chaves:
-        return _contorno("`-c core.hooksPath=...` desliga os ganchos instalados neste comando")
-    desliga = [a.split("=", 1)[0] for a in antes if a.split("=", 1)[0] in _VARIAVEIS_DE_CONTORNO]
-    if desliga:
-        return _contorno(f"a variável `{desliga[0]}` desliga ganchos do pre-commit")
-    # O git aceita a opção abreviada, desde que não se confunda com outra.
-    sem_ganchos = any("--no-verify".startswith(opcao) and len(opcao) >= 9 for opcao in opcoes)
-    if sem_ganchos or (subcomando == "commit" and "-n" in opcoes):
+    if any(_chave_dos_ganchos(chave) for chave in chaves):
+        return _contorno(
+            "a configuração passada no comando (`core.hooksPath`, `include.path`) troca os "
+            "ganchos instalados por outros, ou por nenhum"
+        )
+    if _tem(opcoes, "--no-verify", 9) or (subcomando == "commit" and "-n" in opcoes):
         return _contorno("a opção pula os ganchos, que são as verificações deste repositório")
-    muda_os_ganchos = any(posicional.lower() == "core.hookspath" for posicional in posicionais)
-    so_le = "--get" in opcoes or posicionais[:1] == ["get"]
+    so_le = any(opcao.startswith("--get") or opcao in ("-l", "--list") for opcao in opcoes)
+    so_le = so_le or posicionais[:1] in (["get"], ["list"])
+    muda_os_ganchos = any(_chave_dos_ganchos(posicional.lower()) for posicional in posicionais)
     if subcomando == "config" and muda_os_ganchos and not so_le:
         return _contorno(
-            "mudar `core.hooksPath` desliga os ganchos instalados",
+            "mudar `core.hooksPath` ou `include.path` troca os ganchos instalados por outros, ou "
+            "por nenhum",
             "para só ler o valor, use `git config --get core.hooksPath`. Os ganchos mudam pelo "
             "`.pre-commit-config.yaml`, a pedido da pessoa responsável",
         )
 
     # Reescrita de histórico.
-    if subcomando == "push":
-        return _push(opcoes, posicionais, ramo, protegidos)
+    if subcomando in ("push", "send-pack"):
+        return _push(opcoes, posicionais, chaves, ctx)
     if subcomando == "rebase" and not opcoes & {"--abort", "--quit"}:
         return _historico(
             "o rebase reescreve commits: quem já os recebeu fica com outro histórico, e o envio "
@@ -496,7 +1077,11 @@ def _git(
             "para trazer outro ramo, `git merge <ramo>`. Para desfazer um commit, "
             "`git revert <commit>`",
         )
-    com_rebase = opcoes & {"-r", "--rebase"} and "--rebase=false" not in resto
+    com_rebase = "-r" in opcoes or chaves.get("pull.rebase", "false") not in _FALSO_NO_GIT
+    for argumento in resto:
+        opcao, _, valor = argumento.partition("=")
+        if _tem({opcao}, "--rebase", 5):
+            com_rebase = valor not in _FALSO_NO_GIT
     if subcomando == "pull" and com_rebase:
         return _historico(
             "`git pull` com rebase reescreve os commits locais",
@@ -510,40 +1095,47 @@ def _git(
         )
 
     # Perda de trabalho.
-    if subcomando == "reset" and "--hard" in opcoes:
+    forca = "-f" in opcoes or _tem(opcoes, "--force", 4)
+    if subcomando == "reset" and _tem(opcoes, "--hard", 4):
         return _perda(
             "`git reset --hard` descarta as alterações sem commit e não deixa registro",
             "guarde as alterações com `git stash` ou faça um commit. Para desfazer um commit, "
             "`git revert <commit>`",
         )
-    if subcomando == "clean" and opcoes & {"-f", "--force"} and not opcoes & {"-n", "--dry-run"}:
+    sem_pedir_forca = chaves.get("clean.requireforce", "true") in _FALSO_NO_GIT
+    if subcomando == "clean" and (forca or sem_pedir_forca) and not opcoes & {"-n", "--dry-run"}:
         return _perda(
             "`git clean` com `-f` apaga arquivos que o git não acompanha e não recupera",
             "rode `git clean -n` para ver a lista e apague pelo nome só o que conferiu",
         )
-    descarta_tudo = any(alvo in _TUDO for alvo in alvos)
+    descarta_tudo = any(_e_tudo(alvo) for alvo in alvos)
     so_tira_do_indice = bool(opcoes & {"--staged", "-S"}) and not opcoes & {"--worktree", "-W"}
-    if (subcomando == "checkout" and descarta_tudo) or (
-        subcomando == "restore" and descarta_tudo and not so_tira_do_indice
+    sobrescreve_tudo = (
+        subcomando == "checkout-index" and forca and ("-a" in opcoes or _tem(opcoes, "--all", 4))
+    )
+    if (
+        (subcomando == "checkout" and descarta_tudo)
+        or (subcomando == "restore" and descarta_tudo and not so_tira_do_indice)
+        or sobrescreve_tudo
+        or (subcomando == "read-tree" and _tem(opcoes, "--reset", 5))
     ):
         return _perda(
             "o comando descarta todas as alterações sem commit da pasta",
             "restaure arquivo por arquivo (`git restore <arquivo>`) ou guarde tudo com `git stash`",
         )
-    if subcomando in ("checkout", "switch") and opcoes & {"-f", "--force", "--discard-changes"}:
+    if subcomando in ("checkout", "switch") and (forca or _tem(opcoes, "--discard-changes", 4)):
         return _perda(
             "a troca de ramo forçada descarta as alterações sem commit",
             "faça um commit ou guarde as alterações com `git stash` antes de trocar de ramo",
         )
-    if subcomando == "branch" and (
-        "-D" in opcoes or (opcoes & {"-d", "--delete"} and opcoes & {"-f", "--force"})
-    ):
+    apaga = "-d" in opcoes or _tem(opcoes, "--delete", 4)
+    if subcomando == "branch" and ("-D" in opcoes or (apaga and forca)):
         return _perda(
             "`git branch -D` apaga o ramo mesmo sem merge, e os commits dele ficam sem referência",
             "`git branch -d <ramo>` só apaga o que já foi mesclado. O resto fica para a pessoa "
             "responsável",
         )
-    if subcomando == "tag" and opcoes & {"-d", "--delete"}:
+    if subcomando == "tag" and apaga:
         return _perda(
             "apagar uma etiqueta remove um ponto de referência do histórico",
             "peça à pessoa responsável, com o nome da etiqueta e o motivo",
@@ -555,15 +1147,42 @@ def _git(
         )
 
     # Ramo protegido.
-    if subcomando == "commit" and ramo in protegidos:
+    movido = _move_o_protegido(subcomando, opcoes, posicionais, ctx)
+    if movido:
         return _protegido(
-            f"o ramo `{ramo}` é protegido: ele só muda por PR mesclado pela pessoa responsável",
-            "leve as alterações para um ramo próprio com `git switch -c <ramo>` e faça o commit "
-            "nele. A skill `sessao` abre o ramo e o log",
+            f"o comando move o ramo protegido `{movido}` sem PR: ele só muda por PR mesclado pela "
+            "pessoa responsável",
+            f"para atualizar o ramo local, `git switch {movido}` e `git pull --ff-only`. Para "
+            "trabalhar, abra um ramo próprio com `git switch -c <ramo>`",
         )
-    if subcomando == "merge" and ramo in protegidos and not opcoes & {"--abort", "--quit"}:
+    if subcomando == "update-ref" and apaga:
+        return _perda(
+            "`git update-ref -d` apaga a referência, e os commits dela ficam soltos",
+            "`git branch -d <ramo>` só apaga o que já foi mesclado. O resto fica para a pessoa "
+            "responsável",
+        )
+    if ramo not in protegidos:
+        return None
+    em_curso = bool(opcoes & {"--abort", "--quit"})
+    if subcomando == "commit" or (
+        subcomando in ("cherry-pick", "revert", "am") and not (em_curso or "--skip" in opcoes)
+    ):
+        return _protegido(
+            f"o ramo `{ramo}` é protegido, e `git {subcomando}` criaria um commit nele: ele só "
+            "muda por PR mesclado pela pessoa responsável",
+            _USE_UM_RAMO,
+        )
+    so_avanca = "--ff-only" in opcoes and all(_do_remoto(p, ramo) for p in posicionais)
+    if subcomando == "merge" and not em_curso and not (so_avanca and posicionais):
         return _protegido(
             f"o merge no ramo protegido `{ramo}` é feito pela pessoa responsável, no PR",
+            "deixe o PR pronto e avise. Para atualizar o ramo local, use `git pull --ff-only`",
+        )
+    de_outro = [p for p in posicionais[1:] if _ramo_de(p.partition(":")[0]) != ramo]
+    if subcomando == "pull" and de_outro:
+        return _protegido(
+            f"o `git pull` traria `{de_outro[0]}` para o ramo protegido `{ramo}`, e esse merge é "
+            "feito pela pessoa responsável, no PR",
             "deixe o PR pronto e avise. Para atualizar o ramo local, use `git pull --ff-only`",
         )
     return None
@@ -587,11 +1206,55 @@ def _ramo_depois(nome: str, args: list[str], ramo: str) -> str:
     return posicionais[0]
 
 
-def _mescla_pr(nome: str, args: list[str], config: Mapping[str, object]) -> Bloqueio | None:
-    sem_opcoes = [nome, *(a for a in args if not a.startswith("-"))]
-    for comando in _lista(config, "comandos_de_mesclar"):
-        partes = shlex.split(comando)
-        if partes and sem_opcoes[: len(partes)] == partes:
+def _em_ordem(esperadas: list[str], args: list[str]) -> bool:
+    """Os argumentos trazem as palavras esperadas, nesta ordem, só com opções entre elas?
+
+    A palavra logo depois de uma opção pode ser o valor dela (`-R dono/repo`) e
+    não desfaz a sequência. Qualquer outra palavra é outro comando.
+    """
+    achadas = 0
+    depois_de_opcao = False
+    for argumento in args:
+        if achadas == len(esperadas):
+            break
+        if argumento.startswith("-") and len(argumento) > 1:
+            depois_de_opcao = "=" not in argumento
+        elif argumento == esperadas[achadas]:
+            achadas += 1
+            depois_de_opcao = False
+        elif depois_de_opcao:
+            depois_de_opcao = False
+        else:
+            return False
+    return achadas == len(esperadas)
+
+
+def _mescla_pela_api(args: list[str]) -> bool:
+    """`<programa> api ... /merge` com método que altera: o mesmo que mesclar o PR."""
+    if not _em_ordem(["api"], args):
+        return False
+    metodo = ""
+    campos = False
+    termina_em_merge = False
+    for indice, argumento in enumerate(args):
+        colado = _valor_colado(argumento, ("-X", "--method"))
+        if colado is not None:
+            metodo = (colado or " ".join(args[indice + 1 : indice + 2])).upper()
+        elif argumento.split("=", 1)[0] in ("-f", "-F", "--field", "--raw-field", "--input"):
+            campos = True
+        elif not argumento.startswith("-"):
+            caminho = argumento.split("?", 1)[0].rstrip("/")
+            termina_em_merge = termina_em_merge or caminho.endswith("/merge")
+    return termina_em_merge and (metodo or ("POST" if campos else "GET")) not in ("GET", "HEAD")
+
+
+def _mescla_pr(nome: str, args: list[str], ctx: _Contexto) -> Bloqueio | None:
+    for partes in ctx.de_mesclar:
+        if _nome(partes[0]) != nome:
+            continue
+        pela_api = _mescla_pela_api(args)
+        if pela_api or _em_ordem(partes[1:], args):
+            comando = f"{nome} api .../merge" if pela_api else " ".join(partes)
             return Bloqueio(
                 "mesclar-pr",
                 f"`{comando}` mescla um PR, e quem mescla é a pessoa responsável, depois de "
@@ -607,26 +1270,56 @@ def _raizes_do_temporario() -> set[str]:
     return {raiz.rstrip("/").lower() for raiz in ("/tmp", "/var/tmp", "/private/tmp", daqui)}
 
 
-def _descartavel(alvo: str, pastas: list[str]) -> bool:
-    """O alvo fica dentro de uma pasta descartável ou da pasta temporária do sistema?"""
-    caminho = alvo.replace("\\", "/")
+def _com_nome(caminho: str) -> bool:
+    """O caminho, dentro de uma pasta, aponta algo pelo nome? (e não a pasta, nem tudo nela)"""
+    partes = posixpath.normpath(caminho or ".").split("/")
+    primeira = partes[0]
+    if any(".." in parte for parte in partes) or primeira.startswith(("[", "$", "`")):
+        return False  # sai da pasta, ou começa por algo que pode dar em nada (`tmp/$NOME`)
+    return bool(re.sub(r"[*?.{},]", "", primeira))
+
+
+def _descartavel(alvo: str, ctx: _Contexto) -> bool:
+    """O alvo pode ser apagado inteiro, sem perda?
+
+    Pode o que fica dentro do repositório numa pasta de `pastas_descartaveis`, a
+    subpasta com nome de uma pasta de `pastas_de_trabalho`, o que tem nome
+    dentro da pasta temporária do sistema e a pasta que o próprio comando criou
+    com `mktemp`. O nome de uma lista só vale em caminho de dentro do
+    repositório: `~/build` e `/outro/projeto/build` não são descartáveis.
+    """
+    bruto = alvo.replace("\\", "/")
     for variavel in _VARIAVEIS_DE_TEMPORARIO:
-        if caminho.startswith(f"{variavel}/"):
-            resto = posixpath.normpath(caminho[len(variavel) + 1 :])
-            return resto != "." and not resto.startswith("..")
-    normal = posixpath.normpath(caminho)
-    partes = [parte for parte in normal.split("/") if parte]
-    temporarios = _raizes_do_temporario()
-    if ".." in partes or normal.lower() in temporarios:
-        return False  # sai da pasta, ou é a pasta temporária inteira
-    if any(normal.lower().startswith(f"{raiz}/") for raiz in temporarios):
+        if bruto.startswith(f"{variavel}/"):
+            return _com_nome(bruto[len(variavel) + 1 :])
+    for variavel in ctx.temporarias:
+        for forma in (f"${variavel}", f"${{{variavel}}}"):
+            if bruto.rstrip("/") == forma:
+                return True
+            if bruto.startswith(f"{forma}/"):
+                return _com_nome(bruto[len(forma) + 1 :])
+    caminho = _caminho(alvo, ctx)
+    partes = caminho.split("/")
+    for movido in ctx.movidos:  # o que um `mv` do mesmo comando acabou de pôr ali
+        if f"{caminho}/".startswith(f"{movido}/") or movido.startswith(f"{caminho}/"):
+            return False
+    if any(".." in parte for parte in partes):
+        return False  # sai da pasta (o `..` pode vir dentro de chaves: `build/{..,x}`)
+    if caminho.startswith("/") or _RE_UNIDADE.match(caminho):
+        minusculo = caminho.lower()
+        for raiz in _raizes_do_temporario():
+            if minusculo.startswith(f"{raiz}/"):
+                return _com_nome(caminho[len(raiz) + 1 :])
+        return False
+    if caminho.startswith(("~", "$", "%")):
+        return False  # a pasta pessoal, ou uma variável que a guarda não conhece
+    if any(fnmatch.fnmatchcase(parte, nome) for parte in partes for nome in ctx.descartaveis):
         return True
-    return any(parte in pastas for parte in partes)
+    return partes[0] in ctx.de_trabalho and len(partes) > 1 and _com_nome(partes[1])
 
 
-def _apaga_em_massa(
-    nome: str, args: list[str], antes: list[str], config: Mapping[str, object]
-) -> Bloqueio | None:
+def _apaga_em_massa(leitura: _Leitura, ctx: _Contexto) -> Bloqueio | None:
+    nome, args = leitura.nome, leitura.args
     if nome not in _REMOVEDORES:
         return None
     recursivo = False
@@ -638,117 +1331,460 @@ def _apaga_em_massa(
             alvos.append(argumento)
         elif argumento == "--":
             so_alvos = True
+        elif argumento.startswith("--"):
+            recursivo = recursivo or _tem({argumento}, "--recursive", 3)
         else:
-            agrupadas = re.fullmatch(r"-[rRfivIdP]+", argumento) and set(argumento) & {"r", "R"}
-            por_extenso = argumento == "--recursive" or argumento.lower() in ("/s", "-recurse")
-            recursivo = recursivo or bool(agrupadas) or por_extenso
+            letras = r"-[A-Za-z]+" if nome == "rm" else r"-[rRfivIdP]+"
+            agrupadas = re.fullmatch(letras, argumento) and set(argumento) & {"r", "R"}
+            do_windows = argumento.lower() == "/s" or _tem({argumento.lower()}, "-recurse", 2)
+            recursivo = recursivo or bool(agrupadas) or (nome != "rm" and do_windows)
     if not recursivo:
         return None
-    pastas = _lista(config, "pastas_descartaveis")
-    fora = [alvo for alvo in alvos if not _descartavel(alvo, pastas)]
-    if "xargs" in antes and not alvos:
+    fora = [alvo for alvo in alvos if not _descartavel(alvo, ctx)]
+    if "xargs" in leitura.antes and not alvos:
         fora = ["o que chegar pela entrada"]
     if not fora:
         return None
-    return Bloqueio(
-        "apagar-em-massa",
+    return _apagar(
         f"a remoção recursiva de `{fora[0]}` apaga uma pasta inteira, fora das pastas que se "
-        "recriam (`pastas_descartaveis`, no pyproject.toml) e da pasta temporária do sistema",
+        "recriam (`pastas_descartaveis`, no pyproject.toml), das subpastas das pastas de "
+        "trabalho (`pastas_de_trabalho`) e da pasta temporária do sistema",
         "se o conteúdo é versionado, use `git rm -r <pasta>` e faça o commit, que guarda a "
         "volta. Se não é, mostre o comando exato à pessoa responsável e deixe que ela o rode",
     )
 
 
-def _le_segredo(nome: str, args: list[str], entradas: list[str]) -> Bloqueio | None:
-    if nome not in _LEITORES:
+def _sincroniza_apagando(nome: str, args: list[str], ctx: _Contexto) -> Bloqueio | None:
+    """`rsync --delete`: apaga no destino tudo o que não está na origem."""
+    if nome != "rsync" or not any(argumento.startswith("--del") for argumento in args):
         return None
-    for argumento in [*args, *entradas]:
-        arquivo = argumento.replace("\\", "/").rsplit("/", 1)[-1].lower()
-        if (arquivo == ".env" or arquivo.startswith(".env.")) and arquivo != ".env.example":
-            return Bloqueio(
-                "segredos",
-                f"`{argumento}` guarda valores de segredos, e o agente não lê nem exibe segredo",
-                "os nomes das variáveis estão no `.env.example`. Para saber se uma delas está "
-                "preenchida, pergunte à pessoa responsável",
-            )
-    return None
+    ensaio = any(a == "--dry-run" or re.fullmatch(r"-[A-Za-z]*n[A-Za-z]*", a) for a in args)
+    posicionais = [argumento for argumento in args if not argumento.startswith("-")]
+    if ensaio or len(posicionais) < 2 or _descartavel(posicionais[-1], ctx):
+        return None
+    return _apagar(
+        f"o `rsync` com `--delete` apaga em `{posicionais[-1]}` tudo o que não está na origem",
+        "rode com `--dry-run` para ver o que sairia e mostre o comando à pessoa responsável, ou "
+        "copie sem `--delete`",
+    )
+
+
+def _e_segredo(palavra: str) -> bool:
+    """A palavra cita o `.env`, uma variante dele ou um curinga que casa com um dos dois?"""
+    for pedaco in re.split(r"[=:@,;]", palavra.replace("\\", "/")):
+        nome = pedaco.rsplit("/", 1)[-1].lower()
+        if nome == ".env" or (nome.startswith(".env.") and nome != ".env.example"):
+            return True
+        curinga = re.search(r"[*?\[]", nome)
+        if curinga and nome.startswith("."):
+            fixo = nome[: curinga.start()]  # o que o nome tem de certo, antes do curinga
+            if ".env".startswith(fixo) or fixo.startswith(".env."):
+                return True
+    return False
+
+
+def _arquivos_lidos(nome: str, args: list[str]) -> list[str]:
+    """Os argumentos de que o programa pode mostrar, copiar ou carregar o conteúdo."""
+    if nome in _NAO_MOSTRAM:
+        return []
+    if nome == "git":
+        subcomando, resto, _ = _subcomando(args)
+        if subcomando in _GIT_NAO_MOSTRA:
+            return []
+        _, posicionais, caminhos = _argumentos(resto, _GIT_CURTAS_COM_VALOR.get(subcomando, ""))
+        return [*posicionais, *caminhos]
+    # A opção que deixa o arquivo de fora (`--exclude=.env`, `--exclude .env`) não o lê.
+    exclui = [argumento.split("=", 1)[0] in _DEIXAM_DE_FORA for argumento in args]
+    args = [
+        argumento
+        for indice, argumento in enumerate(args)
+        if not exclui[indice]
+        and not (indice and exclui[indice - 1] and "=" not in args[indice - 1])
+    ]
+    opcoes = [argumento for argumento in args if argumento.startswith("-")]
+    posicionais = [argumento for argumento in args if not argumento.startswith("-")]
+    # No buscador, o primeiro argumento é o padrão, salvo se o padrão vem numa opção (`-e`, `-f`).
+    padrao_a_parte = any(
+        opcao.split("=", 1)[0] in ("--regexp", "--file")
+        or (not opcao.startswith("--") and set(opcao) & {"e", "f"})
+        for opcao in opcoes
+    )
+    if nome in _BUSCADORES and not padrao_a_parte:
+        return [*opcoes, *posicionais[1:]]
+    para_pasta = any(o == "-t" or o.startswith("--target-directory") for o in opcoes)
+    if nome in _COPIADORES and not para_pasta and len(posicionais) > 1:
+        return [*opcoes, *posicionais[:-1]]
+    return args
+
+
+def _le_segredo(trecho: Trecho, leitura: _Leitura) -> Bloqueio | None:
+    citados = [*_arquivos_lidos(leitura.nome, leitura.args), *leitura.antes, *trecho.entradas]
+    segredo = next((palavra for palavra in citados if _e_segredo(palavra)), None)
+    if segredo is None:
+        return None
+    return Bloqueio(
+        "segredos",
+        f"o comando usa `{segredo}`, que guarda valores de segredos, e o agente não lê, não "
+        "exibe, não copia nem carrega segredo",
+        "os nomes das variáveis estão no `.env.example`. Para saber se o arquivo existe, "
+        "`test -f .env`. Para criá-lo, `cp .env.example .env`. O resto fica com a pessoa "
+        "responsável",
+    )
+
+
+def _variavel_de_contorno(nome: str) -> str:
+    """Motivo do bloqueio se a variável desliga ganchos ou troca a configuração do git."""
+    if nome in _VARIAVEIS_DE_GANCHOS:
+        return f"a variável `{nome}` desliga ganchos do pre-commit"
+    if nome in _VARIAVEIS_DE_CONFIGURACAO or nome.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VAL")):
+        return (
+            f"a variável `{nome}` troca a configuração do git por fora do repositório, e com ela "
+            "os ganchos instalados"
+        )
+    return ""
+
+
+def _desliga_ganchos(trecho: Trecho, leitura: _Leitura) -> Bloqueio | None:
+    """Variável de ambiente que desliga os ganchos: no comando, exportada ou do PowerShell."""
+    nomes: list[str] = []
+    if leitura.nome:
+        nomes += [a.split("=", 1)[0] for a in leitura.antes if _RE_ATRIBUICAO.match(a)]
+    argumentos = [a.split("=", 1)[0] for a in leitura.args if not a.startswith(("-", "+"))]
+    opcoes = "".join(a for a in leitura.args if a.startswith("-") and not a.startswith("--"))
+    if (
+        (leitura.nome == "export" and "n" not in opcoes)
+        or (leitura.nome in ("declare", "typeset") and "x" in opcoes)
+        or leitura.nome in ("set", "setx", "setenv")
+    ):
+        nomes += argumentos
+    for palavra in trecho.palavras:
+        do_powershell = _RE_VARIAVEL_DO_POWERSHELL.match(palavra)
+        if do_powershell:
+            nomes.append(do_powershell[1].upper())
+    motivo = next((m for m in map(_variavel_de_contorno, nomes) if m), "")
+    return _contorno(motivo) if motivo else None
 
 
 def _executa_a_entrada(nome: str, args: list[str]) -> bool:
     """O programa vai executar como código o que chegar pela entrada padrão?"""
     if nome in _EXECUTAM_SEMPRE:
         return True
-    if nome not in _SHELLS and nome not in _INTERPRETADORES and not _RE_PYTHON.match(nome):
+    shell = nome in _SHELLS
+    if not shell and nome not in _INTERPRETADORES and not _RE_PYTHON.match(nome):
         return False
-    posicionais = [a for a in args if a == "-" or not a.startswith("-")]
-    le_da_entrada = nome in _SHELLS and any(re.fullmatch(r"-[a-z]*s[a-z]*", a) for a in args)
-    return not posicionais or posicionais[0] == "-" or le_da_entrada
+    return _codigo_do_interpretador(nome, args)[0] in ("", "entrada")
 
 
-def _baixa_e_executa(trecho: Trecho, nome: str, seguintes: list[Trecho]) -> Bloqueio | None:
+def _codigo_do_interpretador(nome: str, args: list[str]) -> tuple[str, str]:
+    """De onde o shell ou o interpretador tira o código: (origem, palavra).
+
+    A origem é "texto" (o código é a palavra: `-c`, `-e`), "arquivo" (a palavra é
+    o script), "modulo", "entrada" (a entrada padrão, pedida com `-s` ou `-`) ou
+    "" (sem script nem texto: lê a entrada padrão).
+    """
+    shell = nome in _SHELLS
+    if nome in _SHELLS_DO_WINDOWS:
+        for indice, argumento in enumerate(args):
+            opcao = argumento.lower()
+            if opcao == "-c" or (len(opcao) > 3 and "-commandwithargs".startswith(opcao)):
+                return "texto", " ".join(args[indice + 1 :])
+            if len(opcao) > 1 and "-file".startswith(opcao):
+                return "arquivo", " ".join(args[indice + 1 : indice + 2])
+        return "", ""
+    com_valor = ("-o", "-O", "+o", "+O", "--rcfile", "--init-file") if shell else ("-W", "-X")
+    texto = le_a_entrada = False
+    indice = 0
+    while indice < len(args):
+        argumento = args[indice]
+        indice += 1
+        if argumento in _ENTRADA_PADRAO:
+            return "entrada", argumento
+        if argumento == "--" or not argumento.startswith(("-", "+")):
+            palavra = args[indice] if argumento == "--" and indice < len(args) else argumento
+            if argumento == "--" and indice >= len(args):
+                break
+            return ("texto" if texto else "entrada" if le_a_entrada else "arquivo"), palavra
+        if argumento in com_valor:
+            indice += 1
+        elif argumento.startswith("--"):
+            continue
+        elif shell:
+            texto = texto or (argumento[0] == "-" and "c" in argumento)
+            le_a_entrada = le_a_entrada or (argumento[0] == "-" and "s" in argumento)
+            if argumento[-1] in "oO":
+                indice += 1  # `-eo pipefail`: o valor do `o` é a palavra seguinte
+        elif argumento in ("-c", "-e", "-m"):
+            origem = "modulo" if argumento == "-m" else "texto"
+            return origem, " ".join(args[indice : indice + 1])
+    return ("entrada" if le_a_entrada else ""), ""
+
+
+def _arquivos_baixados(trecho: Trecho, nome: str, args: list[str]) -> set[str]:
+    """Arquivos em que um baixador grava o que traz da rede."""
+    if nome not in _BAIXADORES:
+        return set()
+    gravados = list(trecho.saidas)
+    pasta = ""
+    com_o_nome_remoto = nome == "wget"  # sem dizer a saída, o wget grava com o nome do endereço
+    letra = {"curl": "o", "wget": "O"}.get(nome, "")  # a opção curta que diz o arquivo de saída
+    for indice, argumento in enumerate(args):
+        seguinte = " ".join(args[indice + 1 : indice + 2])
+        longa = _valor_colado(argumento, ("--output", "--output-document"))
+        da_pasta = _valor_colado(argumento, ("--directory-prefix", "--output-dir", "-P"))
+        curta = letra and re.fullmatch(rf"-[A-Za-z]*?{letra}(.*)", argumento, flags=re.S)
+        if argumento.lower() == "-outfile":
+            gravados.append(seguinte)
+        elif longa is not None or curta:
+            valor = curta[1] if curta else longa
+            gravados.append(valor or seguinte)
+            com_o_nome_remoto = False
+        elif da_pasta is not None and nome in ("curl", "wget"):
+            pasta = da_pasta or seguinte
+        elif argumento == "--remote-name" or (
+            nome == "curl" and re.fullmatch("-[A-Za-z]*O[A-Za-z]*", argumento)
+        ):
+            com_o_nome_remoto = True
+    if com_o_nome_remoto:  # o arquivo leva o nome do fim do endereço
+        enderecos = [a.split("?", 1)[0].split("#", 1)[0] for a in args if "://" in a]
+        nomes = [endereco.rstrip("/").rsplit("/", 1)[-1] for endereco in enderecos]
+        gravados += [posixpath.join(pasta, nome_remoto) for nome_remoto in nomes if nome_remoto]
+    return {posixpath.normpath(arquivo) for arquivo in gravados if arquivo and arquivo != "-"}
+
+
+def _baixa_e_executa(
+    trecho: Trecho, leitura: _Leitura, seguintes: _Seguintes, ctx: _Contexto
+) -> Bloqueio | None:
+    nome, args = leitura.nome, leitura.args
     bloqueio = Bloqueio(
         "baixar-e-executar",
         "o comando executa um programa baixado da rede sem que ninguém o tenha lido",
-        "baixe para um arquivo em `tmp/`, leia, mostre à pessoa responsável e só então execute",
+        "baixe para um arquivo em `tmp/`, leia, mostre à pessoa responsável e só então execute, "
+        "em outro comando",
     )
-    if nome in _BAIXADORES:
-        liga = trecho.liga
-        for outro in seguintes:
-            if liga not in ("|", "|&"):
-                break
-            nome_do_outro, args_do_outro, _ = _programa(outro.palavras)
-            if _executa_a_entrada(nome_do_outro, args_do_outro):
-                return bloqueio
-            liga = outro.liga
-    if nome in _SHELLS or nome in ("eval", "source", "."):
-        for interno in trecho.internos:
-            if any(_programa(t.palavras)[0] in _BAIXADORES for t in separar(interno)):
+    if nome in _BAIXADORES and trecho.liga in ("|", "|&") and seguintes.cano_executa():
+        return bloqueio
+    # O que foi baixado chega ao interpretador por uma substituição.
+    shell = nome in _SHELLS or nome in ("eval", "source", ".") or nome in _EXECUTAM_SEMPRE
+    interpretador = nome in _INTERPRETADORES or bool(_RE_PYTHON.match(nome))
+    traz_da_rede = any(
+        _programas(interno.palavras)[0].nome in _BAIXADORES
+        for texto in trecho.internos
+        for interno in separar(texto)
+    )
+    if traz_da_rede and (shell or interpretador):
+        origem, palavra = _codigo_do_interpretador(nome, args)
+        if shell or (origem in ("texto", "arquivo") and "$()" in palavra):
+            return bloqueio
+    # No PowerShell, `iex (irm <endereço>)` executa o que o parêntese traz.
+    seguinte = seguintes.primeiro()
+    do_parentese = seguinte.palavras if seguinte is not None and trecho.liga == "(" else []
+    if nome in _EXECUTAM_SEMPRE and _programas(do_parentese)[0].nome in _BAIXADORES:
+        return bloqueio
+    # O arquivo que um trecho anterior baixou é executado neste.
+    if not ctx.baixados:
+        return None
+    executados = [leitura.bruto]
+    if shell or interpretador:
+        origem, palavra = _codigo_do_interpretador(nome, args)
+        executados += (
+            [palavra] if origem == "arquivo" else args[:1] if nome in ("source", ".") else []
+        )
+    if nome == "chmod" and any(
+        re.fullmatch(r"[ugoa]*[+=][rwXst]*x[rwxXst]*|[0-7]*[1357][0-7]*", a) for a in args
+    ):
+        executados += args
+    if any(posixpath.normpath(arquivo) in ctx.baixados for arquivo in executados if arquivo):
+        return bloqueio
+    return None
+
+
+def _da_pasta_do_git(palavra: str, ctx: _Contexto) -> str:
+    """Se a palavra é um caminho de `.git/hooks` ou o `.git/config`, o nome do lugar."""
+    if palavra.startswith("-") or any(letra.isspace() for letra in palavra):
+        return ""
+    partes = _caminho(palavra, ctx).split("/")
+    if (".git", "hooks") in itertools.pairwise(partes):
+        return ".git/hooks"
+    return ".git/config" if partes[-2:] == [".git", "config"] else ""
+
+
+def _comandos_do_find(args: list[str]) -> list[list[str]]:
+    """Os comandos que o `find` roda para cada achado (`-exec ... ;`, `-ok ... +`)."""
+    comandos = []
+    indice = 0
+    while indice < len(args):
+        if args[indice] in _EXECUTAM_NO_FIND:
+            fim = indice + 1
+            while fim < len(args) and args[fim] not in (";", "+"):
+                fim += 1
+            comandos.append(args[indice + 1 : fim])
+            indice = fim
+        indice += 1
+    return comandos
+
+
+def _mexe_nos_ganchos(trecho: Trecho, leitura: _Leitura, ctx: _Contexto) -> Bloqueio | None:
+    nome, args = leitura.nome, leitura.args
+    so_le = nome in _SO_LEEM
+    mexidos = args
+    if nome == "find":  # o `find` só lê quando não apaga e quando o que ele roda só lê
+        rodados = [_programas(comando)[0].nome for comando in _comandos_do_find(args)]
+        so_le = "-delete" not in args and all(rodado in _SO_LEEM for rodado in rodados)
+    elif nome == "sed":  # o `sed` só lê quando não grava no próprio arquivo
+        so_le = not any(a.startswith(("-i", "--in-place")) for a in args)
+    elif nome in ("cp", "copy", "copy-item"):  # quem copia só mexe no destino
+        mexidos = [argumento for argumento in args if not argumento.startswith("-")][-1:]
+    lugares = [_da_pasta_do_git(saida, ctx) for saida in trecho.saidas]
+    if not so_le:
+        lugares += [_da_pasta_do_git(argumento, ctx) for argumento in mexidos]
+    lugar = next((lugar for lugar in lugares if lugar), "")
+    if lugar == ".git/hooks":
+        return _contorno(
+            "o comando mexe em `.git/hooks`, onde ficam os ganchos", _PELA_CONFIGURACAO
+        )
+    if lugar:
+        return _contorno(
+            "o comando grava em `.git/config`, de onde o git tira a pasta dos ganchos "
+            "(`core.hooksPath`)",
+            "a configuração do repositório muda com `git config <chave> <valor>`, e a dos "
+            "ganchos, pelo `.pre-commit-config.yaml`, a pedido da pessoa responsável",
+        )
+    do_pre_commit = args
+    if _RE_PYTHON.match(nome) and "-m" in args:
+        modulo = args.index("-m") + 1
+        nome, do_pre_commit = _nome(" ".join(args[modulo : modulo + 1])), args[modulo + 1 :]
+    if nome in ("pre-commit", "pre_commit") and "uninstall" in do_pre_commit:
+        return _contorno("o comando remove os ganchos instalados", _PELA_CONFIGURACAO)
+    return None
+
+
+class _AcaoDoFind(NamedTuple):
+    """O que o `find` faz com cada achado: `-delete` ou um comando de `-exec`."""
+
+    comando: list[str]  # vazio no `-delete`
+    filtrada: bool  # só age no que passou antes por um filtro de nome
+
+
+def _acoes_do_find(
+    expressao: list[str], acoes: list[_AcaoDoFind], indice: int = 0, filtrado: bool = False
+) -> tuple[bool, int]:
+    """Lê a expressão do `find` até o fim, ou até o ")" que a fecha, e junta as ações.
+
+    A ação é filtrada quando, no mesmo ramo de `-o`, vem depois de um filtro de
+    nome que diz algum nome (ou de `-empty`). O filtro negado (`-not`) e o que
+    vem depois da ação não contam: `find . -name x -o -delete` e
+    `find . -delete -name x` apagam tudo. Devolve (todo ramo da expressão exige
+    um nome?, o índice seguinte).
+    """
+    todos_os_ramos = True
+    neste_ramo = filtrado
+    negado = False
+    while indice < len(expressao):
+        palavra = expressao[indice]
+        indice += 1
+        if palavra == ")":
+            break
+        if palavra in ("!", "-not"):
+            negado = True
+            continue
+        if palavra in ("-o", "-or", ","):
+            todos_os_ramos = todos_os_ramos and neste_ramo
+            neste_ramo = filtrado
+        elif palavra == "(":
+            de_dentro, indice = _acoes_do_find(expressao, acoes, indice, neste_ramo)
+            neste_ramo = neste_ramo or (de_dentro and not negado)
+        elif palavra in _FILTROS_DO_FIND:
+            padrao = " ".join(expressao[indice : indice + 1])
+            indice += 1
+            neste_ramo = neste_ramo or (bool(padrao.strip("*?./")) and not negado)
+        elif palavra == "-empty":
+            neste_ramo = neste_ramo or not negado
+        elif palavra == "-delete":
+            acoes.append(_AcaoDoFind([], neste_ramo))
+        elif palavra in _EXECUTAM_NO_FIND:
+            fim = indice
+            while fim < len(expressao) and expressao[fim] not in (";", "+"):
+                fim += 1
+            acoes.append(_AcaoDoFind(expressao[indice:fim], neste_ramo))
+            indice = fim + 1
+        negado = False
+    return todos_os_ramos and neste_ramo, indice
+
+
+def _find(args: list[str], ctx: _Contexto) -> Bloqueio | None:
+    """O `find` que apaga o que acha, e os comandos que ele roda para cada achado."""
+    indice = 0
+    while indice < len(args) and (
+        args[indice] in ("-H", "-L", "-P", "-D") or args[indice][:2] == "-O"
+    ):
+        indice += 2 if args[indice] == "-D" else 1
+    partida = list(itertools.takewhile(lambda a: a[:1] not in ("-", "(", "!", ","), args[indice:]))
+    expressao = args[indice + len(partida) :]
+    partida = partida or ["."]
+    acoes: list[_AcaoDoFind] = []
+    _acoes_do_find(expressao, acoes)
+
+    removedores = _REMOVEDORES | {"unlink", "shred"}
+    apaga_sem_filtro = any(
+        not acao.filtrada and _programas(acao.comando)[0].nome in {*removedores, ""}
+        for acao in acoes
+    )
+    fora = [inicio for inicio in partida if not _descartavel(inicio, ctx)]
+    if apaga_sem_filtro and fora:
+        return _apagar(
+            f"o `find` apaga tudo o que encontra a partir de `{fora[0]}`, sem um filtro pelo "
+            "nome antes de apagar e fora das pastas que se recriam",
+            "filtre pelo nome antes da ação (`find . -name '*.pyc' -delete`). Para apagar mais "
+            "do que isso, rode sem `-delete` para ver a lista e mostre o comando à pessoa "
+            "responsável",
+        )
+    # No lugar do `{}`, entra o que o `find` acharia: o nome filtrado ou o ponto de partida.
+    filtros = [
+        (opcao, padrao)
+        for opcao, padrao in itertools.pairwise(expressao)
+        if opcao in _FILTROS_DO_FIND and not opcao.endswith("regex")
+    ]
+    com_nome = [
+        padrao if "path" in opcao or "wholename" in opcao else posixpath.join(inicio, padrao)
+        for opcao, padrao in filtros
+        for inicio in partida
+    ]
+    for acao in acoes:
+        alvos = com_nome if acao.filtrada and com_nome else [*partida, *com_nome]
+        if not any("{}" in palavra for palavra in acao.comando):
+            alvos = alvos[:1]
+        if len(alvos) > _ALVOS_DO_FIND:
+            raise ErroDeUso(
+                f"o `find` tem mais de {_ALVOS_DO_FIND} pontos de partida e filtros de nome, e a "
+                "guarda não confere tantos. Divida o comando em comandos menores"
+            )
+        for alvo in alvos if acao.comando else []:
+            palavras = [palavra.replace("{}", alvo) for palavra in acao.comando]
+            bloqueio = _avaliar_trecho(Trecho(palavras=palavras), _SEM_SEGUINTES, ctx.interno())
+            if bloqueio:
                 return bloqueio
     return None
 
 
-def _dos_ganchos(palavra: str) -> bool:
-    """A palavra é um caminho dentro de `.git/hooks`?"""
-    if any(letra.isspace() for letra in palavra):
-        return False
-    partes = palavra.replace("\\", "/").split("/")
-    return (".git", "hooks") in itertools.pairwise(partes)
-
-
-def _mexe_nos_ganchos(trecho: Trecho, nome: str, args: list[str]) -> Bloqueio | None:
-    alternativa = (
-        "os ganchos mudam pelo `.pre-commit-config.yaml`, a pedido da pessoa responsável. Para "
-        "reinstalar os que faltam, `uv run pre-commit install`"
-    )
-    grava = any(_dos_ganchos(saida) for saida in trecho.saidas)
-    altera = nome not in _SO_LEEM and any(_dos_ganchos(argumento) for argumento in args)
-    if grava or altera:
-        return _contorno("o comando mexe em `.git/hooks`, onde ficam os ganchos", alternativa)
-    palavras = [_nome(palavra) for palavra in trecho.palavras]
-    for anterior, atual in itertools.pairwise(palavras):
-        if anterior in ("pre-commit", "pre_commit") and atual == "uninstall" and nome != "echo":
-            return _contorno("o comando remove os ganchos instalados", alternativa)
-    return None
-
-
-def _codigo_entregue(
-    trecho: Trecho, nome: str, args: list[str], seguinte: Trecho | None
-) -> list[str]:
+def _codigo_entregue(trecho: Trecho, leitura: _Leitura, seguinte: Trecho | None) -> list[str]:
     """Texto que o trecho entrega a um shell para executar.
 
-    Cobre `sh -c "..."`, `eval "..."`, `sh <<MARCA` e o texto que entra num shell
-    pelo `|` (`cat <<MARCA | sh`, `echo "..." | sh`).
+    Cobre `sh -c "..."`, `eval "..."`, `sh <<MARCA`, `sh <<< "..."`, `cmd /c ...` e
+    o texto que entra num shell pelo `|` (`cat <<MARCA | sh`, `echo "..." | sh`).
     """
+    nome, args = leitura.nome, leitura.args
     if nome == "eval":
         return [" ".join(args)]
+    if nome == "cmd" and args[:1] and args[0].lower() in ("/c", "/k"):
+        return [" ".join(args[1:])]
     if nome in _SHELLS:
-        for indice, argumento in enumerate(args[:-1]):
-            if re.fullmatch(r"-[A-Za-z]*c", argumento) or argumento.lower() == "-command":
-                return [args[indice + 1]]
+        origem, palavra = _codigo_do_interpretador(nome, args)
+        if origem == "texto":
+            return [palavra]
         return [trecho.corpo] if trecho.corpo else []
     if seguinte is not None and trecho.liga in ("|", "|&"):
-        nome_do_seguinte, args_do_seguinte, _ = _programa(seguinte.palavras)
-        if nome_do_seguinte in _SHELLS and _executa_a_entrada(nome_do_seguinte, args_do_seguinte):
+        do_seguinte = _programas(seguinte.palavras)[0]
+        if do_seguinte.nome in _SHELLS and _executa_a_entrada(do_seguinte.nome, do_seguinte.args):
             if trecho.corpo:
                 return [trecho.corpo]
             if nome in ("echo", "printf"):
@@ -756,55 +1792,125 @@ def _codigo_entregue(
     return []
 
 
-def _avaliar(comando: str, ramo: str, config: Mapping[str, object], nivel: int) -> Bloqueio | None:
-    if nivel > _NIVEL_MAXIMO:
-        return None
-    trechos = separar(comando)
-    for indice, trecho in enumerate(trechos):
-        for interno in trecho.internos:
-            bloqueio = _avaliar(interno, ramo, config, nivel + 1)
-            if bloqueio:
-                return dataclasses.replace(
-                    bloqueio,
-                    motivo=f"{bloqueio.motivo} (o trecho está em crases ou em `$( )`, e o shell "
-                    "o executa mesmo entre aspas duplas)",
-                    alternativa=f"{bloqueio.alternativa}. Se era só texto, use aspas simples",
-                )
-        nome, args, antes = _programa(trecho.palavras)
-        if nome == "git-filter-repo":  # o mesmo programa, instalado fora do git
-            nome, args = "git", ["filter-repo", *args]
-        if nome == "git":
-            bloqueio = _git(args, antes, ramo, config)
+def _regras(
+    trecho: Trecho, leitura: _Leitura, seguintes: _Seguintes, ctx: _Contexto
+) -> Bloqueio | None:
+    nome, args = leitura.nome, leitura.args
+    if nome == "git-filter-repo":  # o mesmo programa, instalado fora do git
+        leitura = leitura._replace(nome="git", args=["filter-repo", *args])
+        nome, args = leitura.nome, leitura.args
+    bloqueio = _desliga_ganchos(trecho, leitura) or _le_segredo(trecho, leitura)
+    if bloqueio or nome == "git":
+        return bloqueio or _git(args, ctx)
+    return (
+        _mescla_pr(nome, args, ctx)
+        or _mexe_nos_ganchos(trecho, leitura, ctx)
+        or _apaga_em_massa(leitura, ctx)
+        or _sincroniza_apagando(nome, args, ctx)
+        or _baixa_e_executa(trecho, leitura, seguintes, ctx)
+        or (_find(args, ctx) if nome == "find" else None)
+    )
+
+
+def _atualiza(ctx: _Contexto, trecho: Trecho, leitura: _Leitura) -> None:
+    """Guarda o que o trecho muda para os seguintes: o ramo, a pasta e os arquivos que ele cria."""
+    nome, args = leitura.nome, leitura.args
+    ctx.ramo = _ramo_depois(nome, args, ctx.ramo)
+    posicionais = [argumento for argumento in args if not argumento.startswith("-")]
+    if nome in _MUDAM_DE_PASTA:
+        destino = _caminho(posicionais[0], ctx) if posicionais else "~"
+        ctx.pasta = _PASTA_DESCONHECIDA if "-" in args[:1] else "" if destino == "." else destino
+    elif nome == "popd":
+        ctx.pasta = _PASTA_DESCONHECIDA
+    if nome in ("mv", "move", "move-item") and len(posicionais) > 1:
+        *origens, destino = posicionais
+        if destino.endswith("/"):  # o destino é pasta: cada origem cai dentro dela
+            origens = [posixpath.basename(origem.rstrip("/")) for origem in origens]
+            ctx.movidos |= {_caminho(posixpath.join(destino, origem), ctx) for origem in origens}
         else:
-            bloqueio = (
-                _mescla_pr(nome, args, config)
-                or _apaga_em_massa(nome, args, antes, config)
-                or _le_segredo(nome, args, trecho.entradas)
-                or _baixa_e_executa(trecho, nome, trechos[indice + 1 :])
-                or _mexe_nos_ganchos(trecho, nome, args)
+            ctx.movidos.add(_caminho(destino, ctx))
+    ctx.baixados |= _arquivos_baixados(trecho, nome, args)
+    # A variável só vale como pasta temporária enquanto nada mais mexe nela.
+    for palavra in trecho.palavras:
+        mexida = _RE_NOME_DE_VARIAVEL.fullmatch(palavra)
+        if mexida:
+            ctx.temporarias.discard(mexida[1])
+    for variavel, comando in trecho.atribuidas.items():
+        if [_programas(t.palavras)[0].nome for t in separar(comando)] == ["mktemp"]:
+            ctx.temporarias.add(variavel)
+
+
+def _avaliar_trecho(trecho: Trecho, seguintes: _Seguintes, ctx: _Contexto) -> Bloqueio | None:
+    if ctx.nivel > _NIVEL_MAXIMO:
+        raise ErroDeUso(_ILEGIVEL)
+    for interno in trecho.internos:
+        bloqueio = _avaliar(interno, ctx.interno())
+        if bloqueio:
+            return dataclasses.replace(
+                bloqueio,
+                motivo=f"{bloqueio.motivo} (o trecho está em crases ou em `$( )`, e o shell "
+                "o executa mesmo entre aspas duplas)",
+                alternativa=f"{bloqueio.alternativa}. Se era só texto, use aspas simples (no "
+                "texto entregue com `<<MARCA`, ponha a marca entre aspas simples)",
             )
+    leituras = _programas(trecho.palavras)
+    seguinte = seguintes.primeiro()
+    for leitura in leituras:
+        bloqueio = _regras(trecho, leitura, seguintes, ctx)
         if bloqueio:
             return bloqueio
-        seguinte = trechos[indice + 1] if indice + 1 < len(trechos) else None
-        for codigo in _codigo_entregue(trecho, nome, args, seguinte):
-            bloqueio = _avaliar(codigo, ramo, config, nivel + 1)
+        for codigo in _codigo_entregue(trecho, leitura, seguinte):
+            bloqueio = _avaliar(codigo, ctx.interno())
             if bloqueio:
                 return bloqueio
-        ramo = _ramo_depois(nome, args, ramo)
+    _atualiza(ctx, trecho, leituras[0])
+    return None
+
+
+def _avaliar(comando: str, ctx: _Contexto) -> Bloqueio | None:
+    if ctx.nivel > _NIVEL_MAXIMO:
+        raise ErroDeUso(_ILEGIVEL)
+    trechos = _Leitor(comando).ler()
+    cheios = [trecho for trecho in trechos if _tem_conteudo(trecho)]
+    pastas: list[str] = []  # a pasta de antes de cada parêntese aberto
+    executam: dict[int, bool] = {}
+    feitos = 0
+    for trecho in trechos:
+        if _tem_conteudo(trecho):
+            feitos += 1
+            bloqueio = _avaliar_trecho(trecho, _Seguintes(cheios, feitos, executam), ctx)
+            if bloqueio:
+                return bloqueio
+        # O `cd` de dentro dos parênteses não vale depois deles.
+        if trecho.liga == "(":
+            pastas.append(ctx.pasta)
+        elif trecho.liga == ")" and pastas:
+            ctx.pasta = pastas.pop()
     return None
 
 
 def avaliar(
-    comando: str, ramo: str = "", config: Mapping[str, object] | None = None
+    comando: str,
+    ramo: str = "",
+    config: Mapping[str, object] | None = None,
+    raiz: Path = RAIZ,
 ) -> Bloqueio | None:
     """Avalia um comando de shell sem executá-lo.
 
     Devolve None se o comando pode rodar, ou o `Bloqueio` da primeira regra que
     ele fere. `ramo` é o ramo em que o comando vai rodar ("" se não se sabe: as
     regras que dependem do ramo ficam de fora). `config` são os valores de
-    [tool.modelo]; sem ele, a função lê o pyproject.toml.
+    [tool.modelo]; sem ele, a função lê o pyproject.toml de `raiz`. `raiz` é a
+    pasta do repositório: o caminho absoluto de dentro dela vale como relativo.
+
+    Levanta `ErroDeUso` quando não consegue dar o veredito: a configuração tem
+    o tipo errado, ou o comando traz comandos demais uns dentro dos outros.
     """
-    return _avaliar(comando, ramo, configuracao() if config is None else config, nivel=0)
+    ctx = _contexto(ramo, configuracao(raiz) if config is None else config, raiz)
+    try:
+        return _avaliar(comando, ctx)
+    except RecursionError as erro:
+        raise ErroDeUso(_ILEGIVEL) from erro
 
 
 # --------------------------------------------------------------------------
@@ -829,6 +1935,15 @@ def _campo_do_json(texto: str, caminho: str) -> str:
     return valor
 
 
+def _e_objeto_json(texto: str) -> bool:
+    if not texto.lstrip().startswith("{"):
+        return False
+    try:
+        return isinstance(json.loads(texto), dict)
+    except ValueError:
+        return False
+
+
 def _comando_pedido(opcoes: argparse.Namespace, depois_do_traco: list[str] | None) -> str:
     fontes = [
         opcoes.comando is not None,
@@ -847,7 +1962,22 @@ def _comando_pedido(opcoes: argparse.Namespace, depois_do_traco: list[str] | Non
     if depois_do_traco is not None:
         return shlex.join(depois_do_traco)
     texto = sys.stdin.read()
-    return _campo_do_json(texto, opcoes.campo) if opcoes.campo else texto
+    if opcoes.campo:
+        return _campo_do_json(texto, opcoes.campo)
+    if _e_objeto_json(texto):
+        raise ErroDeUso(
+            "a entrada padrão é um objeto JSON, e não um comando. Informe com --campo o campo em "
+            "que a ferramenta entrega o comando (por exemplo, `--stdin --campo entrada.comando`)"
+        )
+    return texto
+
+
+def _ramo(raiz: Path) -> str:
+    """Ramo atual, ou "" se não dá para saber (sem o git, nenhum comando do git roda)."""
+    try:
+        return ramo_atual(raiz)
+    except OSError:
+        return ""
 
 
 def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
@@ -858,8 +1988,8 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
         argumentos, depois_do_traco = argumentos[:corte], argumentos[corte + 1 :]
     analisador = argparse.ArgumentParser(
         description="Avalia um comando de shell, sem executá-lo, e diz se um agente pode rodá-lo.",
-        epilog="Códigos de saída: 0 liberado; 2 bloqueado (motivo e alternativa em stderr) ou "
-        "erro de uso. Também aceita o comando depois de `--`.",
+        epilog="Códigos de saída: 0 liberado; 2 bloqueado (motivo e alternativa em stderr), erro "
+        "de uso ou falha da guarda. Também aceita o comando depois de `--`.",
     )
     analisador.add_argument("--comando", help="o comando, num texto só")
     analisador.add_argument("--stdin", action="store_true", help="lê o comando da entrada padrão")
@@ -873,10 +2003,19 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
 
     try:
         comando = _comando_pedido(opcoes, depois_do_traco)
-        ramo = opcoes.ramo if opcoes.ramo is not None else ramo_atual(raiz)
-        bloqueio = avaliar(comando, ramo, configuracao(raiz))
+        ramo = opcoes.ramo if opcoes.ramo is not None else _ramo(raiz)
+        bloqueio = avaliar(comando, ramo, configuracao(raiz), raiz)
     except ErroDeUso as erro:
         print(f"erro: {erro}", file=sys.stderr)
+        return 2
+    except Exception as erro:
+        # Na dúvida, a guarda fecha: a falha dela não pode liberar o comando.
+        detalhe = " ".join(f"{type(erro).__name__}: {erro}".split())
+        print(
+            f"erro: a guarda não conseguiu avaliar o comando ({detalhe}). Por segurança, ele "
+            "fica bloqueado. Se o pyproject.toml está quebrado, conserte-o e rode de novo",
+            file=sys.stderr,
+        )
         return 2
     if bloqueio is None:
         return 0

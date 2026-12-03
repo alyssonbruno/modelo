@@ -29,9 +29,13 @@ pessoa o varredor não vê: para nomes, existe a verificação `termos`. A regra
 inteira sobre dados pessoais está em docs/processo/guard-rails.md.
 
 Ficam de fora os identificadores de `uv.lock` e `requirements*.txt` (gerados) e
-os arquivos da lista `FORA_DA_CONFERENCIA`, do varredor. A pasta com um arquivo
+o que está em `FORA_DA_CONFERENCIA`, no varredor: a lista de exceções desta
+verificação, em que as chaves repetem os trechos aceitos. A pasta com um arquivo
 `.ponte` é lida como as outras: a marca de cópia vale para as verificações de
 formato, e aqui ela esconderia uma pasta de dados.
+
+Esta verificação lê os arquivos como estão agora. O dado gravado num commit e
+apagado no seguinte é assunto da verificação `historico`.
 
 Exceções em tools/excecoes/privacidade.txt, com a chave `arquivo:trecho` (para
 o arquivo que não deu para ler, só o caminho dele).

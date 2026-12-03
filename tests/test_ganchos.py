@@ -222,6 +222,12 @@ MENSAGENS_INVALIDAS = [
     ('Revert "nada" e de quebra muda tudo\n', "não segue o formato"),
     ('Revert "docs: ajusta o texto"\n\nSem a linha que o git escreve.\n', "não segue o formato"),
     ('Reapply "docs: ajusta o texto"\n', "falta o rodapé `Sessao:"),
+    # O que vem depois da tesoura é o diff, e não a mensagem: o rodapé de lá não conta.
+    (
+        "docs: ajusta o texto\n\n# ------------------------ >8 ------------------------\n"
+        f"{RODAPE}\n",
+        "falta o rodapé `Sessao:",
+    ),
     ("fixup! docs: ajusta o texto\n", "não segue o formato"),
     ("squash! docs: ajusta o texto\n", "não segue o formato"),
     ("amend! docs: ajusta o texto\n", "não segue o formato"),
@@ -451,6 +457,63 @@ def test_main_commit_msg_recusa_a_cerquilha_quando_nao_houve_editor(
     assert ganchos.main(["commit-msg", str(arquivo)], raiz=tmp_path) == 0
 
 
+def test_main_commit_msg_so_dispensa_a_mensagem_de_merge_durante_um_merge(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Achado a14: quem diz se há merge é o repositório (`MERGE_HEAD`), e não a mensagem."""
+    arquivo = escrever(repo, "m.txt", "Merge branch 'x'\n")
+    assert ganchos.main(["commit-msg", str(arquivo)], raiz=repo) == 1
+    assert "não segue o formato" in capsys.readouterr().err
+    git(repo, "update-ref", "MERGE_HEAD", "HEAD")
+    assert ganchos.main(["commit-msg", str(arquivo)], raiz=repo) == 0
+
+
+def test_a_marca_em_linha_com_cerquilha_e_recusada_no_editor() -> None:
+    """Com `--cleanup=whitespace` ou `verbatim`, o git grava as linhas que começam por `#`."""
+    marca = MARCAS_QUE_DESLIGAM_A_CI[0]
+    (problema,) = problemas_da_mensagem(f"{BOA}#{marca}\n", CONFIG)
+    assert "Tire a marca" in problema
+    (problema,) = problemas_da_mensagem(f"# {marca.upper()}\n{BOA}", CONFIG)
+    assert "Tire a marca" in problema
+    # Os vizinhos: o comentário comum do git, e a marca que só aparece no diff, depois da tesoura.
+    assert problemas_da_mensagem(f"{BOA}# No ramo sessao/x\n#\tmodified: ci.md\n", CONFIG) == []
+    com_diff = f"{BOA}# ------------------------ >8 ------------------------\n+{marca}\n"
+    assert problemas_da_mensagem(com_diff, CONFIG) == []
+
+
+def _reverter(raiz: Path, *opcoes: str) -> str:
+    git(raiz, "revert", "--no-edit", *opcoes, "HEAD")
+    return git(raiz, "log", "-1", "--format=%B")
+
+
+def test_reversao_so_dispensa_o_formato_se_o_commit_revertido_existe(repo: Path) -> None:
+    """Achado a14: `Revert "..."` com um hash qualquer no corpo era aceito sem formato."""
+    git(repo, "switch", "--quiet", "-c", SESSAO)
+    escrever(repo, "a.txt", "a\n")
+    git(repo, "add", "a.txt")
+    git(repo, "commit", "--quiet", "-m", f"docs: ajusta o texto\n\nsegunda linha\n\n{RODAPE}\n")
+    revertido = git(repo, "rev-parse", "HEAD")
+    reversao = _reverter(repo)
+    assert reversao.startswith('Revert "docs: ajusta o texto"')
+    assert problemas_da_mensagem(reversao, CONFIG, raiz=repo) == []
+    reaplicacao = _reverter(repo)
+    assert problemas_da_mensagem(reaplicacao, CONFIG, raiz=repo) == []
+
+    def a_mao(assunto: str, hash_citado: str) -> list[str]:
+        mensagem = f'Revert "{assunto}"\n\nThis reverts commit {hash_citado}.\n'
+        return problemas_da_mensagem(mensagem, CONFIG, raiz=repo)
+
+    assert a_mao("docs: ajusta o texto", revertido) == []
+    assert a_mao("docs: ajusta o texto", "0" * 7), "hash que não existe"
+    assert a_mao("qualquer coisa, sem sessão e sem formato", revertido), "assunto de outro commit"
+    arvore = git(repo, "rev-parse", "HEAD^{tree}")
+    assert a_mao("docs: ajusta o texto", arvore), "o hash existe, e não é de um commit"
+    # O commit citado tem de estar no histórico do commit conferido.
+    git(repo, "switch", "--quiet", "main")
+    assert a_mao("docs: ajusta o texto", revertido), "commit de outro ramo"
+    assert problemas_da_mensagem(reversao, CONFIG, raiz=repo, commit=SESSAO) == []
+
+
 def test_main_pre_push_le_todas_as_referencias(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -584,11 +647,78 @@ def test_desfazer_instalacao_devolve_o_que_havia(clone: Path) -> None:
     assert sorted(p.name for p in _pasta(clone).iterdir() if p.suffix != ".sample") == ["pre-push"]
 
 
-def test_instalar_pergunta_ao_git_onde_fica_a_pasta(repo: Path, tmp_path: Path) -> None:
+def test_pasta_de_ganchos_fora_do_clone_nao_recebe_os_ganchos_sem_pedido(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A pasta de `core.hooksPath` costuma ser partilhada por todos os repositórios da pessoa."""
     outra = tmp_path / "pasta com espaço" / "ganchos"
     git(repo, "config", "core.hooksPath", outra.as_posix())
-    assert ganchos.main(["instalar"], raiz=repo) == 0
+    assert ganchos.main(["instalar"], raiz=repo) == 1
+    erro = capsys.readouterr().err
+    assert "core.hooksPath" in erro and outra.as_posix() in erro
+    assert "Nenhum gancho foi gravado" in erro and "--forcar" in erro
+    assert f'git config --local core.hooksPath "{_pasta(repo).as_posix()}"' in erro
+    assert not outra.exists(), "a recusa não grava nem cria a pasta"
+    with pytest.raises(ganchos.PastaPartilhada):
+        ganchos.instalar(repo)
+
+    assert ganchos.main(["instalar", "--conferir"], raiz=repo) == 1
+    saida = capsys.readouterr()
+    assert "falta" in saida.out and "core.hooksPath" in saida.err
+    assert not outra.exists(), "--conferir não grava nada"
+
+    # O pedido expresso grava onde o git procura (o git é quem diz a pasta).
+    assert ganchos.main(["instalar", "--forcar"], raiz=repo) == 0
     assert sorted(p.name for p in outra.iterdir()) == sorted(GANCHOS)
+    assert ganchos.main(["instalar", "--conferir"], raiz=repo) == 0
+    assert "core.hooksPath" in capsys.readouterr().err, "em dia, e o aviso continua"
+
+
+def test_pasta_de_ganchos_relativa_nao_poe_os_ganchos_na_arvore_de_trabalho(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "config", "core.hooksPath", ".meus-ganchos")
+    assert ganchos.main(["instalar"], raiz=repo) == 1
+    assert ".meus-ganchos" in capsys.readouterr().err
+    assert git(repo, "status", "--short") == ""
+
+
+def test_a_pasta_padrao_e_a_do_worktree_continuam_instalando(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O vizinho legítimo: sem `core.hooksPath`, a pasta é a do clone (no worktree, a comum)."""
+    # Sem a configuração global nem a do sistema, para o teste ver a pasta padrão do git.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    assert ganchos.problema_da_pasta(repo) is None
+    assert ganchos.main(["instalar"], raiz=repo) == 0
+    assert sorted(p.name for p in _pasta(repo).iterdir() if p.suffix != ".sample") == sorted(
+        GANCHOS
+    )
+    for gancho in GANCHOS:
+        (_pasta(repo) / gancho).unlink()
+    arvore = tmp_path / "outra árvore"
+    git(repo, "worktree", "add", "--quiet", "-b", "outro", arvore.as_posix())
+    assert ganchos.main(["instalar"], raiz=arvore) == 0
+    assert (_pasta(repo) / "pre-commit").is_file(), "o worktree usa a pasta comum do clone"
+    assert ganchos.main(["instalar", "--conferir"], raiz=arvore) == 0
+
+
+def test_forcar_sobre_link_simbolico_nao_escreve_no_arquivo_de_fora(
+    clone: Path, tmp_path: Path
+) -> None:
+    de_fora = escrever(tmp_path, "de-fora.sh", "#!/bin/sh\necho gancho de outra ferramenta\n")
+    try:
+        (_pasta(clone) / "pre-push").symlink_to(de_fora)
+    except OSError:
+        pytest.skip("este sistema não deixa criar link simbólico")
+    with pytest.raises(ganchos.GanchoAlheio):
+        ganchos.instalar(clone)
+    anteriores = ganchos.instalar(clone, forcar=True)
+    assert de_fora.read_text(encoding="utf-8") == "#!/bin/sh\necho gancho de outra ferramenta\n"
+    gravado = _pasta(clone) / "pre-push"
+    assert not gravado.is_symlink() and MARCA_DO_LANCADOR in gravado.read_text(encoding="utf-8")
+    assert len(anteriores) == len(GANCHOS)
 
 
 def test_instalar_fora_de_repositorio_e_erro_de_uso(
@@ -722,6 +852,19 @@ def test_o_lancador_pula_o_python_velho_demais(clone_com_espaco: Path, tmp_path:
 
 
 @precisa_de_sh
+def test_o_lancador_pula_o_python_velho_do_venv(clone_com_espaco: Path, tmp_path: Path) -> None:
+    """O `.venv` criado com um Python antigo não roda as ferramentas: vale o candidato seguinte."""
+    caminho = _so_o_git_no_caminho(tmp_path)
+    do_venv, do_caminho = tmp_path / "do-venv.txt", tmp_path / "do-caminho.txt"
+    _comando_de_mentira(clone_com_espaco / ".venv" / "bin" / "python", do_venv, serve=False)
+    resultado = _rodar_gancho(clone_com_espaco, "pre-commit", caminho)
+    assert resultado.returncode == 1 and "nao achei um Python" in resultado.stderr
+    _comando_de_mentira(caminho / "python3", do_caminho)
+    assert _rodar_gancho(clone_com_espaco, "pre-commit", caminho).returncode == 0
+    assert do_caminho.exists() and not do_venv.exists()
+
+
+@precisa_de_sh
 def test_o_lancador_recusa_se_a_ferramenta_sumiu(clone_com_espaco: Path, tmp_path: Path) -> None:
     caminho = _so_o_git_no_caminho(tmp_path)
     _comando_de_mentira(caminho / "python3", tmp_path / "registro.txt")
@@ -784,14 +927,10 @@ def instalado(modelo: Path, tmp_path: Path) -> Path:
             modulo.unlink()
     escrever(modelo, "tools/verificacoes/de_teste.py", VERIFICACAO_DE_TESTE)
     escrever(modelo, "ruff.toml", 'exclude = ["tools"]\n')
-    if os.name == "nt":
-        atalho = modelo / ".venv" / "Scripts" / "python.exe"
-        atalho.parent.mkdir(parents=True)
-        shutil.copy2(sys.executable, atalho)
-    else:
-        python = Path(sys.executable).as_posix()
-        atalho = escrever(modelo, ".venv/bin/python", f'#!/bin/sh\nexec "{python}" "$@"\n')
-        atalho.chmod(0o755)
+    # O atalho é um script de sh, também no Windows: quem o executa é o sh que o git traz.
+    python = Path(sys.executable).as_posix()
+    atalho = escrever(modelo, ".venv/bin/python", f'#!/bin/sh\nexec "{python}" "$@"\n')
+    atalho.chmod(0o755)
     git(modelo, "add", "-A")
     git(modelo, "commit", "--quiet", "-m", "chore: prepara a cópia de teste")
     git(modelo, "config", "core.hooksPath", _pasta(modelo).as_posix())
@@ -932,3 +1071,178 @@ def test_envio_para_o_ramo_protegido_de_um_remoto_local_e_recusado(
     assert git(servidor, "branch", "--list", "outro") == "", "nada do envio recusado chegou"
     removido = _git_solto(instalado, "push", "--quiet", "origin", "--delete", "main")
     assert removido.returncode != 0 and "o envio foi recusado" in removido.stderr
+
+
+def test_mensagem_de_merge_num_commit_comum_e_recusada_pelo_git(instalado: Path) -> None:
+    """Achado a14: o gancho de verdade pergunta ao repositório se há um merge em curso."""
+    git(instalado, "switch", "--quiet", "-c", "outro")
+    assert _commit(instalado, f"docs: muda outra coisa\n\n{RODAPE}\n").returncode == 0
+    git(instalado, "switch", "--quiet", "-c", SESSAO, "main")
+    recusado = _commit(instalado, "Merge branch 'x'")
+    assert recusado.returncode == 1 and "a mensagem do commit foi recusada" in recusado.stderr
+    assert _commit(instalado).returncode == 0
+    juntou = _git_solto(instalado, "merge", "--no-ff", "--no-edit", "outro")
+    assert juntou.returncode == 0, juntou.stderr
+
+
+def _commit_pelo_editor(raiz: Path, mensagem: str, limpeza: str) -> subprocess.CompletedProcess:
+    """Commit com a mensagem de um arquivo, passada por um editor que não muda nada."""
+    arquivo = escrever(raiz.parent, "mensagem.txt", mensagem)
+    return _git_solto(
+        raiz,
+        "commit",
+        "--allow-empty",
+        f"--cleanup={limpeza}",
+        "-e",
+        "-F",
+        arquivo.as_posix(),
+        ambiente=os.environ | {"GIT_EDITOR": "true"},
+    )
+
+
+@precisa_de_sh
+def test_marca_em_linha_com_cerquilha_que_o_git_grava_e_recusada(instalado: Path) -> None:
+    """Achado a10: com editor e `--cleanup=whitespace`, a linha com `#` entra no histórico."""
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    marca = MARCAS_QUE_DESLIGAM_A_CI[0]
+    antes = git(instalado, "rev-parse", "HEAD")
+    for limpeza in ("whitespace", "verbatim", "strip"):
+        recusado = _commit_pelo_editor(instalado, f"{BOA}#{marca}\n", limpeza)
+        assert recusado.returncode == 1, limpeza
+        assert "Tire a marca" in recusado.stderr
+    assert git(instalado, "rev-parse", "HEAD") == antes
+    # O vizinho legítimo: o comentário sem a marca, com a limpeza padrão do editor.
+    aceito = _commit_pelo_editor(instalado, f"# Escreva a mensagem\n{BOA}# No ramo x\n", "strip")
+    assert aceito.returncode == 0, aceito.stderr
+    assert git(instalado, "log", "-1", "--format=%s") == "docs: ajusta o texto"
+
+
+@pytest.fixture
+def com_servidor(instalado: Path, tmp_path: Path) -> Path:
+    """O clone com os ganchos, no ramo da sessão, e um remoto local que já tem o ramo principal."""
+    servidor = tmp_path / "servidor.git"
+    git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(servidor))
+    git(instalado, "remote", "add", "origin", servidor.as_posix())
+    git(instalado, "push", "--quiet", "--no-verify", "origin", "main")
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    return instalado
+
+
+def _enviar(raiz: Path, *destino: str) -> subprocess.CompletedProcess[str]:
+    return _git_solto(raiz, "push", "--quiet", "origin", *(destino or (SESSAO,)))
+
+
+@precisa_de_sh
+def test_primeira_linha_com_cerquilha_que_o_git_gravou_para_no_envio(com_servidor: Path) -> None:
+    """Achado a14: o gancho de mensagem não sabe a limpeza que o git vai aplicar.
+
+    Com editor e `--cleanup=verbatim`, a linha com `#` vira o assunto do commit. O
+    gancho pre-push confere a mensagem que ficou gravada.
+    """
+    assert _commit(com_servidor).returncode == 0
+    torto = _commit_pelo_editor(com_servidor, f"#qualquer coisa sem formato\n\n{BOA}", "verbatim")
+    assert torto.returncode == 0, "o gancho de mensagem lê a linha como comentário"
+    assert git(com_servidor, "log", "-1", "--format=%s") == "#qualquer coisa sem formato"
+    recusado = _enviar(com_servidor)
+    assert recusado.returncode != 0
+    assert "o envio foi recusado" in recusado.stderr
+    assert git(com_servidor, "rev-parse", "--short=10", "HEAD") in recusado.stderr
+    assert "git commit --amend" in recusado.stderr
+    assert _git_solto(com_servidor, "ls-remote", "--heads", "origin", SESSAO).stdout == ""
+
+    # Corrigida a mensagem do último commit, que não foi enviado, o envio passa.
+    git(com_servidor, "commit", "--quiet", "--amend", "--allow-empty", "--no-verify", "-m", BOA)
+    enviado = _enviar(com_servidor)
+    assert enviado.returncode == 0, enviado.stderr
+
+
+def test_commit_feito_sem_o_gancho_com_a_marca_para_no_envio(com_servidor: Path) -> None:
+    """A marca desliga a integração contínua: no envio é a última chance de alguém a ver.
+
+    O git não chama o gancho de mensagem em `cherry-pick`, `revert` e `am`.
+    """
+    marca = MARCAS_QUE_DESLIGAM_A_CI[0]
+    git(com_servidor, "switch", "--quiet", "-c", "de-fora", "main")
+    com_marca = f"docs: traz de fora {marca}\n\n{RODAPE}\n"
+    escrever(com_servidor, "de-fora.txt", "x\n")
+    git(com_servidor, "add", "de-fora.txt")
+    git(com_servidor, "commit", "--quiet", "--no-verify", "-m", com_marca)
+    git(com_servidor, "switch", "--quiet", SESSAO)
+    assert _commit(com_servidor).returncode == 0
+    git(com_servidor, "cherry-pick", "de-fora")
+    assert _commit(com_servidor).returncode == 0  # a marca não está no último commit
+    recusado = _enviar(com_servidor)
+    assert recusado.returncode != 0 and "Tire a marca" in recusado.stderr
+    com_etiqueta = _enviar(com_servidor, "HEAD:refs/tags/v1")
+    assert com_etiqueta.returncode != 0, "a etiqueta leva os mesmos commits"
+
+    # A exceção registrada pela pessoa responsável (a mesma da verificação `commits`) libera.
+    do_commit = git(com_servidor, "rev-parse", "--short=10", "HEAD~1")
+    escrever(com_servidor, "tools/excecoes/commits.txt", f"{do_commit} | já está noutro ramo\n")
+    enviado = _enviar(com_servidor)
+    assert enviado.returncode == 0, enviado.stderr
+
+
+def test_o_envio_so_confere_os_commits_que_o_remoto_ainda_nao_tem(com_servidor: Path) -> None:
+    """Os vizinhos legítimos: o que já está no servidor, o merge, a reversão e a remoção."""
+    # Commit fora do formato que já está no ramo principal do servidor: não é deste envio.
+    git(com_servidor, "switch", "--quiet", "main")
+    git(com_servidor, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", "antigo, torto")
+    git(com_servidor, "push", "--quiet", "--no-verify", "origin", "main")
+    git(com_servidor, "switch", "--quiet", "-c", "outro")
+    escrever(com_servidor, "a.txt", "a\n")
+    git(com_servidor, "add", "a.txt")
+    assert _commit(com_servidor, f"docs: muda outra coisa\n\n{RODAPE}\n").returncode == 0
+    git(com_servidor, "switch", "--quiet", SESSAO)
+    assert _commit(com_servidor).returncode == 0
+    juntou = _git_solto(com_servidor, "merge", "--no-ff", "--no-edit", "outro")
+    assert juntou.returncode == 0, juntou.stderr
+    git(com_servidor, "revert", "--no-edit", "outro")  # o git não chama o gancho de mensagem
+    enviado = _enviar(com_servidor)
+    assert enviado.returncode == 0, enviado.stderr
+    # Segundo envio do mesmo ramo: só o commit novo é conferido.
+    assert _commit(com_servidor).returncode == 0
+    assert _enviar(com_servidor).returncode == 0
+    removido = _enviar(com_servidor, "--delete", SESSAO)
+    assert removido.returncode == 0, removido.stderr
+
+
+def test_primeiro_envio_a_um_remoto_novo_nao_confere_o_historico_antigo(
+    com_servidor: Path, tmp_path: Path
+) -> None:
+    """O histórico do ramo protegido, de antes das regras, não trava o envio do ramo novo."""
+    assuntos = git(com_servidor, "log", "--format=%B", "main")
+    assert RODAPE not in assuntos, "o histórico da cópia de teste é anterior às regras"
+    assert _commit(com_servidor).returncode == 0
+    novo = tmp_path / "novo.git"
+    git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(novo))
+    pelo_endereco = _git_solto(com_servidor, "push", "--quiet", novo.as_posix(), SESSAO)
+    assert pelo_endereco.returncode == 0, pelo_endereco.stderr
+    # Segundo envio pelo endereço: o que a referência já tinha no remoto fica de fora.
+    git(com_servidor, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", "torto")
+    recusado = _git_solto(com_servidor, "push", "--quiet", novo.as_posix(), SESSAO)
+    assert recusado.returncode != 0 and "(`torto`)" in recusado.stderr
+    assert recusado.stderr.count("commit ") >= 1 and "docs: ajusta o texto" not in recusado.stderr
+
+
+def test_reversao_escrita_a_mao_com_hash_inventado_e_recusada_pelo_git(instalado: Path) -> None:
+    """Achado a14: a dispensa da reversão confere o commit citado."""
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    escrever(instalado, "a.txt", "a\n")
+    git(instalado, "add", "a.txt")
+    assert _commit(instalado).returncode == 0
+    recusado = _git_solto(
+        instalado,
+        "commit",
+        "--allow-empty",
+        "-m",
+        'Revert "qualquer coisa, sem sessão e sem formato"',
+        "-m",
+        "This reverts commit 0000000 (não existe).",
+    )
+    assert recusado.returncode == 1 and "falta o rodap" in recusado.stderr
+    # A reversão que o git escreve, confirmada num `git commit`, passa pelo gancho.
+    git(instalado, "revert", "--no-commit", "HEAD")
+    aceito = _git_solto(instalado, "commit", "--no-edit")
+    assert aceito.returncode == 0, aceito.stderr
+    assert git(instalado, "log", "-1", "--format=%s") == 'Revert "docs: ajusta o texto"'

@@ -9,9 +9,7 @@ mínima não tem os arquivos que as outras verificações exigem, então
 
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -355,14 +353,10 @@ def clone_que_passa(clone: Path) -> Path:
         if modulo.name != "__init__.py":
             modulo.unlink()
     escrever(clone, "ruff.toml", 'exclude = ["tools"]\n')
-    if os.name == "nt":
-        atalho = clone / ".venv" / "Scripts" / "python.exe"
-        atalho.parent.mkdir(parents=True)
-        shutil.copy2(sys.executable, atalho)
-    else:
-        python = Path(sys.executable).as_posix()
-        atalho = escrever(clone, ".venv/bin/python", f'#!/bin/sh\nexec "{python}" "$@"\n')
-        atalho.chmod(0o755)
+    # O atalho é um script de sh, também no Windows: quem o executa é o sh que o git traz.
+    python = Path(sys.executable).as_posix()
+    atalho = escrever(clone, ".venv/bin/python", f'#!/bin/sh\nexec "{python}" "$@"\n')
+    atalho.chmod(0o755)
     git(clone, "add", "-A")
     git(clone, "commit", "--quiet", "-m", "chore: prepara a cópia de teste")
     return clone

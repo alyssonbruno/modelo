@@ -9,7 +9,7 @@
 #       filiação a sindicato vem junto com a filiação a organização religiosa, filosófica ou
 #       política. Essa segunda parte não tem categoria própria aqui: os termos de filiação a
 #       partido estão em `opiniao-politica`. O resumo da lei está na skill proteger-dados. A
-#       ocorrência sai na categoria `sensivel`.
+#       ocorrência sai na categoria `sensível`.
 #   menor
 #       Termos que indicam criança ou adolescente. A ocorrência sai na categoria `menor`.
 #   sigilo

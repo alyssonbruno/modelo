@@ -60,7 +60,19 @@ from pathlib import Path
 from typing import NamedTuple
 
 from tools import dados_sensiveis
-from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto, ErroDeUso, git
+from tools.comum import (
+    AVISO,
+    PASTA_EXCECOES,
+    REPROVOU,
+    SEM_GIT,
+    SEM_GIT_CONSERTO,
+    SEM_GIT_PROBLEMA,
+    Achado,
+    Contexto,
+    ErroDeUso,
+    GitAusente,
+    base_existe,
+)
 from tools.dados_sensiveis import (
     ACHADO,
     ARQUIVOS_GERADOS,
@@ -130,9 +142,12 @@ def _achado(nivel: str, arquivo: str, mensagem: str, conserto: str) -> Achado:
 
 def _rodar(raiz: Path, *args: str, entrada: bytes | None = None) -> bytes:
     """Roda o git e devolve a saída em bytes (os nomes de arquivo podem não ser UTF-8)."""
-    resultado = subprocess.run(
-        ["git", *args], cwd=raiz, input=entrada, capture_output=True, check=False
-    )
+    try:
+        resultado = subprocess.run(
+            ["git", *args], cwd=raiz, input=entrada, capture_output=True, check=False
+        )
+    except FileNotFoundError as erro:
+        raise GitAusente(SEM_GIT) from erro
     if resultado.returncode != 0:
         detalhe = resultado.stderr.decode("utf-8", errors="replace").strip()
         raise ErroDeUso(f"`git {' '.join(args)}` falhou: {detalhe}")
@@ -262,7 +277,7 @@ def ler_versao(
             if gerado or f"{nome}:{deteccao.trecho}" in excecoes.privacidade:
                 continue
             marca = deteccao.trecho
-        elif deteccao.categoria == CREDENCIAL:
+        elif deteccao.categoria == CREDENCIAL and deteccao.nivel == ACHADO:
             local = deteccao.local
             if local is None:
                 if nome in excecoes.segredos:
@@ -333,15 +348,10 @@ def _da_base(ctx: Contexto) -> Achado | None:
             f"rode `uv run python tools/verificar.py --base origin/main --so {NOME}`",
         )
     try:
-        git(
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            "--end-of-options",
-            f"{base}^{{commit}}",
-            raiz=ctx.raiz,
-        )
-    except ErroDeUso:
+        existe = base_existe(base, ctx.raiz)
+    except GitAusente:
+        return _achado(REPROVOU, "", SEM_GIT_PROBLEMA, SEM_GIT_CONSERTO)
+    if not existe:
         return _achado(
             REPROVOU,
             "",

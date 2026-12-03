@@ -569,6 +569,24 @@ def test_adr_imutavel_excecao_vale_para_o_link_corrigido_na_revogada(com_revogad
     assert imutavel(com_revogada) == []
 
 
+def test_adr_imutavel_nao_conta_a_marca_de_ordem_dos_bytes(repo: Path) -> None:
+    """A ADR gravada com a marca (BOM) na base não reprova por causa dela."""
+    adr(repo, "0001-guardar-em-texto", "Aceita")
+    arquivo = repo / ACEITA
+    arquivo.write_bytes(b"\xef\xbb\xbf" + arquivo.read_bytes())
+    commit(repo, "docs(adr): registra a decisão")
+    git(repo, "switch", "--quiet", "-c", "sessao/2026-01-15-01-tema")
+    adr(repo, "0002-guardar-em-outro-formato", "Aceita")
+    texto = arquivo.read_bytes().replace(
+        b"- **Status:** Aceita",
+        b"- **Status:** Revogada pela [ADR 0002](0002-guardar-em-outro-formato.md)",
+    )
+    arquivo.write_bytes(texto)
+    assert imutavel(repo) == []
+    arquivo.write_bytes(texto.replace(b"Escolhemos a primeira.", b"Escolhemos a segunda."))
+    assert unico(imutavel(repo), "o texto dela mudou").linha == 18
+
+
 def test_adr_imutavel_deixa_a_proposta_mudar(com_base: Path) -> None:
     editar(com_base, PROPOSTA, "Escolhemos a primeira.", "Escolhemos a terceira.")
     editar(com_base, PROPOSTA, "- **Status:** Proposta", "- **Status:** Aceita")
@@ -620,6 +638,17 @@ def test_adr_imutavel_reprova_base_que_nao_existe(com_base: Path) -> None:
     assert "git fetch" in achado.conserto
     achado = unico(adr_imutavel.verificar(Contexto(raiz=com_base)), "nenhuma foi informada")
     assert "--base" in achado.conserto
+
+
+def test_adr_imutavel_sem_o_git_diz_que_falta_o_git_e_nao_a_base(
+    com_base: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vazia = tmp_path / "sem-programas"
+    vazia.mkdir()
+    monkeypatch.setenv("PATH", str(vazia))
+    achado = unico(imutavel(com_base), "o git não está instalado")
+    assert "instale o git" in achado.conserto
+    assert "não existe" not in achado.mensagem and "fetch" not in achado.conserto
 
 
 def test_adr_imutavel_passa_em_repositorio_sem_adrs(repo: Path) -> None:

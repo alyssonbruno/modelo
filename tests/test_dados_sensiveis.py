@@ -12,6 +12,7 @@ está em uso, e o CEP é só zeros.
 
 from __future__ import annotations
 
+import base64
 import io
 import sys
 import time
@@ -53,6 +54,8 @@ PARTE_DE_TOKEN_ASSINADO = "ey" + "J" + VALOR_LONGO
 TOKEN_ASSINADO = ".".join([PARTE_DE_TOKEN_ASSINADO, PARTE_DE_TOKEN_ASSINADO, VALOR_LONGO])
 # Trinta e dois dígitos hexadecimais, como os tokens que só têm minúsculas e dígitos.
 TOKEN_HEXADECIMAL = "".join(format((7 * indice + 3) % 16, "x") for indice in range(32))
+# Usuário e senha codificados, como vão no cabeçalho de autorização do tipo "Basic".
+USUARIO_E_SENHA = base64.b64encode(f"pessoa:{VALOR_LONGO}".encode()).decode("ascii")
 CELULAR = "(29) 91234-5678"
 PALAVRA_DE_SAUDE = "quimioterapia"
 
@@ -298,6 +301,21 @@ def test_termo_sensivel_sozinho_e_indicio_e_junto_de_identificador_e_achado():
     ]
 
 
+def test_cabecalho_de_chave_privada_com_e_sem_o_nome_do_algoritmo():
+    comeco, fim = TRACOS + "BEGIN ", "PRIVATE " + "KEY"
+    for cabecalho in (
+        comeco + fim + TRACOS,
+        comeco + "EC " + fim + TRACOS,
+        comeco + "PGP " + fim + " BLOCK" + TRACOS,
+    ):
+        assert tipos(varrer(cabecalho + "\n")) == [
+            (ACHADO, CREDENCIAL, varredor.TIPO_CHAVE_PRIVADA)
+        ], cabecalho[6:-5]
+    # A chave pública e o certificado não são segredo.
+    assert varrer(comeco + "PUBLIC " + "KEY" + TRACOS + "\n") == []
+    assert varrer(comeco + "CERTIFICATE" + TRACOS + "\n") == []
+
+
 def so_achados(texto: str, nome: str = "t.txt") -> list[tuple[str, str, str]]:
     """O que as verificações do repositório veem: o motor sem os indícios."""
     deteccoes = varredor.examinar([Parte(None, texto)], nome, REGRAS, indicios=False)
@@ -321,6 +339,8 @@ def so_achados(texto: str, nome: str = "t.txt") -> list[tuple[str, str, str]]:
         (f"<senha>{VALOR_LONGO}</senha>", varredor.TIPO_VALOR_LONGO),
         (f'curl -H "Authorization: Bearer {TOKEN}" https://api.example', varredor.TIPO_AUTORIZACAO),
         (f"Authorization: bearer {TOKEN_ASSINADO}", varredor.TIPO_AUTORIZACAO),
+        (f"Authorization: Basic {USUARIO_E_SENHA}", varredor.TIPO_AUTORIZACAO),
+        (f"headers = {{'authorization': 'basic {USUARIO_E_SENHA}'}}", varredor.TIPO_AUTORIZACAO),
         (f"2026-01-01 entrada aceita {TOKEN_ASSINADO}", varredor.TIPO_TOKEN_ASSINADO),
         (f"postgres://admin:{VALOR_LONGO}@banco.interno/base", varredor.TIPO_ENDERECO_COM_SENHA),
     ],
@@ -358,6 +378,9 @@ def test_credencial_sem_aspas_e_achado(texto, tipo):
         "Authorization: Bearer <token>",
         "Authorization: Bearer $TOKEN_DO_SERVICO",
         "o cabeçalho Bearer leva o token de acesso",
+        "Authorization: Basic <usuario-e-senha-codificados>",
+        "a forma Basic leva usuario-e-senha-codificados-em-base64 no cabeçalho",
+        "authorization = base64.b64encode(credenciais)",
         # Endereço sem senha de verdade.
         "https://usuario:senha@servidor.example/caminho",
         "https://conta-de-servico:${TOKEN}@servidor.example/grupo/projeto.git",
@@ -365,9 +388,20 @@ def test_credencial_sem_aspas_e_achado(texto, tipo):
         "ssh://git@servidor.example:22/grupo/projeto.git",
         # Parece o começo de um token assinado, e não tem as três partes.
         "começa por " + PARTE_DE_TOKEN_ASSINADO,
-        # Palavra longa que só tem minúsculas e dígitos: soma de conferência, e não token.
+        # Palavra longa que não é token: a soma de conferência, o nome de classe com versão e
+        # o arquivo embutido no texto.
         "sha256:" + TOKEN_HEXADECIMAL * 2,
+        "pacote/modulo.py,sha256=" + TOKEN + ",1234",
+        "pacote/tokens.py,sha256=" + TOKEN + ",1234",
+        "integridade sha512-" + TOKEN + "/" + TOKEN + "+" + TOKEN + "==",
         "a classe ControladorDeListaDePessoasV2 herda de outra",
+        '<img src="data:image/png;base64,' + (TOKEN + "+" + TOKEN + "/") * 8 + '">',
+        # Linha que fala de senha e traz um caminho de código ou um endereço.
+        "chave = modulo.Classe2Privada.de_bytes_v3(secret)",
+        "a senha se troca em https://ajuda.interno/pagina?aba=Guia-1-do-arquivo#leiame",
+        "regex = '(^(?:[a-z0-9.+-]*)://)(?:[^:]+(?::[^@]*)?@)?servidor'",
+        # "pass" e "pwd" sozinhos não são nome de senha.
+        "PASS: verificacao-do-caso-2-concluida",
     ],
 )
 def test_vizinho_legitimo_da_credencial_nao_e_acusado(texto):
@@ -628,7 +662,9 @@ def test_documento_de_escritorio_com_senha_sem_aspas(tmp_path):
 # Entradas que faziam as expressões do varredor custar o quadrado do tamanho: um documento
 # pequeno prendia o commit por minutos. Com o custo linear, cada uma leva centésimos de segundo.
 ENTRADAS_GRANDES = {
-    "CID seguido de espaços": lambda: varredor.varrer_texto("laudo cid" + " " * 200_000, "t", REGRAS),
+    "CID seguido de espaços": lambda: varredor.varrer_texto(
+        "laudo cid" + " " * 200_000, "t", REGRAS
+    ),
     "marca que não fecha": lambda: varredor._sem_marcas("<" + "a" * 200_000),
     "marcas que não fecham": lambda: varredor._sem_marcas("<a " * 60_000),
     "textos de planilha sem fim": lambda: list(
@@ -687,6 +723,215 @@ def test_pacote_corrompido_imagem_e_texto_em_outra_codificacao(tmp_path):
     assert [(o.linha, o.categoria) for o in achadas] == [(1, SENSIVEL), (2, IDENTIFICADOR)]
 
     assert "não é um arquivo comum" in varredor.varrer_arquivo(tmp_path, REGRAS)[1]
+
+
+CORPO_SEM_NADA = (
+    "<w:document><w:body><w:p><w:r><w:t>Texto sem nada.</w:t></w:r></w:p></w:body></w:document>"
+)
+
+
+def test_parte_de_texto_do_documento_e_lida(tmp_path):
+    desenho = f"<xml><v:shape><div>{em_grupos(CARTAO)}</div></v:shape></xml>"
+    documento = pacote(
+        tmp_path / "importado.docx",
+        {
+            "word/document.xml": CORPO_SEM_NADA,
+            "word/afchunk.txt": f"Pessoa de Teste, {CPF_PONTUADO}\n",
+            "word/afchunk.html": f"<html><body><p>Fale com <b>{EMAIL}</b></p></body></html>",
+            "customXml/item1.json": '{"documento": "' + CPF_PONTUADO + '"}',
+            "xl/drawings/vmlDrawing1.vml": desenho,
+        },
+    )
+    achadas, motivo = varredor.varrer_arquivo(documento, REGRAS)
+    assert motivo is None
+    assert [(o.linha, o.tipo) for o in achadas] == [
+        ("word/afchunk.txt:1", varredor.TIPO_CPF),
+        ("word/afchunk.html:1", varredor.TIPO_EMAIL),
+        ("customXml/item1.json:1", varredor.TIPO_CPF),
+        ("xl/drawings/vmlDrawing1.vml:1", varredor.TIPO_CARTAO),
+    ]
+
+
+def test_campos_das_propriedades_do_documento_nao_se_colam(tmp_path):
+    """Nas partes sem texto corrido, cada marca é um campo: colados, fabricavam ocorrências."""
+    propriedades = (
+        "<cp:coreProperties><dc:title>modelo-padrao</dc:title>"
+        "<dc:creator>gerado por programa</dc:creator><cp:revision>1</cp:revision>"
+        "<dcterms:created>2013-12-23T23:15:00Z</dcterms:created>"
+        "<dcterms:modified>2013-12-23T23:15:00Z</dcterms:modified></cp:coreProperties>"
+    )
+    # Os onze dígitos de um CPF repartidos em três campos: juntos, viravam "possível CPF".
+    contagens = (
+        f"<Properties><Pages>{CPF[:3]}</Pages><Words>{CPF[3:6]}</Words>"
+        f"<Characters>{CPF[6:]}</Characters><Application>Programa0</Application>"
+        "<DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop></Properties>"
+    )
+    ajustes = (
+        "<office:settings><config:config-item>0</config:config-item>"
+        + "<config:config-item>true</config:config-item>" * 6
+        + "<config:config-item>12632256</config:config-item>"
+        + "<config:config-item>Sheet1</config:config-item></office:settings>"
+    )
+    documento = pacote(
+        tmp_path / "comum.docx",
+        {
+            "word/document.xml": CORPO_SEM_NADA,
+            "docProps/core.xml": propriedades,
+            "docProps/app.xml": contagens,
+            "settings.xml": ajustes,
+        },
+    )
+    assert varredor.varrer_arquivo(documento, REGRAS) == ([], None)
+
+    # O campo que traz mesmo um valor continua sendo visto, e o texto corrido continua junto:
+    # o processador de texto reparte a palavra em pedaços, e o varredor a remonta.
+    com_valor = pacote(
+        tmp_path / "com-valor.docx",
+        {
+            "word/document.xml": (
+                "<w:document><w:body><w:p>"
+                f"<w:r><w:t>Fale com {EMAIL[:4]}</w:t></w:r><w:r><w:t>{EMAIL[4:]}</w:t></w:r>"
+                "</w:p></w:body></w:document>"
+            ),
+            "docProps/core.xml": propriedades.replace("modelo-padrao", TOKEN),
+            "docProps/custom.xml": f"<Properties><property><vt:lpwstr>{CPF}</vt:lpwstr></property>"
+            "<property><vt:lpwstr>ficha</vt:lpwstr></property></Properties>",
+        },
+    )
+    achadas, _motivo = varredor.varrer_arquivo(com_valor, REGRAS)
+    assert [(o.linha, o.nivel, o.tipo) for o in achadas] == [
+        ("word/document.xml:1", ACHADO, varredor.TIPO_EMAIL),
+        ("docProps/core.xml:1", INDICIO, varredor.TIPO_PALAVRA_LONGA),
+        ("docProps/custom.xml:1", INDICIO, varredor.TIPO_CPF_POSSIVEL),
+    ]
+
+
+def test_trecho_importado_em_html_separa_as_celulas_e_junta_o_negrito(tmp_path):
+    importado = (
+        "<html><body><table><tr>"
+        f"<td>ficha </td><td>{CPF[:4]}</td><td>{CPF[4:]}</td><td> fim</td>"
+        f"<td>Fale com <b>{EMAIL[:4]}</b>{EMAIL[4:]}</td>"
+        "</tr></table></body></html>"
+    )
+    documento = pacote(
+        tmp_path / "importado.docx",
+        {"word/document.xml": CORPO_SEM_NADA, "word/afchunk.html": importado},
+    )
+    achadas, _motivo = varredor.varrer_arquivo(documento, REGRAS)
+    assert [(o.linha, o.tipo) for o in achadas] == [("word/afchunk.html:1", varredor.TIPO_EMAIL)]
+
+
+def test_parte_que_o_varredor_nao_le_deixa_o_documento_lido_so_em_parte(tmp_path, capsys):
+    com_video = pacote(
+        tmp_path / "com-video.pptx",
+        {
+            "ppt/slides/slide1.xml": CORPO_SEM_NADA,
+            "ppt/media/media1.mp4": "bytes do vídeo",
+            "ppt/activeX/activeX1.bin": "bytes do controle",
+            "ppt/outra/parte sem extensao": "bytes",
+        },
+    )
+    achadas, motivo = varredor.varrer_arquivo(com_video, REGRAS)
+    assert achadas == []
+    assert motivo == "3 partes que o varredor não lê (.bin, .mp4, sem extensão)"
+
+    com_macro = pacote(
+        tmp_path / "com-macro.docx",
+        {"word/document.xml": CORPO_SEM_NADA, "word/vbaProject.bin": "bytes da macro"},
+    )
+    assert varredor.varrer_arquivo(com_macro, REGRAS) == (
+        [],
+        "1 parte que o varredor não lê (.bin)",
+    )
+    assert varredor.main(["--so-achados", str(com_macro)], raiz=RAIZ) == 1
+    assert "  lido só em parte: 1 arquivo" in capsys.readouterr().out
+
+
+def test_partes_sem_conteudo_que_os_programas_gravam_nao_viram_nao_lido(tmp_path):
+    """Os nomes vêm de documentos gravados por programas de escritório e por bibliotecas."""
+    aberto = pacote(
+        tmp_path / "texto.odt",
+        {
+            "mimetype": "application/vnd.oasis.opendocument.text",
+            "content.xml": "<office:text><text:p>Texto sem nada.</text:p></office:text>",
+            "manifest.rdf": "<rdf:RDF><rdf:Description/></rdf:RDF>",
+            "layout-cache": "bytes da diagramação",
+            "Thumbnails/thumbnail.png": "miniatura do próprio documento",
+            "Configurations2/accelerator/current.xml": "",
+        },
+    )
+    assert varredor.varrer_arquivo(aberto, REGRAS) == ([], None)
+
+    planilha = pacote(
+        tmp_path / "planilha.xlsx",
+        {
+            "xl/worksheets/sheet1.xml": "<worksheet><sheetData/></worksheet>",
+            "xl/printerSettings/printerSettings1.bin": "bytes da impressora",
+            "xl/drawings/vmlDrawing1.vml": "<xml><v:shape/></xml>",
+            "xl/fonts/font1.odttf": "bytes da fonte",
+            "ppt/fonts/font2.fntdata": "bytes da fonte",
+            "docProps/thumbnail.jpeg": "miniatura do próprio documento",
+            "_xmlsignatures/origin.sigs": "",
+        },
+    )
+    assert varredor.varrer_arquivo(planilha, REGRAS) == ([], None)
+
+    # A figura que o programa grava em formato próprio conta como imagem.
+    com_figura = pacote(
+        tmp_path / "slides.odp",
+        {"content.xml": "<office:text/>", "Pictures/TablePreview1.svm": "bytes da figura"},
+    )
+    assert varredor.varrer_arquivo(com_figura, REGRAS) == ([], "1 imagem dentro do documento")
+
+
+def test_texto_em_utf_16_e_em_utf_32_com_marca_de_ordem(tmp_path):
+    for codificacao in ("utf-16", "utf-32"):
+        arquivo = tmp_path / f"{codificacao}.txt"
+        arquivo.write_bytes(f"Lista da turma\nCPF {CPF_PONTUADO}\n".encode(codificacao))
+        achadas, motivo = varredor.varrer_arquivo(arquivo, REGRAS)
+        assert motivo is None, codificacao
+        assert [(o.linha, o.tipo) for o in achadas] == [(2, varredor.TIPO_CPF)], codificacao
+    # Sem a marca de ordem, o varredor não adivinha a codificação: o arquivo fica como não lido.
+    sem_marca = tmp_path / "sem-marca.txt"
+    sem_marca.write_bytes(f"CPF {CPF_PONTUADO}\n".encode("utf-32-le"))
+    assert varredor.varrer_arquivo(sem_marca, REGRAS) == ([], FORMATO_NAO_LIDO)
+
+
+def test_arquivo_e_pacote_acima_do_teto_ficam_como_nao_lidos(tmp_path, monkeypatch, capsys):
+    grande = escrever(tmp_path, "grande.txt", f"Contato: {EMAIL}\n" + "linha de enchimento\n" * 100)
+    paragrafos = "<w:p><w:r><w:t>Texto sem nada.</w:t></w:r></w:p>" * 200
+    documento = pacote(
+        tmp_path / "grande.docx",
+        {"word/document.xml": f"<w:document><w:body>{paragrafos}</w:body></w:document>"},
+    )
+    assert documento.stat().st_size < 1000 < grande.stat().st_size
+    assert varredor.varrer_arquivo(documento, REGRAS) == ([], None)
+
+    monkeypatch.setattr(varredor, "TAMANHO_MAXIMO", 1000)
+    achadas, motivo = varredor.varrer_arquivo(grande, REGRAS)
+    assert achadas == []
+    assert "arquivo grande demais para o varredor" in motivo
+    assert varredor.main(["--so-achados", str(grande)], raiz=RAIZ) == 1
+    saida = capsys.readouterr().out
+    assert f"{grande.as_posix()}  não lido  arquivo grande demais" in saida
+    assert varredor.NADA_LIDO in saida
+
+    # O pacote pequeno com conteúdo enorme para no teto do conteúdo descompactado.
+    monkeypatch.setattr(varredor, "PACOTE_MAXIMO", 1000)
+    achadas, motivo = varredor.varrer_arquivo(documento, REGRAS)
+    assert achadas == []
+    assert motivo == "o conteúdo do documento é grande demais para o varredor"
+    assert varredor.main(["--so-achados", str(documento)], raiz=RAIZ) == 1
+
+
+def test_pdf_protegido_por_senha_fica_como_nao_lido(tmp_path):
+    canvas = pytest.importorskip("reportlab.pdfgen.canvas", reason="o reportlab não está instalado")
+    pytest.importorskip("pypdf", reason="o pypdf não está instalado")
+    protegido = tmp_path / "protegido.pdf"
+    folha = canvas.Canvas(str(protegido), encrypt="abre-" + VALOR_CURTO)
+    folha.drawString(72, 760, f"Contato: {EMAIL}")
+    folha.save()
+    assert varredor.varrer_arquivo(protegido, REGRAS) == ([], "PDF protegido por senha")
 
 
 def gerar_pdf(caminho: Path, paginas: list[list[str]]) -> Path:
@@ -797,7 +1042,7 @@ def test_nenhum_valor_aparece_na_saida(tmp_path, capsys):
     assert f"{nome}:7  indício  identificador: telefone celular" in saida.out
     assert f"{nome}:9  achado  sensível: termo de saúde{VINCULADO}" in saida.out
     assert f"{nome}:10  achado  credencial: senha, token ou chave com valor longo" in saida.out
-    assert f"{nome}:11  achado  credencial: token em cabeçalho de autorização" in saida.out
+    assert f"{nome}:11  achado  credencial: token ou senha em cabeçalho de autorização" in saida.out
     assert f"{nome}:12  achado  credencial: endereço com usuário e senha" in saida.out
     assert f"{nome}:13  achado  credencial: token assinado (JWT)" in saida.out
     assert f"{nome}:14  indício  credencial: possível senha, token ou chave" in saida.out
@@ -902,6 +1147,49 @@ def test_preparados_le_o_conteudo_que_vai_entrar_no_commit(modelo, capsys):
     assert varredor.main(["--preparados", "--so-achados"], raiz=modelo) == 0
 
 
+def test_preparados_com_nome_de_quebra_de_linha_e_com_arquivo_acima_do_teto(
+    modelo, monkeypatch, capsys
+):
+    # O nome com quebra de linha vem antes dos outros na lista do git: se ele fosse pedido, a
+    # resposta dele (duas linhas) tiraria do lugar o conteúdo dos arquivos seguintes.
+    try:
+        escrever(modelo, "docs/a com\nquebra.md", f"Contato: {EMAIL}\n")
+    except OSError:
+        pytest.skip("este sistema de arquivos não aceita quebra de linha em nome de arquivo")
+    escrever(modelo, "docs/contato.md", f"Contato: {EMAIL}\n")
+    escrever(modelo, "docs/grande.md", "linha de enchimento\n" * 100)
+    git(modelo, "add", "docs")
+    monkeypatch.setattr(varredor, "TAMANHO_MAXIMO", 1000)
+
+    assert varredor.main(["--preparados", "--so-achados"], raiz=modelo) == 1
+    saida = capsys.readouterr().out
+    # O arquivo que o git não entrega pelo nome fica como não lido, e os outros são lidos certo.
+    assert "quebra.md  não lido  o git não entregou o conteúdo preparado deste arquivo" in saida
+    assert "docs/contato.md:1  achado  identificador: e-mail" in saida
+    assert "docs/grande.md  não lido  arquivo grande demais para o varredor" in saida
+    assert "  não lido: 2 arquivos" in saida
+
+
+def test_excecao_do_arquivo_nao_lido_registra_a_conferencia(modelo, capsys):
+    figura = modelo / "docs/figura.png"
+    figura.parent.mkdir(parents=True, exist_ok=True)
+    figura.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00")
+    assert varredor.main([str(figura)], raiz=modelo) == 1
+    assert varredor.NADA_LIDO in capsys.readouterr().out
+
+    escrever(
+        modelo,
+        "tools/excecoes/privacidade.txt",
+        "docs/figura.png | diagrama sem dado de pessoa, conferido pela pessoa responsável\n",
+    )
+    assert varredor.main([str(figura)], raiz=modelo) == 0
+    assert "Nada encontrado (1 arquivo)." in capsys.readouterr().out
+    # A exceção vale para aquele arquivo: a figura vizinha continua não lida.
+    outra = modelo / "docs/outra.png"
+    outra.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00")
+    assert varredor.main([str(figura), str(outra)], raiz=modelo) == 1
+
+
 def test_preparados_fora_de_um_repositorio_git_e_erro_de_uso(tmp_path, capsys):
     escrever(tmp_path, varredor.ARQUIVO_DE_TERMOS, "saude | febre\n")
     assert varredor.main(["--preparados"], raiz=tmp_path) == 2
@@ -940,10 +1228,12 @@ def test_caminho_pedido_e_sempre_varrido_e_as_excecoes_valem_no_arquivo_delas(mo
     assert varredor.varrer_arquivo(contato)[0] != []
 
 
-def test_so_os_dois_arquivos_de_excecao_ficam_fora_da_conferencia():
+def test_so_o_arquivo_de_excecoes_da_privacidade_fica_fora_da_conferencia():
+    # A chave dele é `arquivo:trecho`: repete o endereço ou o número que foi aceito.
     assert varredor.fora_da_conferencia("tools/excecoes/privacidade.txt")
-    assert varredor.fora_da_conferencia("tools/excecoes/segredos.txt")
     for nome in (
+        # A chave deste é `arquivo:linha`: valor de segredo copiado para cá é erro a acusar.
+        "tools/excecoes/segredos.txt",
         "tools/excecoes/alunos.md",
         "tools/excecoes/termos.txt",
         "tools/excecoes/README.md",
@@ -976,17 +1266,24 @@ def test_varredura_do_repositorio_le_a_skill_a_lista_de_termos_e_a_pasta_das_exc
 
     resultado = varredor.varrer_repositorio(Contexto(raiz=repo))
     assert "tools/excecoes/privacidade.txt" not in resultado
-    assert "tools/excecoes/segredos.txt" not in resultado
     tipos_de = {nome: [d.tipo for d in deteccoes] for nome, (deteccoes, _) in resultado.items()}
+    assert tipos_de["tools/excecoes/segredos.txt"] == []
     for caminho in plantados[:2]:
         assert tipos_de[caminho] == [
             varredor.TIPO_CPF,
             varredor.TIPO_EMAIL,
             varredor.TIPO_CHAVE_PRIVADA,
         ], caminho
-    assert tipos_de[varredor.ARQUIVO_DE_TERMOS] == [varredor.TIPO_EMAIL]
+    # A lista de termos traz os próprios termos: com o endereço, eles saem como vinculados.
+    assert varredor.TIPO_EMAIL in tipos_de[varredor.ARQUIVO_DE_TERMOS]
     # No arquivo que tem exceção registrada, só fica o que a exceção não cobre.
     assert tipos_de["docs/alunos.md"] == [varredor.TIPO_CPF]
+
+    # O valor copiado por engano para as exceções dos segredos é visto como em qualquer arquivo.
+    escrever(repo, "tools/excecoes/segredos.txt", f"docs/alunos.md:2 | senha: {VALOR_LONGO}\n")
+    resultado = varredor.varrer_repositorio(Contexto(raiz=repo))
+    vistos = [d.tipo for d in resultado["tools/excecoes/segredos.txt"][0]]
+    assert vistos == [varredor.TIPO_VALOR_LONGO]
 
 
 def test_o_que_saiu_da_isencao_passa_sem_ela(capsys):

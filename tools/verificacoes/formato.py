@@ -5,6 +5,8 @@ Uso:
 
 O que confere em cada arquivo do repositório:
 
+- a marca BOM no começo do arquivo de texto: com ela, a primeira linha parece
+  certa a quem lê, e as ferramentas não a reconhecem;
 - espaço ou tabulação no fim da linha, menos em `.md` (em Markdown, dois espaços
   no fim da linha são uma quebra de linha);
 - arquivo de texto que não termina com uma quebra de linha;
@@ -45,10 +47,12 @@ DESCRICAO = "os arquivos têm o formato básico (fim de linha, sintaxe, sem conf
 
 # Teto usado quando o pyproject.toml não traz `arquivo_grande_max_kb`, ou o traz torto.
 ARQUIVO_GRANDE_MAX_KB = 500
+# A marca de ordem de bytes que alguns editores gravam no começo do arquivo.
+BOM = "\ufeff"
+BOM_EM_BYTES = BOM.encode("utf-8")
 # Quantas linhas a mensagem do espaço no fim da linha lista antes de resumir.
 LINHAS_NA_MENSAGEM = 10
 
-_RE_ESPACO_NO_FIM = re.compile(r"[ \t]+$")
 # Marcas que o git escreve num conflito: sete sinais no começo da linha, e depois
 # um espaço ou o fim da linha. A linha de sinais de igual é escrita à parte porque,
 # sozinha, é o sublinhado de um título: só conta junto com outra marca.
@@ -80,6 +84,15 @@ def teto_em_kb(config: dict[str, object]) -> int:
     return ARQUIVO_GRANDE_MAX_KB
 
 
+def _comeca_por_bom(arquivo: Path) -> bool:
+    """Lê os primeiros bytes do disco: quem entrega o texto pode já ter tirado a marca."""
+    try:
+        with arquivo.open("rb") as entrada:
+            return entrada.read(len(BOM_EM_BYTES)) == BOM_EM_BYTES
+    except OSError:
+        return False
+
+
 def _tamanho(raiz: Path, arquivo: str, teto: int) -> list[Achado]:
     try:
         tamanho = (raiz / arquivo).stat().st_size
@@ -101,9 +114,9 @@ def _tamanho(raiz: Path, arquivo: str, teto: int) -> list[Achado]:
 def _fim_de_linha(arquivo: str, linhas: list[str], markdown: bool) -> list[Achado]:
     achados = []
     if not markdown:
-        com_espaco = [
-            n for n, linha in enumerate(linhas, start=1) if _RE_ESPACO_NO_FIM.search(linha)
-        ]
+        # Comparação direta: procurar `[ \t]+$` com expressão regular recomeça em cada
+        # espaço de uma sequência longa, e o custo cresce com o quadrado da linha.
+        com_espaco = [n for n, linha in enumerate(linhas, start=1) if linha != linha.rstrip(" \t")]
         if com_espaco:
             lista = ", ".join(str(numero) for numero in com_espaco[:LINHAS_NA_MENSAGEM])
             sobra = len(com_espaco) - LINHAS_NA_MENSAGEM
@@ -202,6 +215,17 @@ def verificar(ctx: Contexto) -> list[Achado]:
         texto = ctx.texto(caminho)
         if texto is None:
             continue  # não é texto: só o tamanho vale
+        if _comeca_por_bom(ctx.raiz / caminho):
+            achados.append(
+                _achado(
+                    arquivo,
+                    "o arquivo começa pela marca BOM: a primeira linha parece certa, mas as "
+                    "ferramentas que leem o começo do arquivo não a reconhecem",
+                    "grave o arquivo em UTF-8 sem BOM (é uma opção do editor, ao salvar)",
+                    1,
+                )
+            )
+            texto = texto.removeprefix(BOM)  # as outras regras leem o texto sem a marca
         sufixo = caminho.suffix.lower()
         markdown = sufixo == ".md"
         if texto:

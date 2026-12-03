@@ -8,16 +8,21 @@
 # O que ele faz:
 #   verificar  instala o ambiente pelo uv.lock e roda o ruff, os testes e as
 #              verificações, em três sistemas. No PR, compara com o ramo de destino.
-#   sem-uv     prova que o repositório funciona sem o uv: primeiro só com o Python,
-#              depois com venv e pip (docs/processo/contornos.md).
+#   sem-uv     prova que o repositório funciona sem o uv: primeiro só com o Python
+#              (os ganchos do git inclusive), depois com venv e pip
+#              (docs/processo/contornos.md).
 #   portao     resume os outros dois num resultado só, para a regra do servidor.
 #
 # O que ele não faz: não grava no repositório, não publica, não usa segredo e não
-# mescla. A permissão é só de leitura. Também não roda os ganchos básicos de
-# formato do .pre-commit-config.yaml: espaços no fim da linha, fim de arquivo,
-# sintaxe de YAML, de TOML e de JSON, marca de conflito de merge e arquivo grande.
-# Verde aqui diz que as réguas objetivas passaram. Quem julga o trabalho e mescla
-# é a pessoa responsável (docs/processo/guard-rails.md).
+# mescla. A permissão é só de leitura. Verde aqui diz que as réguas objetivas
+# passaram. Quem julga o trabalho e mescla é a pessoa responsável
+# (docs/processo/guard-rails.md).
+#
+# As conferências são as mesmas dos ganchos (tools/ganchos.py): o ruff, as
+# verificações e a mensagem de cada commit (verificação `commits`, no PR). As
+# conferências básicas de formato (espaço no fim da linha, fim de arquivo, sintaxe
+# de YAML, de TOML e de JSON, marca de conflito de merge e arquivo grande) são a
+# verificação `formato`, que roda com as outras.
 #
 # Cada ação de terceiros é fixada pelo hash do commit, com a versão no comentário.
 
@@ -112,7 +117,14 @@ jobs:
 
       - name: Rodar as verificações de processo só com o Python
         if: ${{ !cancelled() }}
-        run: python3 tools/verificar.py --so adrs,sessoes,indices,skills,links,estrutura,instrucoes
+        run: python3 tools/verificar.py --so adrs,sessoes,indices,skills,links,estrutura,instrucoes,formato
+
+      # Os ganchos do git não precisam de rede, do uv nem de pacote instalado.
+      - name: Instalar os ganchos do git só com o Python
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/ganchos.py instalar
+          python3 tools/ganchos.py instalar --conferir
 
       # Depois, com venv e pip, a partir do arquivo de requisitos gerado do uv.lock.
       - name: Criar o ambiente com venv e pip

@@ -203,20 +203,33 @@ def hoje() -> datetime.date:
 # --------------------------------------------------------------------------
 
 
+SEM_GIT_PROBLEMA = "o git não está instalado ou não está no PATH"
+SEM_GIT_CONSERTO = "instale o git e rode de novo"
+SEM_GIT = f"{SEM_GIT_PROBLEMA}: instale-o e rode de novo"
+
+
+class GitAusente(ErroDeUso):
+    """O programa `git` não foi achado. Não se confunde com o comando do git que falhou."""
+
+
 def git(*args: str, raiz: Path = RAIZ, conferir: bool = True) -> str:
     """Roda o git na raiz e devolve a saída, sem a quebra de linha final.
 
-    Com `conferir`, um código de saída diferente de zero vira ErroDeUso.
+    Com `conferir`, um código de saída diferente de zero vira ErroDeUso. Sem o
+    git instalado, levanta GitAusente (que é um ErroDeUso) nos dois casos.
     """
-    resultado = subprocess.run(
-        ["git", *args],
-        cwd=raiz,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
+    try:
+        resultado = subprocess.run(
+            ["git", *args],
+            cwd=raiz,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except FileNotFoundError as erro:
+        raise GitAusente(SEM_GIT) from erro
     if conferir and resultado.returncode != 0:
         comando = " ".join(["git", *args])
         detalhe = resultado.stderr.strip() or resultado.stdout.strip()
@@ -224,14 +237,32 @@ def git(*args: str, raiz: Path = RAIZ, conferir: bool = True) -> str:
     return resultado.stdout.rstrip("\n")
 
 
+def base_existe(base: str, raiz: Path = RAIZ) -> bool:
+    """Diz se `base` é um commit deste repositório. Sem o git instalado, levanta GitAusente.
+
+    O `--end-of-options` impede que a base com cara de opção vire opção do git.
+    """
+    try:
+        git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}", raiz=raiz)
+    except GitAusente:
+        raise
+    except ErroDeUso:
+        return False
+    return True
+
+
 def eh_repositorio_git(raiz: Path = RAIZ) -> bool:
-    resultado = subprocess.run(
-        ["git", "rev-parse", "--is-inside-work-tree"],
-        cwd=raiz,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    """Diz se a pasta está num repositório git. Sem o git instalado, não está."""
+    try:
+        resultado = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=raiz,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return False
     return resultado.returncode == 0 and resultado.stdout.strip() == "true"
 
 
@@ -283,9 +314,14 @@ def arquivos_do_repositorio(raiz: Path = RAIZ) -> list[Path]:
 
 
 def ler_texto(caminho: Path) -> str | None:
-    """Conteúdo do arquivo em UTF-8, ou None se ele não for texto."""
+    """Conteúdo do arquivo em UTF-8, ou None se ele não for texto.
+
+    A marca de ordem dos bytes (BOM) que alguns editores gravam no começo do
+    arquivo sai: com ela, a primeira linha parece certa a quem olha e não casa
+    com formato nenhum.
+    """
     try:
-        return caminho.read_bytes().decode("utf-8")
+        return caminho.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError:
         return None
 
@@ -352,26 +388,101 @@ def ler_yaml(bruto: str) -> dict[str, object] | None:
         return yaml_simples(bruto)
     try:
         dados = yaml.safe_load(bruto)
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):
+        # ValueError: o valor com forma de data que não é data ("2026-02-30").
         return None
     return dados if isinstance(dados, dict) else None
 
 
-_RE_CHAVE_YAML = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_-]*):(?:\s+(.*))?$")
+# A chave, espaços (não tabulação), os dois-pontos e, depois de um espaço, o valor.
+_RE_CHAVE_YAML = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_-]*) *:(?: +(.*))?$")
+
+# O que `_escalar_yaml` devolve quando a linha não é YAML que o leitor simples leia.
+_INVALIDO = object()
+
+# Valores sem aspas que o YAML não lê como texto, como o PyYAML os resolve.
+_YAML_VERDADEIRO = frozenset({"yes", "Yes", "YES", "true", "True", "TRUE", "on", "On", "ON"})
+_YAML_FALSO = frozenset({"no", "No", "NO", "false", "False", "FALSE", "off", "Off", "OFF"})
+_YAML_NULO = frozenset({"~", "null", "Null", "NULL"})
+_RE_YAML_INTEIRO = re.compile(r"^[-+]?(?:0b[01_]+|0x[0-9a-fA-F_]+|0[0-7_]+|0|[1-9][0-9_]*)$")
+_RE_YAML_DECIMAL = re.compile(
+    r"^(?:[-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?|\.[0-9_]+(?:[eE][-+][0-9]+)?"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"
+)
+_RE_YAML_DATA = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+# Data com hora e número em base sessenta: o PyYAML lê, e o leitor simples recusa.
+_RE_YAML_FORA = re.compile(
+    r"^(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}.*"
+    r"|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?)$"
+)
 
 
-def _escalar_yaml(valor: str) -> str | None:
-    """Valor de uma linha `chave: valor`. None se a linha não for YAML válido."""
-    valor = valor.strip()
-    if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
-        miolo = valor[1:-1]
-        return miolo.replace("''", "'") if valor[0] == "'" else miolo.replace('\\"', '"')
-    if valor[:1] in ("[", "{", "&", "*", "!", "%", "@", "`", '"', "'"):
-        return None  # sequências, mapas em linha, âncoras e aspas abertas: fora do leitor simples
-    valor = re.sub(r"\s+#.*$", "", valor)
-    if ": " in valor or valor.endswith(":"):
-        return None  # ": " num valor sem aspas é erro de YAML: o PyYAML também recusa
+def _valor_sem_aspas(valor: str) -> object:
+    """O valor de um texto sem aspas, com os tipos que o PyYAML daria."""
+    if valor in _YAML_VERDADEIRO or valor in _YAML_FALSO:
+        return valor in _YAML_VERDADEIRO
+    if valor in _YAML_NULO:
+        return None
+    if _RE_YAML_FORA.match(valor):
+        return _INVALIDO
+    try:
+        if _RE_YAML_INTEIRO.match(valor):
+            numero = valor.replace("_", "").lstrip("+-")
+            sinal = -1 if valor.startswith("-") else 1
+            if numero[:2] in ("0b", "0x"):
+                return sinal * int(numero[2:], 2 if numero[1] == "b" else 16)
+            return sinal * int(numero, 8 if len(numero) > 1 and numero[0] == "0" else 10)
+        if _RE_YAML_DECIMAL.match(valor):
+            return float(
+                valor.replace("_", "").lower().replace(".inf", "inf").replace(".nan", "nan")
+            )
+        if _RE_YAML_DATA.match(valor):
+            return datetime.date.fromisoformat(valor)
+    except ValueError:
+        return _INVALIDO
     return valor
+
+
+def _escalar_yaml(valor: str) -> object:
+    """Valor de uma linha `chave: valor`. `_INVALIDO` se a linha não for YAML que se leia.
+
+    A tabulação só passa dentro das aspas e do comentário, como no PyYAML: por isso o
+    valor chega aqui sem que ninguém a tenha tirado.
+    """
+    valor = valor.strip(" ")
+    if valor[:1] in ('"', "'"):
+        aspa = valor[0]
+        # O fim das aspas: nas duplas, a barra protege o caractere seguinte; nas simples,
+        # duas aspas seguidas são uma aspa do texto.
+        padrao = r'"((?:[^"\\]|\\.)*)"' if aspa == '"' else r"'((?:[^']|'')*)'"
+        achou = re.match(padrao, valor)
+        if not achou or not re.fullmatch(r"(?: +#.*)?", valor[achou.end() :]):
+            return _INVALIDO  # aspas que não fecham, ou texto depois delas
+        miolo = achou.group(1)
+        return miolo.replace("''", "'") if aspa == "'" else miolo.replace('\\"', '"')
+    if valor[:1] in ("[", "{", "]", "}", ",", "&", "*", "!", "%", "@", "`", ">", "|"):
+        # Sequências, mapas em linha (e os sinais que os fecham), âncoras e sinal de bloco
+        # colado ao texto: fora do leitor simples.
+        return _INVALIDO
+    valor = re.sub(r" +#.*$", "", valor)
+    if "\t" in valor:
+        return _INVALIDO  # tabulação fora das aspas e do comentário
+    if valor in ("-", "?", "=", "<<") or valor.startswith(("- ", "? ")):
+        return _INVALIDO  # item de lista, chave complexa ou sinal reservado no lugar do valor
+    if ": " in valor or valor.endswith(":"):
+        return _INVALIDO  # ": " num valor sem aspas é erro de YAML: o PyYAML também recusa
+    return _valor_sem_aspas(valor)
+
+
+def _valor_bruto_yaml(achou: re.Match[str]) -> tuple[str, bool]:
+    """O valor de uma linha de chave, sem tirar a tabulação, e se a linha traz comentário.
+
+    O valor que é só um comentário (`chave: # a fazer`) é vazio.
+    """
+    valor = (achou.group(2) or "").strip(" ")
+    if valor.startswith("#"):
+        return "", True
+    return valor, re.search(r" #", valor) is not None
 
 
 def yaml_simples(bruto: str) -> dict[str, object] | None:
@@ -383,57 +494,85 @@ def yaml_simples(bruto: str) -> dict[str, object] | None:
     mesmo jeito que um YAML inválido.
     """
     dados: dict[str, object] = {}
-    linhas = bruto.split("\n")
+    linhas = bruto.replace("\r\n", "\n").split("\n")
     indice = 0
     while indice < len(linhas):
         linha = linhas[indice]
         indice += 1
-        if not linha.strip() or linha.lstrip().startswith("#"):
+        if not linha.strip(" "):
+            continue
+        if linha[0] == "#":
             continue
         if linha[0] in " \t":
+            if linha.lstrip(" ").startswith("#"):
+                continue  # comentário recuado só com espaços
             return None  # linha recuada sem chave que a abra
-        achou = _RE_CHAVE_YAML.match(linha.rstrip())
+        achou = _RE_CHAVE_YAML.match(linha.rstrip(" "))
         if not achou:
             return None
-        chave, valor = achou.group(1), (achou.group(2) or "").strip()
+        chave = achou.group(1)
+        valor, com_comentario = _valor_bruto_yaml(achou)
         # As linhas recuadas que vêm a seguir pertencem a esta chave.
         bloco: list[str] = []
-        while indice < len(linhas) and (not linhas[indice].strip() or linhas[indice][0] in " \t"):
+        while indice < len(linhas) and (
+            not linhas[indice].strip(" ") or linhas[indice][0] in " \t"
+        ):
             bloco.append(linhas[indice])
             indice += 1
-        while bloco and not bloco[-1].strip():
+        # O bloco que vai até o fim do texto, sem quebra de linha depois dele, não ganha uma.
+        com_quebra_no_fim = indice < len(linhas)
+        while bloco and not bloco[-1].strip(" "):
             bloco.pop()
-        if re.fullmatch(r"[>|][+-]?", valor):
-            recuo = min((len(x) - len(x.lstrip()) for x in bloco if x.strip()), default=0)
-            partes = [x[recuo:] if x.strip() else "" for x in bloco]
+            com_quebra_no_fim = True
+        if any(x[0] == "\t" for x in bloco if x):
+            return None  # tabulação no começo da linha recuada
+        if re.fullmatch(r"[>|][+-]?(?: +#.*)?", valor):
+            # No texto em bloco, a tabulação depois do recuo é parte do texto.
+            valor = valor.split()[0]
+            recuo = min((len(x) - len(x.lstrip(" ")) for x in bloco if x.strip(" ")), default=0)
+            partes = [x[recuo:] if x.strip(" ") else "" for x in bloco]
             if valor[0] == "|":
                 texto_do_bloco = "\n".join(partes)
             else:
                 paragrafos = "\n".join(partes).split("\n\n")
                 texto_do_bloco = "\n".join(" ".join(p.split("\n")) for p in paragrafos)
-            dados[chave] = texto_do_bloco if valor.endswith("-") else texto_do_bloco + "\n"
+            if not valor.endswith("-") and com_quebra_no_fim and bloco:
+                texto_do_bloco += "\n"
+            dados[chave] = texto_do_bloco
         elif not valor and bloco:
             aninhado: dict[str, object] = {}
-            recuos = {len(x) - len(x.lstrip()) for x in bloco if x.strip()}
+            recuos = {len(x) - len(x.lstrip(" ")) for x in bloco if x.strip(" ")}
             if len(recuos) > 1:
                 return None  # mapa de dois níveis: fora do leitor simples
             for sub in bloco:
-                if not sub.strip() or sub.lstrip().startswith("#"):
+                if not sub.strip(" ") or sub.lstrip(" ").startswith("#"):
                     continue
-                achou_sub = _RE_CHAVE_YAML.match(sub.strip())
-                valor_sub = _escalar_yaml(achou_sub.group(2) or "") if achou_sub else None
-                if valor_sub is None:
+                achou_sub = _RE_CHAVE_YAML.match(sub.strip(" "))
+                if not achou_sub:
+                    return None
+                texto_sub, _ = _valor_bruto_yaml(achou_sub)
+                valor_sub = _escalar_yaml(texto_sub) if texto_sub else None
+                if valor_sub is _INVALIDO:
                     return None
                 aninhado[achou_sub.group(1)] = valor_sub
             dados[chave] = aninhado
         else:
-            continuacao = [x.strip() for x in bloco if x.strip()]
-            inteiro = " ".join([valor, *continuacao]) if continuacao else valor
-            escalar = _escalar_yaml(inteiro) if inteiro else ""
-            if escalar is None:
+            continuacao = [x.strip(" ") for x in bloco if x.strip(" ")]
+            if continuacao and (com_comentario or any("\t" in x for x in continuacao)):
+                # O comentário fecha o valor, e a tabulação na continuação fica de fora do
+                # leitor simples mesmo dentro das aspas.
                 return None
-            dados[chave] = escalar if inteiro else None
+            inteiro = " ".join([valor, *continuacao]) if continuacao else valor
+            escalar = _escalar_yaml(inteiro) if inteiro else None
+            if escalar is _INVALIDO:
+                return None
+            dados[chave] = escalar
     return dados or None
+
+
+# --------------------------------------------------------------------------
+# Markdown
+# --------------------------------------------------------------------------
 
 
 _RE_CERCA = re.compile(r"^\s{0,3}(```+|~~~+)")

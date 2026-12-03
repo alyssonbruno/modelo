@@ -34,10 +34,14 @@ from tools.comum import (
     RE_CAMPO,
     RE_STATUS_REVOGADA,
     REPROVOU,
+    SEM_GIT_CONSERTO,
+    SEM_GIT_PROBLEMA,
     STATUS_ACEITA,
     Achado,
     Contexto,
     ErroDeUso,
+    GitAusente,
+    base_existe,
     campos,
     git,
 )
@@ -73,8 +77,12 @@ def _achado(nivel: str, arquivo: str, mensagem: str, conserto: str, linha: int |
 
 
 def _linhas(texto: str) -> list[str]:
-    """As linhas do texto, sem contar o fim de linha de cada sistema nem o do arquivo."""
-    return texto.replace("\r\n", "\n").rstrip("\n").split("\n")
+    """As linhas do texto, sem contar o fim de linha de cada sistema nem o do arquivo.
+
+    A marca de ordem dos bytes do começo também não conta: `Contexto.texto` a tira, e o
+    texto que vem do git a traz.
+    """
+    return texto.removeprefix("\ufeff").replace("\r\n", "\n").rstrip("\n").split("\n")
 
 
 def _sem_status(texto: str) -> tuple[list[str], int | None]:
@@ -112,8 +120,10 @@ def verificar(ctx: Contexto) -> list[Achado]:
             )
         ]
     try:
-        git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", raiz=ctx.raiz)
-    except ErroDeUso:
+        existe = base_existe(base, ctx.raiz)
+    except GitAusente:
+        return [_achado(REPROVOU, "", SEM_GIT_PROBLEMA, SEM_GIT_CONSERTO)]
+    if not existe:
         return [
             _achado(
                 REPROVOU,

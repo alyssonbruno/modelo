@@ -88,7 +88,8 @@ def _destino(raiz: Path, informado: str, opcao: str) -> Path:
             f"{opcao} {informado}: o caminho fica fora do repositório ({raiz}). "
             "Informe um caminho relativo à raiz, sem sair dela."
         )
-    if destino.relative_to(raiz).parts[0] == ".git":
+    # Sem diferenciar maiúsculas: em alguns sistemas de arquivos, `.GIT` é a mesma pasta.
+    if destino.relative_to(raiz).parts[0].casefold() == ".git":
         raise ErroDeUso(f"{opcao} {informado}: a pasta .git é do git. Escolha outro caminho.")
     for pai in destino.parents:
         if pai == raiz:

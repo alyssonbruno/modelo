@@ -1,26 +1,31 @@
 """Segredos fora do repositório: chaves privadas, valores com cara de senha e arquivos .env.
 
-O que confere: as credenciais que o varredor tools/dados_sensiveis.py acha em
-cada arquivo do repositório:
+O que confere: as credenciais do nível "achado" que o varredor
+tools/dados_sensiveis.py acha em cada arquivo do repositório. São, entre
+outras:
 
 - cabeçalho de chave privada (`-----BEGIN ... PRIVATE KEY-----`);
-- valor entre aspas atribuído a um nome que contém `senha`, `password`,
-  `token`, `secret`, `segredo` ou `api_key`, quando o valor parece segredo;
+- valor atribuído a um nome de credencial (`senha`, `password`, `token`,
+  `secret`, `segredo`, `api_key`...), quando o valor parece segredo;
 - arquivo `.env` ou `.env.<algo>` no repositório. O `.env.example` pode: ele
   leva só nomes e valores fictícios.
 
-A regra de detecção mora no varredor (o que é "valor que parece segredo" está
-em `parece_segredo`, lá), e aqui se decide o que reprova: os três reprovam.
+A regra de detecção mora no varredor, e a lista inteira dos formatos está na
+docstring dele. Aqui se decide o que reprova: toda credencial do nível achado.
+Os indícios do varredor, que pedem o julgamento de uma pessoa, não reprovam.
 
-É cinto de segurança, não varredor completo. Pega o descuido mais comum e
-deixa passar o segredo sem aspas, o que só tem letras e o que está em formato
-que o varredor não lê. O que protege de verdade é não gravar segredo em
-arquivo: a regra está em docs/processo/guard-rails.md. O achado nunca mostra o
-valor.
+É cinto de segurança, não varredor completo: deixa passar o segredo sem formato
+conhecido e o que está em arquivo que o varredor não lê. O que protege de
+verdade é não gravar segredo em arquivo: a regra está em
+docs/processo/guard-rails.md. O achado nunca mostra o valor.
 
-Ficam de fora os arquivos da lista `FORA_DA_CONFERENCIA`, do varredor. A pasta
-com um arquivo `.ponte` é lida como as outras: a marca de cópia vale para as
-verificações de formato, e aqui ela esconderia um segredo.
+Esta verificação lê os arquivos como estão agora. O segredo gravado num commit
+e apagado no seguinte é assunto da verificação `historico`.
+
+Fica de fora o que está em `FORA_DA_CONFERENCIA`, no varredor: a lista de
+exceções da verificação `privacidade`, em que as chaves repetem os trechos
+aceitos. A pasta com um arquivo `.ponte` é lida como as outras: a marca de
+cópia vale para as verificações de formato, e aqui ela esconderia um segredo.
 
 Exceções em tools/excecoes/segredos.txt, com a chave `arquivo:linha` (para um
 arquivo `.env`, só o caminho dele).

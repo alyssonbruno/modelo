@@ -10,9 +10,9 @@
 # `uv`), regenere os arquivos de requisitos (docs/processo/contornos.md) e rode os
 # testes. O PR automático se fecha sozinho quando a versão nova chega ao ramo principal.
 #
-# O que este arquivo não atualiza: as revisões do .pre-commit-config.yaml (use
-# `uv run pre-commit autoupdate --freeze`) e a versão do uv em
-# .github/workflows/verificar.yml (`UV_VERSAO`).
+# O que este arquivo não atualiza: a versão do uv em .github/workflows/verificar.yml
+# (`UV_VERSAO`). Os ganchos do git são do próprio repositório (tools/ganchos.py) e
+# não têm versão de terceiros a atualizar.
 
 version: 2
 updates:

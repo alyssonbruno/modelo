@@ -12,28 +12,96 @@ parte do valor encontrado é impressa, nem mascarada. Para um agente, ler um
 arquivo já é enviá-lo ao serviço de IA: por isso o varredor roda antes da
 leitura. Não altera nenhum arquivo e não usa a rede.
 
-Níveis: "achado" é o formato que se confere; "indício" é o que pede o
-julgamento de uma pessoa. Categorias:
+Níveis: "achado" é o formato que se confere, com pouca chance de engano;
+"indício" é o que pede o julgamento de uma pessoa. Categorias:
 
-    credencial     achado   chave privada; senha, token ou chave com valor longo; arquivo .env
+    credencial     achado   chave privada; senha, token ou chave com valor longo,
+                            com ou sem aspas; token ou senha em cabeçalho de
+                            autorização; token assinado (JWT); endereço com usuário
+                            e senha; arquivo .env
+    credencial     indício  possível senha, token ou chave; palavra longa com cara
+                            de token; endereço com usuário e senha curta; arquivo
+                            com nome de segredo
     identificador  achado   e-mail fora dos domínios de exemplo; CPF; cartão de pagamento
-    identificador  indício  telefone celular; data de nascimento e CEP, quando rotulados
-    sensivel       indício  termo de tools/termos-sensiveis.txt; código de doença rotulado
+    identificador  indício  possível CPF; telefone celular; data de nascimento e CEP,
+                            quando rotulados
+    sensível       indício  termo de tools/termos-sensiveis.txt; código de doença rotulado
     menor          indício  termo que indica criança ou adolescente
     sigilo         indício  marca de sigilo
 
 O termo sensível vira achado quando o mesmo arquivo traz um identificador do
 nível achado: é dado sensível vinculado a uma pessoa. "Rotulado" quer dizer que
 a linha, ou a primeira linha do texto (o cabeçalho de uma tabela), nomeia o
-dado: "CPF", "cartão", "nascimento", "CEP".
+dado: "cartão", "nascimento", "CEP", "senha".
+
+Credencial. O varredor reconhece estes formatos:
+
+- a atribuição a um nome que contém senha, password, passwd, passphrase, token,
+  secret, segredo ou api_key, ou que tem "pass" ou "pwd" como palavra de um nome
+  composto ("DB_PASS"): `nome = "valor"`, `"nome": "valor"`, `nome: valor`,
+  `NOME=valor`, `export NOME=valor`, `?nome=valor` e `<nome>valor</nome>`.
+  Entre aspas, é achado o valor de 12 caracteres ou mais, com letras e dígitos,
+  que não é exemplo óbvio nem referência a outro lugar ("${NOME}"). Sem aspas,
+  o que vem depois do sinal pode ser código, e por isso o achado pede mais: os
+  dígitos no meio das letras, como no valor que uma máquina sorteia. O valor de
+  8 a 11 caracteres e o valor sem aspas com cara de nome ("minha_frase_123")
+  ficam como indício, quando o nome é de senha ou o valor mistura minúscula,
+  maiúscula e dígito;
+- o cabeçalho de autorização: "Bearer" e o token, e `Authorization: Basic` com o
+  usuário e a senha codificados;
+- o token assinado (JWT), solto no texto;
+- o endereço `esquema://usuario:senha@servidor`;
+- como indício, a palavra de 24 caracteres ou mais com minúscula, maiúscula e
+  dígitos no meio, e a palavra com cara de senha na linha que fala de senha ou
+  sob um cabeçalho que fala de senha;
+- pelo nome do arquivo: `.env`, `.env.<algo>` e todo nome terminado em `.env`
+  são achado (menos o `.env.example`); os nomes de NOMES_DE_SEGREDO (`.netrc`,
+  `.npmrc`, `credentials*`, `secrets*`, `senhas*` e outros) são indício.
+
+CPF. Com a pontuação inteira (ddd.ddd.ddd-dd) e os dois dígitos verificadores
+certos, é achado em qualquer lugar. Sem a pontuação, com espaços ou com barra,
+é achado quando "CPF" aparece em qualquer linha da mesma parte do arquivo (o
+texto inteiro, a página do PDF, a folha da planilha) e indício ("possível CPF")
+quando não aparece. Na parte que fala de CPF valem também nove ou dez dígitos:
+a planilha que guarda o CPF como número come os zeros da frente.
+
+O que continua passando, sem ocorrência nenhuma:
+
+- nome próprio, endereço e o relato que identifica alguém pelo contexto;
+- documentos que não são o CPF: RG, CNH, passaporte, CNPJ, título de eleitor,
+  conta de banco; o telefone fixo; o celular escrito com os onze dígitos colados;
+- o CPF de menos de onze dígitos fora de uma parte que fale de CPF, e o número
+  digitado errado, que não fecha a conta dos dígitos verificadores;
+- senha só de letras ou só de dígitos, senha de menos de 8 caracteres e senha
+  com espaços, em qualquer formato;
+- senha, token ou chave sob um nome fora da lista ("chave", "auth", "key",
+  "pin", "cookie"), e "pass" ou "pwd" quando são o nome inteiro;
+- o valor que traz uma marca de exemplo ("test", "example", "fake", "xxxx" e
+  as outras de MARCAS_DE_EXEMPLO), mesmo que seja de verdade;
+- o valor sem aspas que começa por "/", "./" ou "~": é lido como caminho de
+  arquivo. O que tem parêntese, colchete, chave, "<" ou ">" (lido como código)
+  e o que começa por sinal de comparação ou de comentário, por data ou por
+  número de versão não são achado: só saem, como indício, se a palavra tiver
+  cara de senha ou de token;
+- a senha em texto corrido ou em tabela, longe da palavra "senha": só valem a
+  linha e a primeira linha do texto. E, mesmo perto, só é indício a palavra que
+  mistura minúscula, maiúscula e dígito e que tem os dígitos no meio das letras
+  ou um sinal como "@" ("A senha é Brasil2024" passa; "Brasil@2024" é indício);
+- o token solto de menos de 24 caracteres, o que só tem minúsculas e dígitos
+  (hexadecimal) ou só maiúsculas e dígitos, o que vem depois do nome de uma soma
+  de conferência ("sha256=") e o que está numa sequência de mais de 512
+  caracteres (é lida como arquivo embutido);
+- o que está codificado, compactado ou cifrado, e o que está em imagem.
 
 Lê texto, documentos de escritório em pacote compactado (.docx, .xlsx, .pptx,
 .odt, .ods, .odp) e, com o pypdf instalado, PDF. Em PDF, a página vem no lugar
 da linha. Em documento de escritório, vêm a parte interna e a linha do texto
-tirado dela. O que o varredor não lê sai como "não lido", com o motivo: imagem
-e outro binário, PDF digitalizado, as páginas sem texto de um PDF e as imagens
-de dentro de um documento. A imagem posta numa página de PDF que tem texto ele
-não percebe.
+tirado dela: são lidas as partes em XML, em HTML e em texto. O que o varredor
+não lê sai como "não lido", com o motivo: imagem e outro binário, texto em
+UTF-16 ou UTF-32 sem a marca de ordem dos bytes, PDF digitalizado ou com senha,
+as páginas sem texto de um PDF e, de dentro de um documento, as imagens, os
+objetos embutidos e as outras partes que ele não lê (um vídeo, uma macro). A
+imagem posta numa página de PDF que tem texto ele não percebe.
 
 O varredor ajuda, mas não substitui a leitura da pessoa. Ele não vê nomes
 próprios, não entende o contexto e erra para os dois lados: acusa texto que só
@@ -68,10 +136,11 @@ import unicodedata
 import zipfile
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
@@ -101,13 +170,13 @@ NAO_LIDO = "não lido"
 
 CREDENCIAL = "credencial"
 IDENTIFICADOR = "identificador"
-SENSIVEL = "sensivel"
+SENSIVEL = "sensível"
 MENOR = "menor"
 SIGILO = "sigilo"
 
 TIPO_CHAVE_PRIVADA = "cabeçalho de chave privada"
 TIPO_VALOR_LONGO = "senha, token ou chave com valor longo"
-TIPO_AUTORIZACAO = "token em cabeçalho de autorização"
+TIPO_AUTORIZACAO = "token ou senha em cabeçalho de autorização"
 TIPO_TOKEN_ASSINADO = "token assinado (JWT)"
 # Achado quando a senha tem cara de segredo; indício quando é curta ou só tem letras.
 TIPO_ENDERECO_COM_SENHA = "endereço com usuário e senha"
@@ -146,6 +215,21 @@ CATEGORIAS_DE_TERMOS = {
 
 # Abaixo disto o valor é curto demais para ser chave ou token de serviço.
 TAMANHO_MINIMO = 12
+# Daqui até TAMANHO_MINIMO, o valor é curto demais para ser achado e fica como indício.
+# Vale também como o mínimo da senha achada num endereço, em que o formato não deixa dúvida.
+TAMANHO_CURTO = 8
+# Tamanho mínimo do token que vem depois de "Bearer" sem o nome do cabeçalho antes.
+TAMANHO_DO_TOKEN = 20
+# Tamanho mínimo da palavra solta, sem nome por perto, que vira indício de token.
+TAMANHO_DA_PALAVRA_LONGA = 24
+# Com menos trocas entre letra e dígito que isto, o valor parece um nome com versão
+# ("servico_v2", "certificado-2024"), e não um valor sorteado por uma máquina.
+TROCAS_DE_VALOR_SORTEADO = 3
+# Sinais que, numa palavra solta, dão a ela cara de senha escolhida por uma pessoa.
+SINAIS_DE_SENHA = "!@#$%&*?^"
+# Acima disto, a sequência de letras e dígitos é um arquivo embutido no texto (uma imagem,
+# uma fonte), e não um token: as palavras longas de dentro dela não viram indício.
+SEQUENCIA_MAXIMA = 512
 # Pedaços que denunciam um valor de exemplo (comparados em minúsculas).
 MARCAS_DE_EXEMPLO = (
     "exemplo",
@@ -173,6 +257,28 @@ VARIEDADE_MINIMA = 4
 
 ARQUIVO_DE_AMBIENTE = ".env"
 ARQUIVO_DE_AMBIENTE_DE_EXEMPLO = ".env.example"
+# Nomes de arquivo que costumam guardar credencial: viram indício pelo nome. São padrões do
+# `fnmatch`, comparados com o nome em minúsculas. Os de configuração são os que os programas
+# de linha de comando leem na pasta da pessoa.
+NOMES_DE_SEGREDO = (
+    ".envrc",
+    ".netrc",
+    "_netrc",
+    ".npmrc",
+    ".pypirc",
+    ".pgpass",
+    ".htpasswd",
+    ".git-credentials",
+    "credentials*",
+    "credenciais*",
+    "secrets*",
+    "senhas*",
+    "passwords*",
+)
+# Senhas que só enfeitam o exemplo de um endereço ("https://usuario:senha@servidor").
+SENHAS_DE_ENFEITE = frozenset(
+    {"senha", "password", "passwd", "pass", "pwd", "secret", "segredo", "token", "chave", "key"}
+)
 
 # Documentos de escritório que são um pacote compactado de arquivos XML.
 DOCUMENTOS_DE_ESCRITORIO = (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp")
@@ -187,6 +293,26 @@ PASTAS_IGNORADAS = (".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cach
 LINHAS_POR_TIPO = 5
 # Quantos números de página a mensagem lista antes de cortar.
 NUMEROS_NA_MENSAGEM = 20
+# Partes de um documento de escritório que o varredor lê. As de marcas (XML e HTML) têm as
+# marcas tiradas. As de texto são lidas como estão, e as de ligações (`.rels`) também: nelas
+# o endereço do link está num atributo. O trecho importado de outro arquivo
+# (`word/afchunk.*`) vem numa destas.
+PARTES_DE_PAGINA = (".htm", ".html", ".xhtml", ".mht", ".mhtml")
+PARTES_COM_MARCAS = (".xml", ".vml", ".rdf", *PARTES_DE_PAGINA)
+PARTES_DE_TEXTO = (".rels", ".txt", ".json", ".csv", ".rtf", ".md")
+# Partes que os programas de escritório gravam e que não trazem conteúdo do documento: o tipo
+# do pacote, a memória da diagramação, as definições da impressora e as fontes. São padrões
+# do `fnmatch` para o nome da parte, sem a pasta, em minúsculas. Toda outra parte que o
+# varredor não lê deixa o documento como lido só em parte.
+PARTES_SEM_CONTEUDO = (
+    "mimetype",
+    "layout-cache",
+    "printersettings*.bin",
+    "*.odttf",
+    "*.fntdata",
+    "*.ttf",
+    "*.otf",
+)
 # Imagens que um documento de escritório pode trazer dentro: o varredor não as lê.
 IMAGENS = (
     ".png",
@@ -203,16 +329,15 @@ IMAGENS = (
     ".wmf",
     ".ico",
     ".heic",
+    ".svm",
 )
 
-# Arquivos que as verificações do repositório não conferem: as exceções (as chaves repetem
-# os trechos aceitos), a lista de termos e a skill que fala deles. Pedidos pelo nome na
-# linha de comando, eles são varridos como qualquer outro.
-FORA_DA_CONFERENCIA = (
-    f"{PASTA_EXCECOES}/",
-    ARQUIVO_DE_TERMOS,
-    f"{PASTA_SKILLS}/proteger-dados/",
-)
+# Arquivos que as verificações do repositório não conferem. Só entra aqui o arquivo de
+# exceções cuja chave repete o trecho aceito: em privacidade.txt, a chave é `arquivo:trecho`,
+# com o endereço ou o número que pode ficar. O arquivo de exceções dos segredos não entra: a
+# chave dele é `arquivo:linha`, e um valor copiado para lá é erro que a verificação tem de
+# ver. Pedido pelo nome na linha de comando, o arquivo daqui é varrido como qualquer outro.
+FORA_DA_CONFERENCIA = (f"{PASTA_EXCECOES}/privacidade.txt",)
 # Gerados a partir das dependências: trazem só nomes de pacotes, e nenhum identificador.
 ARQUIVOS_GERADOS = ("uv.lock", "requirements*.txt")
 
@@ -222,25 +347,99 @@ FORMATO_NAO_LIDO = "formato que o varredor não lê"
 # Expressões dos formatos
 # --------------------------------------------------------------------------
 
+
+def _ou_mais(minimo: int) -> str:
+    """Quantificador de expressão regular: `minimo` ou mais, lidos de uma vez só."""
+    return "{" + str(minimo) + ",}+"
+
+
 _RE_CHAVE_PRIVADA = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
 
+# Pedaço que faz de um nome um nome de credencial. "pass" e "pwd" só valem como palavra de um
+# nome composto ("DB_PASS", "--pass"): sozinhos são a pasta atual do terminal e o resultado de
+# um teste, e dentro de outra palavra ("passo", "bypass") não querem dizer senha.
+_NOME_DE_CREDENCIAL = (
+    r"(?:senha|password|passwd|passphrase|token|secret|segredo|api[_-]?key"
+    r"|(?<=[_-])(?:pass|pwd)(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:pass|pwd)(?=[_-]))"
+)
+# O nome que é de senha: nele, o valor que uma pessoa escolhe (palavras e um número) conta.
+_RE_NOME_DE_SENHA = re.compile(
+    r"senha|passw|passphrase|(?<![A-Za-z0-9])(?:pass|pwd)(?![A-Za-z0-9])", re.IGNORECASE
+)
 # nome = "valor", nome: "valor", "nome": "valor", ["nome"] = "valor" e nome: tipo = "valor",
-# tudo na mesma linha. O nome começa em início de palavra e é lido de uma vez só (`++`), para
-# a busca seguir linear num arquivo de uma linha só, como os gerados e os minificados.
+# tudo na mesma linha, e as mesmas formas com o valor sem aspas (`NOME=valor`, `nome: valor`,
+# `export NOME=valor`, `?nome=valor`). O nome começa em início de palavra e é lido de uma vez
+# só (`++`), para a busca seguir linear num arquivo de uma linha só, como os gerados e os
+# minificados. Sem aspas, o valor vai até o espaço e não começa por sinal de comparação
+# ("=="), de comentário ("#") nem de marca ("<").
 _RE_ATRIBUICAO = re.compile(
     r"""
     (?<![A-Za-z0-9_-])
-    (?= [A-Za-z0-9_-]*? (?:senha|password|passwd|token|secret|segredo|api[_-]?key) )
+    (?= [A-Za-z0-9_-]*? """
+    + _NOME_DE_CREDENCIAL
+    + r""" )
     (?P<nome> [A-Za-z0-9_-]++ )
     ["']? [ \t]* (?: \] [ \t]* )?
     (?: : [ \t]* [A-Za-z_][A-Za-z0-9_.\[\]|, ]* = | [:=] )
     [ \t]*
-    (?P<aspa>["']) (?P<valor> [^"'\s]++ ) (?P=aspa)
+    (?: (?P<aspa>["']) (?P<valor> [^"'\s]++ ) (?P=aspa)
+      | (?P<solto> [^\s"'`=<>~!&|\#] [^\s"'`]*+ )
+    )
     """,
     re.IGNORECASE | re.VERBOSE,
 )
+# <nome>valor</nome>, em arquivo de configuração escrito em XML.
+_RE_ELEMENTO = re.compile(
+    r"<(?=[A-Za-z0-9_.:-]*?"
+    + _NOME_DE_CREDENCIAL
+    + r")(?P<nome>[A-Za-z0-9_.:-]++)>[ \t]*(?P<valor>[^<>\s]++)[ \t]*</",
+    re.IGNORECASE,
+)
+# O cabeçalho `Authorization` de um pedido: "Bearer" e o token, com ou sem o nome do
+# cabeçalho antes, e "Basic" com o usuário e a senha codificados, só depois do nome dele
+# ("basic" solto é palavra comum).
+_RE_AUTORIZACAO = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:bearer[ \t]++(?P<portador>[A-Za-z0-9._~+/=-]"
+    + _ou_mais(TAMANHO_DO_TOKEN)
+    + r")|authorization[\"']?[ \t]*[:=][ \t]*[\"']?basic[ \t]++(?P<basico>[A-Za-z0-9+/=_-]"
+    + _ou_mais(TAMANHO_MINIMO)
+    + r"))",
+    re.IGNORECASE,
+)
+# esquema://usuario:senha@servidor. A busca parte do "://", e cada pedaço é lido de uma vez.
+_RE_ENDERECO_COM_SENHA = re.compile(
+    r"://(?P<usuario>[A-Za-z0-9._~%+-]*+):(?P<senha>[^\s/@\"'`<>]++)@"
+)
+# Token assinado: três partes separadas por ponto, as duas primeiras começadas por "eyJ", que
+# é como fica o começo de um objeto depois de codificado.
+_RE_TOKEN_ASSINADO = re.compile(
+    r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}+\.eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+"
+)
+# Palavra longa, só de letras, dígitos, "_" e "-": candidata a token solto no texto.
+_RE_PALAVRA_LONGA = re.compile(
+    r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]" + _ou_mais(TAMANHO_DA_PALAVRA_LONGA)
+)
+# O que tem palavra longa e não é token: a soma de conferência, que vem depois do nome do
+# algoritmo ("sha256=", "sha512-", "h1:"), e a sequência comprida demais, que é um arquivo
+# embutido. As duas buscas partem do começo da sequência, para o custo seguir linear.
+_RE_SOMA_DE_CONFERENCIA = re.compile(
+    r"(?<![A-Za-z0-9])(?:sha-?\d{1,3}|md5|h1)[-=:][A-Za-z0-9+/=_-]{16,}+", re.IGNORECASE
+)
+_RE_SEQUENCIA_LONGA = re.compile(
+    r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]" + _ou_mais(SEQUENCIA_MAXIMA + 1)
+)
+# Caminho de código, como `modulo.Classe.funcao`: nomes ligados por ponto.
+_RE_CAMINHO_DE_CODIGO = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
+# Palavra solta, candidata a senha na linha que fala de senha. Os sinais de atribuição
+# separam: o que vem depois de ":" ou "=" já foi conferido como atribuição.
+_RE_PALAVRA_SOLTA = re.compile(r"[^\s\"'`<>()\[\]{},;|=:]" + _ou_mais(TAMANHO_CURTO))
 # Referência a um valor guardado em outro lugar, em vez do valor.
 _RE_REFERENCIA = re.compile(r"^\$|\{[^{}]*\}|<[^<>]*>|%\([^()]*\)|^[A-Za-z][A-Za-z0-9+.-]*://")
+# Sem aspas, o que vem depois do sinal pode não ser um valor: uma chamada ou um índice de
+# código, um caminho de arquivo, uma data ou uma versão.
+_RE_EXPRESSAO = re.compile(r"[()\[\]{}<>]")
+_RE_CAMINHO = re.compile(r"^(?:[/\\~]|\.{1,2}[/\\]|[A-Za-z]:[/\\])|[/\\][^/\\]*\.[A-Za-z0-9]{1,5}$")
+_RE_DATA_OU_VERSAO = re.compile(r"\d{4}-\d{2}-\d{2}|v?\d+(?:\.\d+)+")
 
 # O domínio se acha a partir do "@"; a parte de antes se lê de trás para a frente.
 # Assim uma linha muito longa sem "@" não custa nada.
@@ -250,24 +449,34 @@ _USUARIO_MAX = 64  # tamanho máximo da parte de antes do "@" num endereço
 # "git@servidor" é o usuário de conexão dos serviços de hospedagem: não identifica uma pessoa.
 _USUARIOS_DE_SERVICO = frozenset({"git"})
 
-# Onze dígitos, com ou sem a pontuação do CPF. Sem a pontuação inteira, só vale rotulado.
-_RE_CPF = re.compile(r"(?<![\d.])\d{3}(\.?)\d{3}\1\d{3}(-?)\d{2}(?!\d)")
+# Onze dígitos, com ou sem a pontuação do CPF: os grupos podem vir separados por ponto ou
+# por espaço, e os dois últimos por hífen ou barra, com espaços em volta. Com a pontuação
+# inteira é achado; sem ela, é achado na parte rotulada e indício fora dela.
+_RE_CPF = re.compile(r"(?<![\d.])\d{3}[ .]?\d{3}[ .]?\d{3}[ \t]*[-/]?[ \t]*\d{2}(?!\d)")
+_RE_CPF_PONTUADO = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
+# Nove ou dez dígitos: o CPF que perdeu os zeros da frente ao ser guardado como número numa
+# planilha. Só vale na parte rotulada.
+_RE_CPF_SEM_ZEROS = re.compile(r"(?<![\d.,/-])\d{9,10}(?![\d.,/-])")
 # Dezesseis dígitos em quatro grupos, que não sejam pedaço de uma sequência maior.
 _RE_CARTAO_EM_GRUPOS = re.compile(r"(?<![\d-])(?<!\d )\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?!\1?\d)")
 # De 13 a 19 dígitos, juntos ou em grupos: só vale como cartão quando rotulado.
 _RE_NUMERO_LONGO = re.compile(r"(?<![\d-])(?<!\d )\d(?:[ -]?\d){12,18}(?![ -]?\d)")
-# DDD e nove dígitos começados por 9, com alguma pontuação ou com o código do país.
+# DDD (com ou sem o zero na frente) e nove dígitos começados por 9, que pode vir separado,
+# com alguma pontuação ou com o código do país.
 _RE_CELULAR = re.compile(
-    r"(?<![\d.,/-])(?:\+55[ .-]?)?(?:\([1-9]{2}\)|[1-9]{2})[ .-]?9\d{4}[ .-]?\d{4}(?![.,/-]?\d)"
+    r"(?<![\d.,/-])(?:\+55[ .-]?)?(?:\(0?[1-9]{2}\)|0?[1-9]{2})[ .-]?"
+    r"9[ .-]?\d{4}[ .-]?\d{4}(?![.,/-]?\d)"
 )
 _RE_DATA = re.compile(
     r"(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})(?![\d/.-])"
     r"|(?<!\d)\d{1,2}º?\s+de\s+[A-Za-zçÇ]+\s+de\s+\d{4}(?!\d)"
 )
 _RE_CEP = re.compile(r"(?<![\d.-])(?:\d{5}-?\d{3}|\d{2}\.\d{3}-\d{3})(?![\d-])")
-# "CID" seguido do código: uma letra, dois dígitos e, às vezes, a subcategoria.
+# "CID" seguido do código: uma letra, dois dígitos e, às vezes, a subcategoria. Os espaços
+# são lidos de uma vez só (`*+`): com "CID" e uma linha de espaços, a busca voltava atrás em
+# cada um deles, e o custo era o quadrado do tamanho.
 _RE_CID = re.compile(
-    r"(?<![a-z])cid(?:[- ]?1[01])?\s*[:.-]?\s*[a-z]\d{2}(?:\.\d{1,2})?(?![a-z0-9])"
+    r"(?<![a-z])cid(?:[- ]?1[01])?\s*+(?:[:.-]\s*+)?[a-z]\d{2}(?:\.\d{1,2})?(?![a-z0-9])"
 )
 
 _RE_ROTULO_CPF = re.compile(r"(?<![a-z])cpf(?![a-z])", re.IGNORECASE)
@@ -276,6 +485,11 @@ _RE_ROTULO_NASCIMENTO = re.compile(
     r"(?<![a-z])(?:nasc(?:imento|id[oa]s?|eu)?|dn)(?![a-z0-9])", re.IGNORECASE
 )
 _RE_ROTULO_CEP = re.compile(r"(?<![a-z])cep(?![a-z])", re.IGNORECASE)
+_RE_ROTULO_SENHA = re.compile(
+    r"(?<![a-z])(?:senhas?|passwords?|passwd|passphrase|tokens?|secrets?|segredos?"
+    r"|api[ _-]?keys?|credencia(?:l|is)|credentials?)(?![a-z])",
+    re.IGNORECASE,
+)
 
 _RE_QUEBRA = re.compile(r"\n")
 _RE_PRIMEIRA_LINHA = re.compile(r"\S[^\n]*")
@@ -484,28 +698,135 @@ def ler_as_excecoes(raiz: Path = RAIZ) -> Excecoes:
 # --------------------------------------------------------------------------
 
 
-def parece_segredo(valor: str) -> bool:
-    """Diz se um valor entre aspas tem cara de segredo de verdade.
-
-    Tem de ser longo, misturar letras e dígitos e não ser exemplo óbvio: marca
-    de exemplo, enchimento ou referência a um valor guardado em outro lugar.
-    """
-    if len(valor) < TAMANHO_MINIMO or len(set(valor)) < VARIEDADE_MINIMA:
-        return False
+def _exemplo_ou_referencia(valor: str) -> bool:
+    """Diz se o valor é exemplo óbvio ou aponta um valor guardado em outro lugar."""
     if _RE_REFERENCIA.search(valor):
-        return False
+        return True
     minusculo = valor.lower()
-    if any(marca in minusculo for marca in MARCAS_DE_EXEMPLO):
+    return any(marca in minusculo for marca in MARCAS_DE_EXEMPLO)
+
+
+def parece_segredo(valor: str, minimo: int = TAMANHO_MINIMO) -> bool:
+    """Diz se um valor tem cara de segredo de verdade.
+
+    Tem de ter o tamanho mínimo, misturar letras e dígitos e não ser exemplo
+    óbvio: marca de exemplo, enchimento ou referência a um valor guardado em
+    outro lugar.
+    """
+    if len(valor) < minimo or len(set(valor)) < VARIEDADE_MINIMA:
+        return False
+    if _exemplo_ou_referencia(valor):
         return False
     return any(c.isalpha() for c in valor) and any(c.isdigit() for c in valor)
 
 
+def _trocas(valor: str) -> int:
+    """Quantas vezes o valor passa de letra a dígito, ou de dígito a letra, sem nada no meio."""
+    return sum(
+        1
+        for antes, depois in pairwise(valor)
+        if antes.isalnum() and depois.isalnum() and antes.isdigit() != depois.isdigit()
+    )
+
+
+def _sorteado(valor: str) -> bool:
+    """Diz se os dígitos vêm no meio das letras, como no valor que uma máquina sorteia.
+
+    O nome com versão ("servico_v2", "certificado-tls-2024") tem os dígitos num
+    canto só e fica de fora.
+    """
+    return _trocas(valor) >= TROCAS_DE_VALOR_SORTEADO
+
+
+def _tres_classes(valor: str) -> bool:
+    """Diz se o valor mistura letra minúscula, letra maiúscula e dígito."""
+    return (
+        any(c.islower() for c in valor)
+        and any(c.isupper() for c in valor)
+        and any(c.isdigit() for c in valor)
+    )
+
+
+def _nivel_da_atribuicao(nome: str, valor: str, com_aspas: bool) -> str | None:
+    """Nível do valor atribuído a um nome de credencial: achado, indício ou None.
+
+    Entre aspas, o valor longo com cara de segredo é achado. Sem aspas, o que
+    vem depois do sinal pode ser código, caminho, data ou versão, e nada disso
+    é credencial. O que sobra só é achado quando é longo e sorteado; o nome com
+    versão, que pode ser o de uma variável, não é. Abaixo do achado fica o
+    indício: o valor curto e o valor longo sem cara de sorteado, quando o nome
+    é de senha ou o valor mistura minúscula, maiúscula e dígito.
+    """
+    if com_aspas:
+        if parece_segredo(valor):
+            return ACHADO
+    else:
+        valor = valor.rstrip(",;")
+        if (
+            _RE_EXPRESSAO.search(valor)
+            or _RE_CAMINHO.search(valor)
+            or _RE_DATA_OU_VERSAO.match(valor)
+        ):
+            return None
+        if parece_segredo(valor) and _sorteado(valor):
+            return ACHADO
+    if not parece_segredo(valor, TAMANHO_CURTO):
+        return None
+    if _RE_NOME_DE_SENHA.search(nome) or _tres_classes(valor):
+        return INDICIO
+    return None
+
+
+def _nivel_da_senha_do_endereco(senha: str) -> str | None:
+    """Nível da senha de um endereço `esquema://usuario:senha@servidor`."""
+    if len(senha) < 3 or senha.lower() in SENHAS_DE_ENFEITE or _exemplo_ou_referencia(senha):
+        return None
+    return ACHADO if parece_segredo(senha, TAMANHO_CURTO) else INDICIO
+
+
+def _cara_de_token(palavra: str) -> bool:
+    """Diz se a palavra longa e solta parece um token: três classes de letra e sorteada."""
+    return (
+        _tres_classes(palavra)
+        and _sorteado(palavra)
+        and parece_segredo(palavra, TAMANHO_DA_PALAVRA_LONGA)
+    )
+
+
+def _cara_de_senha(palavra: str) -> bool:
+    """Diz se a palavra solta parece uma senha, para a linha que fala de senha.
+
+    Pede minúscula, maiúscula e dígito, e mais um sinal de que não é nome de
+    coisa: os dígitos no meio das letras ou um caractere como "@" e "#".
+    """
+    # A conta mais barata vem primeiro: quase toda palavra de um texto para nela.
+    if not _tres_classes(palavra) or not parece_segredo(palavra, TAMANHO_CURTO):
+        return False
+    if "/" in palavra or "\\" in palavra or _RE_CAMINHO_DE_CODIGO.fullmatch(palavra):
+        return False  # pedaço de caminho de arquivo, de endereço ou de código
+    return _sorteado(palavra) or any(sinal in palavra for sinal in SINAIS_DE_SENHA)
+
+
+def _nome_do_arquivo(nome: str) -> str:
+    return nome.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
 def arquivo_de_ambiente(nome: str) -> bool:
-    """Diz se o nome é de arquivo `.env`, que costuma guardar segredos."""
-    nome = nome.replace("\\", "/").rsplit("/", 1)[-1]
+    """Diz se o nome é de arquivo de ambiente, que costuma guardar segredos.
+
+    Vale `.env`, `.env.<algo>` e todo nome terminado em `.env`, sem diferenciar
+    maiúsculas. O `.env.example` fica de fora: leva só nomes e valores fictícios.
+    """
+    nome = _nome_do_arquivo(nome)
     if nome == ARQUIVO_DE_AMBIENTE_DE_EXEMPLO:
         return False
-    return nome == ARQUIVO_DE_AMBIENTE or nome.startswith(ARQUIVO_DE_AMBIENTE + ".")
+    return nome.endswith(ARQUIVO_DE_AMBIENTE) or nome.startswith(ARQUIVO_DE_AMBIENTE + ".")
+
+
+def nome_de_segredo(nome: str) -> bool:
+    """Diz se o nome do arquivo é dos que costumam guardar credencial (NOMES_DE_SEGREDO)."""
+    nome = _nome_do_arquivo(nome)
+    return any(fnmatch(nome, padrao) for padrao in NOMES_DE_SEGREDO)
 
 
 def dominio_de_exemplo(dominio: str, aceitos: tuple[str, ...] | list[str]) -> bool:
@@ -588,10 +909,60 @@ class _Texto:
         return bool(rotulo.search(self.texto, de, ate) or rotulo.search(self.cabecalho))
 
 
-def _emails(texto: str, regras: Regras) -> Iterator[tuple[int, int, str]]:
-    """Endereços fora dos domínios de exemplo, como (início, fim, endereço)."""
+class _Trechos:
+    """Trechos do texto que uma detecção já tomou, para o mesmo valor não sair duas vezes."""
+
+    def __init__(self) -> None:
+        self._trechos: list[tuple[int, int]] = []
+        self._inicios: list[int] = []
+        self._fins: list[int] = []  # o maior fim entre os trechos até cada posição da lista
+
+    def juntar(self, trechos: Iterable[tuple[int, int]]) -> None:
+        """Acrescenta os trechos de uma passada: a lista é reordenada uma vez por passada."""
+        novos = list(trechos)
+        if not novos:
+            return
+        self._trechos = sorted([*self._trechos, *novos])
+        self._inicios = [de for de, _ate in self._trechos]
+        self._fins = []
+        maior = 0
+        for _de, ate in self._trechos:
+            maior = max(maior, ate)
+            self._fins.append(maior)
+
+    def livre(self, inicio: int, fim: int) -> bool:
+        """Diz se nenhum trecho tomado encosta no pedaço que vai de `inicio` a `fim`."""
+        indice = bisect_right(self._inicios, fim - 1)
+        return indice == 0 or self._fins[indice - 1] <= inicio
+
+
+# (início, fim, nível, categoria, tipo, trecho)
+_Bruta = tuple[int, int, str, str, str, str]
+
+
+def _solto(texto: str, inicio: int, fim: int) -> bool:
+    """Diz se o número não está colado a letra, dígito, "_" ou "-".
+
+    Colado, ele é pedaço de um código (uma soma de conferência, um nome de
+    arquivo), e não um número escrito sozinho.
+    """
+    antes = texto[inicio - 1] if inicio else " "
+    depois = texto[fim] if fim < len(texto) else " "
+    return not (antes.isalnum() or antes in "_-" or depois.isalnum() or depois in "_-")
+
+
+def _emails(
+    texto: str, regras: Regras, fora: frozenset[int] | set[int] = frozenset()
+) -> Iterator[tuple[int, int, str]]:
+    """Endereços fora dos domínios de exemplo, como (início, fim, endereço).
+
+    `fora` traz as posições dos "@" que não são de e-mail: os que separam a
+    senha do servidor num endereço `esquema://usuario:senha@servidor`.
+    """
     for achou in _RE_DOMINIO.finditer(texto):
         inicio = achou.start()
+        if inicio in fora:
+            continue
         limite = max(0, inicio - _USUARIO_MAX)
         while inicio > limite and texto[inicio - 1] in _LETRAS_DO_USUARIO:
             inicio -= 1
@@ -606,32 +977,161 @@ def _emails(texto: str, regras: Regras) -> Iterator[tuple[int, int, str]]:
             yield achou.start() - len(usuario), achou.end(), usuario + achou.group(0)
 
 
+def _sem_cara_de_valor(texto: str) -> _Trechos:
+    """Trechos em que a palavra longa não é token nem senha.
+
+    São a soma de conferência e o arquivo embutido no texto.
+    """
+    fora = _Trechos()
+    fora.juntar(achou.span() for achou in _RE_SOMA_DE_CONFERENCIA.finditer(texto))
+    fora.juntar(achou.span() for achou in _RE_SEQUENCIA_LONGA.finditer(texto))
+    return fora
+
+
+def _credenciais(
+    texto: str, indicios: bool, tomados: _Trechos, fora: _Trechos
+) -> tuple[list[_Bruta], set[int]]:
+    """Credenciais pelo formato. Devolve as detecções e os "@" dos endereços com senha.
+
+    Cada passada só acusa o que as anteriores não tomaram: o token de um
+    cabeçalho de autorização não sai de novo como token assinado nem como
+    palavra longa. O trecho da detecção fica vazio: o valor não sai daqui.
+    `fora` traz os trechos em que a palavra longa não é token.
+    """
+    brutas: list[_Bruta] = []
+
+    def acusar(achados: list[tuple[int, int, str, str]]) -> None:
+        """Guarda as detecções de uma passada, como (início, fim, nível, tipo)."""
+        validos = [achado for achado in achados if indicios or achado[2] == ACHADO]
+        brutas.extend((de, ate, nivel, CREDENCIAL, tipo, "") for de, ate, nivel, tipo in validos)
+        tomados.juntar((de, ate) for de, ate, _nivel, _tipo in validos)
+
+    if "PRIVATE KEY" in texto:
+        acusar(
+            [
+                (*achou.span(), ACHADO, TIPO_CHAVE_PRIVADA)
+                for achou in _RE_CHAVE_PRIVADA.finditer(texto)
+            ]
+        )
+
+    def tipo_do(nivel: str) -> str:
+        return TIPO_VALOR_LONGO if nivel == ACHADO else TIPO_VALOR_DUVIDOSO
+
+    passada = []
+    for achou in _RE_ATRIBUICAO.finditer(texto):
+        com_aspas = achou.group("valor") is not None
+        valor = achou.group("valor") if com_aspas else achou.group("solto")
+        nivel = _nivel_da_atribuicao(achou.group("nome"), valor, com_aspas)
+        if nivel:
+            passada.append((*achou.span(), nivel, tipo_do(nivel)))
+    acusar(passada)
+
+    if "</" in texto:
+        passada = []
+        for achou in _RE_ELEMENTO.finditer(texto):
+            nivel = _nivel_da_atribuicao(achou.group("nome"), achou.group("valor"), True)
+            if nivel and tomados.livre(*achou.span()):
+                passada.append((*achou.span(), nivel, tipo_do(nivel)))
+        acusar(passada)
+
+    acusar(
+        [
+            (*achou.span(), ACHADO, TIPO_AUTORIZACAO)
+            for achou in _RE_AUTORIZACAO.finditer(texto)
+            if parece_segredo(achou.group("portador") or achou.group("basico"))
+            and tomados.livre(*achou.span())
+        ]
+    )
+
+    arrobas: set[int] = set()
+    if "://" in texto:
+        passada = []
+        for achou in _RE_ENDERECO_COM_SENHA.finditer(texto):
+            arrobas.add(achou.end() - 1)
+            nivel = _nivel_da_senha_do_endereco(achou.group("senha"))
+            if nivel and tomados.livre(*achou.span()):
+                passada.append((*achou.span(), nivel, TIPO_ENDERECO_COM_SENHA))
+        acusar(passada)
+
+    if "eyJ" in texto:
+        acusar(
+            [
+                (*achou.span(), ACHADO, TIPO_TOKEN_ASSINADO)
+                for achou in _RE_TOKEN_ASSINADO.finditer(texto)
+                if tomados.livre(*achou.span())
+            ]
+        )
+
+    if indicios:
+        acusar(
+            [
+                (*achou.span(), INDICIO, TIPO_PALAVRA_LONGA)
+                for achou in _RE_PALAVRA_LONGA.finditer(texto)
+                if _cara_de_token(achou.group(0))
+                and tomados.livre(*achou.span())
+                and fora.livre(*achou.span())
+            ]
+        )
+    return brutas, arrobas
+
+
+def _em_endereco(texto: str, inicio: int) -> bool:
+    """Diz se a palavra é pedaço de um endereço: o trecho sem espaços que a traz tem "://"."""
+    comeco = inicio
+    limite = max(0, inicio - _JANELA_ANTES)
+    while comeco > limite and not texto[comeco - 1].isspace():
+        comeco -= 1
+    return "://" in texto[comeco:inicio]
+
+
+def _senhas_rotuladas(texto: str, lido: _Texto, tomados: _Trechos, fora: _Trechos) -> list[_Bruta]:
+    """Palavras com cara de senha na linha, ou sob o cabeçalho, que fala de senha: indícios."""
+    if not _RE_ROTULO_SENHA.search(texto):
+        return []
+    brutas: list[_Bruta] = []
+    for achou in _RE_PALAVRA_SOLTA.finditer(texto):
+        palavra = achou.group(0).rstrip(".!?")
+        fim = achou.start() + len(palavra)
+        if (
+            _cara_de_senha(palavra)
+            and tomados.livre(achou.start(), fim)
+            and fora.livre(achou.start(), fim)
+            and lido.rotulada(achou.start(), fim, _RE_ROTULO_SENHA)
+            and not _em_endereco(texto, achou.start())
+        ):
+            brutas.append((achou.start(), fim, INDICIO, CREDENCIAL, TIPO_VALOR_DUVIDOSO, ""))
+    return brutas
+
+
 def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
     """Detecções por formato: credenciais, identificadores e, com `indicios`, os rotulados."""
     if not unicodedata.is_normalized("NFC", texto):
         texto = unicodedata.normalize("NFC", texto)
     lido = _Texto(texto)
-    # (início, fim, nível, categoria, tipo, trecho)
-    brutas: list[tuple[int, int, str, str, str, str]] = []
+    tomados = _Trechos()  # trechos já tomados por uma credencial ou por um identificador
+    fora = _sem_cara_de_valor(texto) if indicios else _Trechos()
+    brutas, arrobas = _credenciais(texto, indicios, tomados, fora)
 
-    if "PRIVATE KEY" in texto:
-        for achou in _RE_CHAVE_PRIVADA.finditer(texto):
-            brutas.append((*achou.span(), ACHADO, CREDENCIAL, TIPO_CHAVE_PRIVADA, ""))
-    for achou in _RE_ATRIBUICAO.finditer(texto):
-        if parece_segredo(achou.group("valor")):
-            brutas.append((*achou.span(), ACHADO, CREDENCIAL, TIPO_VALOR_LONGO, ""))
-
-    tomados: set[tuple[int, int]] = set()  # trechos já tomados por um identificador
+    passada: list[_Bruta] = []
     if "@" in texto:
-        for inicio, fim, endereco in _emails(texto, regras):
-            brutas.append((inicio, fim, ACHADO, IDENTIFICADOR, TIPO_EMAIL, endereco))
+        for inicio, fim, endereco in _emails(texto, regras, arrobas):
+            passada.append((inicio, fim, ACHADO, IDENTIFICADOR, TIPO_EMAIL, endereco))
+    tem_rotulo_de_cpf = bool(_RE_ROTULO_CPF.search(texto))
     for achou in _RE_CPF.finditer(texto):
-        pontuado = achou.group(1) == "." and achou.group(2) == "-"
-        if not cpf_valido(_so_digitos(achou.group(0))):
+        trecho = achou.group(0)
+        if not cpf_valido(_so_digitos(trecho)):
             continue
-        if pontuado or lido.rotulada(*achou.span(), _RE_ROTULO_CPF):
-            brutas.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CPF, achou.group(0)))
-            tomados.add(achou.span())
+        if tem_rotulo_de_cpf or _RE_CPF_PONTUADO.fullmatch(trecho):
+            passada.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CPF, trecho))
+        elif indicios and _solto(texto, *achou.span()):
+            passada.append((*achou.span(), INDICIO, IDENTIFICADOR, TIPO_CPF_POSSIVEL, ""))
+    if tem_rotulo_de_cpf:
+        for achou in _RE_CPF_SEM_ZEROS.finditer(texto):
+            trecho = achou.group(0)
+            if cpf_valido(trecho.zfill(11)) and _solto(texto, *achou.span()):
+                passada.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CPF, trecho))
+    numeros = _Trechos()  # os CPFs: o mesmo número não sai também como cartão
+    numeros.juntar((de, ate) for de, ate, *_resto, tipo, _trecho in passada if tipo != TIPO_EMAIL)
     cartoes = list(_RE_CARTAO_EM_GRUPOS.finditer(texto))
     if _RE_ROTULO_CARTAO.search(texto):
         cartoes += [
@@ -641,23 +1141,18 @@ def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
         ]
     for achou in cartoes:
         digitos = _so_digitos(achou.group(0))
-        if achou.span() in tomados or len(set(digitos)) == 1 or not soma_de_cartao_confere(digitos):
+        if len(set(digitos)) == 1 or not soma_de_cartao_confere(digitos):
             continue
-        brutas.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CARTAO, achou.group(0)))
-        tomados.add(achou.span())
+        if numeros.livre(*achou.span()):
+            passada.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CARTAO, achou.group(0)))
+    brutas += passada
+    tomados.juntar((de, ate) for de, ate, *_resto in passada)
 
     if indicios:
-        em_ordem = sorted(tomados)
-        inicios = [de for de, _ate in em_ordem]
-
-        def livre(inicio: int, fim: int) -> bool:
-            """Diz se o trecho não encosta no identificador que começa logo antes do fim dele."""
-            indice = bisect_right(inicios, fim - 1)
-            return indice == 0 or em_ordem[indice - 1][1] <= inicio
-
+        brutas += _senhas_rotuladas(texto, lido, tomados, fora)
         for achou in _RE_CELULAR.finditer(texto):
             # Onze dígitos colados, sem pontuação nem código do país, não bastam.
-            if not achou.group(0).isdigit() and livre(*achou.span()):
+            if not achou.group(0).isdigit() and tomados.livre(*achou.span()):
                 brutas.append((*achou.span(), INDICIO, IDENTIFICADOR, TIPO_CELULAR, ""))
         if _RE_ROTULO_NASCIMENTO.search(texto):
             for achou in _RE_DATA.finditer(texto):
@@ -665,7 +1160,7 @@ def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
                     brutas.append((*achou.span(), INDICIO, IDENTIFICADOR, TIPO_NASCIMENTO, ""))
         if _RE_ROTULO_CEP.search(texto):
             for achou in _RE_CEP.finditer(texto):
-                if livre(*achou.span()) and lido.rotulada(*achou.span(), _RE_ROTULO_CEP):
+                if tomados.livre(*achou.span()) and lido.rotulada(*achou.span(), _RE_ROTULO_CEP):
                     brutas.append((*achou.span(), INDICIO, IDENTIFICADOR, TIPO_CEP, ""))
 
     vistas: set[tuple[int, int, str]] = set()
@@ -724,9 +1219,16 @@ def promover(deteccoes: list[Deteccao]) -> list[Deteccao]:
 def _texto_de(dados: bytes) -> str | None:
     """Texto de um arquivo, ou None se ele for binário.
 
-    Tenta UTF-8. O que não é UTF-8 e não tem byte nulo é lido como Latin-1, a
-    codificação das planilhas exportadas por programas antigos.
+    Com marca de ordem dos bytes, lê UTF-32 e UTF-16. Sem ela, tenta UTF-8. O
+    que não é UTF-8 e não tem byte nulo é lido como Latin-1, a codificação das
+    planilhas exportadas por programas antigos.
     """
+    # A marca do UTF-32 começa pelos bytes da marca do UTF-16: ela é conferida antes.
+    if dados.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        try:
+            return dados.decode("utf-32")
+        except UnicodeDecodeError:
+            pass  # não era UTF-32: segue para o UTF-16
     if dados.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         try:
             return dados.decode("utf-16")
@@ -783,28 +1285,48 @@ def _paginas_do_pdf(dados: bytes) -> Leitura:
 _RE_PARAGRAFO_EM_CELULA = re.compile(
     r"</(?:[\w.-]+:)?p>\s*(?=(?:</(?:[\w.-]+:)?txBody>\s*)?</(?:[\w.-]+:)?(?:tc|table-cell)>)"
 )
-_RE_MARCA = re.compile(r"<(/?)(?:[\w.-]+:)?([\w.-]+)[^>]*?(/?)>|<[^>]*>")
-_MARCAS_DE_LINHA = frozenset({"p", "h", "tr", "row", "table-row", "si", "br", "cr", "line-break"})
-_MARCAS_DE_ESPACO = frozenset({"tc", "c", "table-cell", "tab", "s"})
-_RE_TEXTO_COMPARTILHADO = re.compile(r"<si\b[^>]*?(?:/>|>(.*?)</si>)", re.DOTALL)
+# Uma marca não tem "<" dentro, e o nome dela é lido de uma vez só (`++`): assim o "<" que
+# nunca fecha custa uma passada, e não uma passada por "<" do arquivo.
+_RE_MARCA = re.compile(r"<(/?)(?:[\w.-]++:)?([\w.-]++)[^<>]*?(/?)>|<[^<>]*+>")
+# As últimas de cada lista são do HTML, para o trecho importado de uma página.
+_MARCAS_DE_LINHA = frozenset(
+    {"p", "h", "tr", "row", "table-row", "si", "br", "cr", "line-break"}
+    | {"div", "li", "title", "h1", "h2", "h3", "h4", "h5", "h6"}
+)
+_MARCAS_DE_ESPACO = frozenset({"tc", "c", "table-cell", "tab", "s", "td", "th"})
+# Marcas de texto corrido: a letra de um documento de texto ou de slides (`<w:t>`, `<a:t>`), a
+# de uma planilha (`<t>`) e as do formato aberto (`<text:p>`, `<text:span>`). A parte que não
+# tem nenhuma delas é de campos: propriedades, ajustes, dados de um gráfico.
+_RE_TEXTO_CORRIDO = re.compile(r"<(?:(?:[\w.-]++:)?t[\s/>]|text:)")
+# O texto de um item vai até o `</si>` dele e para no começo do item seguinte; a célula vai
+# até o `<v>` dela e para na célula seguinte. Sem esses limites, o item ou a célula que não
+# fecha fazia a busca correr o arquivo inteiro a cada começo.
+_RE_TEXTO_COMPARTILHADO = re.compile(r"<si\b[^<>]*?(?:/>|>((?:(?!<si\b).)*?)</si>)", re.DOTALL)
 _RE_CELULA_DE_TEXTO = re.compile(
-    r"(<c\b[^>]*\bt=\"s\"[^>]*>\s*(?:<[^>]*>\s*)*?<v>)(\d+)(</v>)", re.DOTALL
+    r"(<c\b[^<>]*\bt=\"s\"[^<>]*>\s*(?:<(?!/?c\b)[^<>]*>\s*)*?<v>)(\d+)(</v>)", re.DOTALL
 )
 
 
-def _sem_marcas(xml: str) -> str:
-    """Texto de um XML de documento: parágrafos e linhas de tabela viram linhas."""
+def _sem_marcas(xml: str, campos: bool = False) -> str:
+    """Texto de um XML de documento: parágrafos e linhas de tabela viram linhas.
+
+    No texto corrido, as outras marcas somem sem deixar nada: o processador de
+    texto reparte uma palavra em pedaços, e ela tem de voltar inteira. Com
+    `campos`, cada marca separa: a parte é de propriedades ou de ajustes, e
+    dois campos colados fabricariam um número ou uma palavra que não existe.
+    """
+    resto = " " if campos else ""
 
     def trocar(achou: re.Match[str]) -> str:
         nome = achou.group(2)
         if nome is None:
-            return ""
+            return resto
         fecha = achou.group(1) == "/" or achou.group(3) == "/"
         if fecha and nome in _MARCAS_DE_LINHA:
             return "\n"
         if fecha and nome in _MARCAS_DE_ESPACO:
             return " "
-        return ""
+        return resto
 
     return html.unescape(_RE_MARCA.sub(trocar, _RE_PARAGRAFO_EM_CELULA.sub(" ", xml)))
 
@@ -821,10 +1343,31 @@ def _quantos(numero: int, um: str, varios: str) -> str:
     return f"{numero} {um if numero == 1 else varios}"
 
 
-def _partes_do_pacote(dados: bytes) -> Leitura:
-    """Texto das partes XML de um documento de escritório, lido com o `zipfile`.
+_RE_EXTENSAO = re.compile(r"\.[a-z0-9]{1,8}")
 
-    As imagens e os objetos embutidos não são lidos: o motivo diz quantos são.
+
+def _parte_sem_conteudo(membro: zipfile.ZipInfo) -> bool:
+    """Diz se a parte não traz conteúdo do documento: está vazia, é miniatura ou é das
+    que os programas gravam para uso deles (PARTES_SEM_CONTEUDO)."""
+    nome = membro.filename.lower()
+    if membro.file_size == 0 or nome.startswith(("thumbnails/", "docprops/thumbnail")):
+        return True
+    return any(fnmatch(_nome_do_arquivo(nome), padrao) for padrao in PARTES_SEM_CONTEUDO)
+
+
+def _extensao_para_a_mensagem(nome: str) -> str:
+    """A extensão de uma parte, para a mensagem. Só letras e dígitos: o nome vem do arquivo."""
+    sufixo = Path(nome).suffix.lower()
+    return sufixo if _RE_EXTENSAO.fullmatch(sufixo) else "sem extensão"
+
+
+def _partes_do_pacote(dados: bytes) -> Leitura:
+    """Texto das partes de um documento de escritório, lido com o `zipfile`.
+
+    Lê as partes de marcas e as de texto (PARTES_COM_MARCAS e PARTES_DE_TEXTO).
+    As imagens, os objetos embutidos e as outras partes que não são lidas
+    entram no motivo, que diz quantas são. Só ficam de fora da conta as partes
+    sem conteúdo do documento (PARTES_SEM_CONTEUDO).
     """
     invalido = "não é um pacote compactado válido (documento protegido por senha ou corrompido?)"
     try:
@@ -832,10 +1375,17 @@ def _partes_do_pacote(dados: bytes) -> Leitura:
             membros = [membro for membro in pacote.infolist() if not membro.is_dir()]
             imagens = sum(1 for membro in membros if _imagem_do_pacote(membro.filename))
             embutidos = sum(1 for membro in membros if "/embeddings/" in membro.filename.lower())
+            outras: set[str] = set()  # as extensões das outras partes que não são lidas
+            total_de_outras = 0
             restante = PACOTE_MAXIMO
             brutos: list[tuple[str, str]] = []
             for membro in membros:
-                if not membro.filename.lower().endswith((".xml", ".rels")):
+                nome_da_parte = membro.filename.lower()
+                if not nome_da_parte.endswith((*PARTES_COM_MARCAS, *PARTES_DE_TEXTO)):
+                    contada = _imagem_do_pacote(membro.filename) or "/embeddings/" in nome_da_parte
+                    if not contada and not _parte_sem_conteudo(membro):
+                        total_de_outras += 1
+                        outras.add(_extensao_para_a_mensagem(membro.filename))
                     continue
                 with pacote.open(membro) as aberto:
                     conteudo = aberto.read(restante + 1)
@@ -866,12 +1416,15 @@ def _partes_do_pacote(dados: bytes) -> Leitura:
         minusculo = nome.lower()
         if minusculo.endswith(".rels"):
             texto = html.unescape(xml)  # os endereços dos links estão nos atributos
+        elif minusculo.endswith(PARTES_DE_TEXTO):
+            texto = xml
         elif tem_planilha and minusculo.endswith("sharedstrings.xml"):
             continue
         else:
             if compartilhados and "/worksheets/" in minusculo:
                 xml = _RE_CELULA_DE_TEXTO.sub(texto_da_celula, xml)
-            texto = _sem_marcas(xml)
+            de_pagina = minusculo.endswith(PARTES_DE_PAGINA)
+            texto = _sem_marcas(xml, campos=not de_pagina and not _RE_TEXTO_CORRIDO.search(xml))
         if texto.strip():
             partes.append(Parte(nome, texto))
 
@@ -882,6 +1435,9 @@ def _partes_do_pacote(dados: bytes) -> Leitura:
         sem_ler.append(
             _quantos(embutidos, "objeto embutido", "objetos embutidos") + " no documento"
         )
+    if total_de_outras:
+        quantas = _quantos(total_de_outras, "parte", "partes")
+        sem_ler.append(f"{quantas} que o varredor não lê ({', '.join(sorted(outras))})")
     return Leitura(partes, " e ".join(sem_ler) or None)
 
 
@@ -921,6 +1477,8 @@ def examinar(
     deteccoes: list[Deteccao] = []
     if arquivo_de_ambiente(nome):
         deteccoes.append(Deteccao(None, ACHADO, CREDENCIAL, TIPO_ARQUIVO_ENV))
+    elif indicios and nome_de_segredo(nome):
+        deteccoes.append(Deteccao(None, INDICIO, CREDENCIAL, TIPO_NOME_DE_SEGREDO))
     for parte, achadas in zip(partes, por_parte, strict=True):
         deteccoes += _no_lugar(parte, sorted(achadas, key=lambda d: d.local))
     return deteccoes

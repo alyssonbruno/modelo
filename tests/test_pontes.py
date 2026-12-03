@@ -155,6 +155,32 @@ def test_recusa_a_pasta_do_git_e_caminho_que_passa_por_arquivo(raiz: Path, capsy
     assert conteudo(raiz / "AGENTS.md") == INSTRUCOES
 
 
+def test_instrucoes_nao_grava_atraves_de_link_simbolico(
+    raiz: Path, tmp_path: Path, com_links: None, capsys
+) -> None:
+    """Nem pelo link solto (o alvo nasceria fora do repositório), nem pelo que aponta um arquivo."""
+    fora = tmp_path / "fora-do-repositorio.md"
+    os.symlink(fora, raiz / "solto.md")
+    escrever(raiz, "notas.md", "minhas notas\n")
+    os.symlink("notas.md", raiz / "ferramenta.md")
+
+    assert pontes.main(["--instrucoes", "solto.md"], raiz=raiz) == 2
+    assert "é um link simbólico" in capsys.readouterr().err
+    assert not fora.exists() and (raiz / "solto.md").is_symlink()
+
+    assert pontes.main(["--instrucoes", "ferramenta.md"], raiz=raiz) == 2
+    assert "é um link simbólico" in capsys.readouterr().err
+    assert conteudo(raiz / "notas.md") == "minhas notas\n"
+
+
+def test_recusa_a_pasta_do_git_com_outra_caixa(raiz: Path, capsys) -> None:
+    """No sistema de arquivos que não diferencia maiúsculas, `.GIT` é a pasta do git."""
+    assert pontes.main(["--instrucoes", ".GIT/ferramenta.md"], raiz=raiz) == 2
+    assert ".git é do git" in capsys.readouterr().err
+    assert not (raiz / ".GIT").exists()
+    assert pontes.main(["--instrucoes", ".github/ferramenta.md"], raiz=raiz) == 0
+
+
 def test_sem_agents_md_nao_cria_ponte(tmp_path: Path, capsys) -> None:
     assert pontes.main(["--instrucoes", "ferramenta.md"], raiz=tmp_path) == 2
 

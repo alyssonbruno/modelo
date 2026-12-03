@@ -9,6 +9,7 @@ procedimento à mão produz arquivos que as verificações aceitam.
 from __future__ import annotations
 
 import ast
+import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import RAIZ, escrever
-from tools import comum, requisitos
+from tools import comum, ganchos, requisitos
 from tools.comum import REPROVOU, Contexto
 
 FERRAMENTAS = sorted(p for p in (RAIZ / "tools").rglob("*.py") if "__pycache__" not in p.parts)
@@ -83,7 +84,7 @@ def test_verificar_lista_com_python_puro() -> None:
 
 def test_verificacoes_de_formato_rodam_com_python_puro() -> None:
     """As verificações de formato não podem quebrar por falta de pacote (código 2)."""
-    nomes = ["adrs", "sessoes", "indices", "skills", "links", "requisitos"]
+    nomes = ["adrs", "sessoes", "indices", "skills", "links", "requisitos", "formato"]
     lista = _python_puro("tools/verificar.py", "--lista").stdout
     existentes = [nome for nome in nomes if f"{nome}:" in lista or f"{nome} (" in lista]
     resultado = _python_puro("tools/verificar.py", "--so", ",".join(existentes))
@@ -170,6 +171,18 @@ def test_requisitos_em_dia_no_repositorio() -> None:
     assert requisitos.diferencas(RAIZ) == [], "rode: uv run python tools/requisitos.py"
 
 
+@pytest.mark.parametrize("arquivo", [requisitos.ARQUIVO_USO, requisitos.ARQUIVO_TUDO])
+def test_o_cabecalho_dos_requisitos_e_o_que_o_gerador_grava(arquivo: str) -> None:
+    """O uv repete o comando na segunda linha: se ela difere, o arquivo não veio do gerador."""
+    segunda_linha = (RAIZ / arquivo).read_text(encoding="utf-8").split("\n")[1]
+    esperado = " ".join(requisitos.comando(arquivo))
+    assert segunda_linha.strip("# ") == esperado, (
+        f"{arquivo} não é o arquivo que `tools/requisitos.py` gera: quem rodar o gerador vai "
+        "vê-lo mudar sem ter mexido em dependência. Rode `uv run python tools/requisitos.py` e "
+        "inclua os dois arquivos no commit"
+    )
+
+
 @pytest.fixture
 def copia_dos_requisitos(tmp_path: Path) -> Path:
     for nome in (requisitos.ARQUIVO_LOCK, requisitos.ARQUIVO_USO, requisitos.ARQUIVO_TUDO):
@@ -232,16 +245,40 @@ def test_comandos_dos_requisitos_usam_arquivo_de_saida() -> None:
 
 
 def test_ganchos_nao_chamam_o_uv() -> None:
-    arquivo = RAIZ / ".pre-commit-config.yaml"
-    if not arquivo.is_file():
-        pytest.skip(".pre-commit-config.yaml ainda não existe")
-    yaml = pytest.importorskip("yaml")
-    dados = yaml.safe_load(arquivo.read_text(encoding="utf-8"))
-    entradas = [
-        gancho.get("entry", "") for repo in dados["repos"] for gancho in repo.get("hooks", [])
-    ]
-    com_uv = [entrada for entrada in entradas if entrada.split()[:1] in (["uv"], ["uvx"])]
-    assert not com_uv, f"gancho que depende do uv: {com_uv}. Use `language: python`."
+    """O lançador que `tools/ganchos.py instalar` grava só chama o git, o sh e o Python."""
+    for gancho in ganchos.GANCHOS:
+        lancador = ganchos.texto_do_lancador(gancho)
+        comandos = [linha for linha in lancador.split("\n") if not linha.startswith(("#", "echo"))]
+        com_uv = [linha for linha in comandos if re.search(r"\buvx?\b", linha)]
+        assert not com_uv, (
+            f"o gancho {gancho} depende do uv ({com_uv}): ele tem de funcionar onde o uv não "
+            "está (docs/processo/contornos.md). Chame o Python direto"
+        )
+
+
+def test_o_instalador_dos_ganchos_roda_com_python_puro(tmp_path: Path) -> None:
+    """Sem nenhum pacote instalado (-I -S) e sem rede: grava e confere os ganchos."""
+    if shutil.which("git") is None:
+        pytest.skip("o git não está instalado")
+    clone = tmp_path / "clone"
+    (clone / "tools").mkdir(parents=True)
+    for nome in ("__init__.py", "comum.py", "ganchos.py"):
+        shutil.copy2(RAIZ / "tools" / nome, clone / "tools" / nome)
+    subprocess.run(["git", "init", "--quiet", str(clone)], check=True)
+    # Uma configuração global de ganchos não pode desviar o teste.
+    pasta = (clone / ".git" / "hooks").as_posix()
+    subprocess.run(["git", "-C", str(clone), "config", "core.hooksPath", pasta], check=True)
+    for argumentos, esperado in ((["--conferir"], 1), ([], 0), (["--conferir"], 0)):
+        resultado = subprocess.run(
+            [sys.executable, "-I", "-S", "tools/ganchos.py", "instalar", *argumentos],
+            cwd=clone,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        assert resultado.returncode == esperado, resultado.stdout + resultado.stderr
 
 
 def test_integracao_continua_tem_trabalho_sem_o_uv() -> None:

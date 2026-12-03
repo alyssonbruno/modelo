@@ -20,9 +20,12 @@ principal e para medir os tetos. O valor no tipo errado (`ramos_protegidos =
 "main"`, em vez de uma lista) é erro fácil de quem edita o arquivo, e não pode
 passar calado. Chave que as ferramentas não conhecem não é conferida.
 
+Confere ainda o nome de cada arquivo: nome que não é UTF-8 válido (vindo de um
+pacote compactado em outro sistema, por exemplo) muda ou some em quem clona.
+
 Exceções em tools/excecoes/estrutura.txt (chave: o caminho, como está aqui),
 para o repositório que dispensou um desses arquivos de propósito. O tipo de uma
-chave não tem exceção: o conserto é no pyproject.toml.
+chave e o nome de um arquivo não têm exceção: o conserto é no arquivo.
 """
 
 from __future__ import annotations
@@ -157,6 +160,30 @@ def tipos_da_configuracao(ctx: Contexto) -> list[Achado]:
     return achados
 
 
+def nomes_fora_do_utf8(ctx: Contexto) -> list[Achado]:
+    """Um achado para cada arquivo cujo nome não se escreve em UTF-8."""
+    achados = []
+    for caminho in ctx.arquivos():
+        nome = caminho.as_posix()
+        try:
+            nome.encode("utf-8")
+        except UnicodeEncodeError:
+            visivel = nome.encode("utf-8", errors="replace").decode("utf-8")
+            achados.append(
+                Achado(
+                    nivel=REPROVOU,
+                    verificacao=NOME,
+                    arquivo=visivel,
+                    mensagem=(
+                        "o nome do arquivo não é UTF-8 válido (os `?` estão no lugar do que não "
+                        "se lê): em outro sistema ele muda ou some, e as verificações não o leem"
+                    ),
+                    conserto="renomeie o arquivo com `git mv`, escrevendo o nome de novo",
+                )
+            )
+    return achados
+
+
 def verificar(ctx: Contexto) -> list[Achado]:
     existentes = {caminho.as_posix() for caminho in ctx.arquivos()}
     por_nome_minusculo = {nome.lower(): nome for nome in existentes}
@@ -208,4 +235,5 @@ def verificar(ctx: Contexto) -> list[Achado]:
             )
         )
     achados.extend(tipos_da_configuracao(ctx))
+    achados.extend(nomes_fora_do_utf8(ctx))
     return achados

@@ -7,6 +7,7 @@ fim, as cinco rodam sobre o repositório de verdade (`RAIZ`), só para leitura.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -202,6 +203,16 @@ def test_estrutura_aceita_a_configuracao_com_os_tipos_certos(completo: Path) -> 
 def test_a_configuracao_do_repositorio_de_verdade_tem_os_tipos_certos() -> None:
     achados = [a for a in estrutura.verificar(Contexto(raiz=RAIZ)) if a.arquivo == "pyproject.toml"]
     assert achados == [], "\n".join(f"{a.mensagem} Conserto: {a.conserto}" for a in achados)
+
+
+def test_estrutura_reprova_nome_de_arquivo_que_nao_e_utf8(completo: Path) -> None:
+    """Achado t05: o nome em outra codificação some de quem clona em outro sistema."""
+    torto = Path(os.fsdecode(b"docs/relat\xf3rio.md"))  # "relatório" em Latin-1
+    contexto = Contexto(raiz=completo)
+    contexto._arquivos = [*contexto.arquivos(), torto, Path("docs/relatório.md")]
+    (achado,) = reprovacoes(estrutura.verificar(contexto), "estrutura")
+    assert "não é UTF-8" in achado.mensagem and "git mv" in achado.conserto
+    assert achado.arquivo.isprintable() and "relat" in achado.arquivo
 
 
 def test_estrutura_aceita_excecao_com_motivo(completo: Path) -> None:
