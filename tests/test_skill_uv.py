@@ -179,6 +179,44 @@ def test_lock_em_dia_com_o_pyproject() -> None:
     )
 
 
+AJUDA_QUEBRADA = """Gerencia pacotes
+
+Usage: uv pip [OPTIONS] <COMMAND>
+
+Commands:
+  compile    Compile a `requirements.in` file to a
+             `requirements.txt` or `pylock.toml` file
+  freeze     List, in requirements format, packages
+             installed in an environment
+  install    Install packages into an environment
+
+Options:
+  outro      não é subcomando
+"""
+
+
+def test_subcomandos_le_a_tela_de_ajuda_com_linhas_quebradas() -> None:
+    """Em terminal estreito, o uv parte a descrição em duas linhas, e a lista segue depois."""
+    assert subcomandos(AJUDA_QUEBRADA) == {"compile", "freeze", "install"}
+    assert subcomandos("Usage: uv\n\nOptions:\n  --help\n") == set()
+
+
+@precisa_do_uv
+@pytest.mark.parametrize("colunas", ["40", "80"])
+def test_ajuda_nao_depende_da_largura_do_terminal(
+    monkeypatch: pytest.MonkeyPatch, colunas: str
+) -> None:
+    ajuda.cache_clear()
+    larga = ajuda("pip")
+    monkeypatch.setenv("COLUMNS", colunas)
+    ajuda.cache_clear()
+    try:
+        assert ajuda("pip") == larga
+        assert {"compile", "install"} <= subcomandos(ajuda("pip"))
+    finally:
+        ajuda.cache_clear()
+
+
 @precisa_do_uv
 def test_comandos_citados_existem_no_uv() -> None:
     comandos = comandos_do_uv()

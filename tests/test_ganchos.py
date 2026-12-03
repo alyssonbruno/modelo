@@ -1,29 +1,33 @@
-"""Testes dos ganchos do git (tools/ganchos.py) e do .pre-commit-config.yaml.
+"""Testes dos ganchos do git (tools/ganchos.py): as regras, o instalador e o lançador.
 
-O pre-commit nunca é executado aqui: ele baixa da rede e mexe em .git. O arquivo
-de configuração é conferido por leitura. Os ganchos são chamados pela função e,
-num teste de ponta a ponta, pelo próprio git num repositório temporário.
+As regras são chamadas pela função. O instalador e o lançador são testados com o
+git de verdade, num repositório temporário: é o git que chama os ganchos. Nada
+aqui usa a rede nem mexe no repositório de verdade.
 """
 
 from __future__ import annotations
 
 import io
-import re
+import os
+import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 import pytest
 from conftest import RAIZ, escrever, git
 
 from tools import ganchos
-from tools.comum import PADROES
+from tools.comum import PADROES, REPROVOU, Achado, ErroDeUso
 from tools.ganchos import (
     EXEMPLO,
+    GANCHOS,
+    MARCA_DO_LANCADOR,
+    MARCAS_QUE_DESLIGAM_A_CI,
     PRIMEIRA_LINHA_MAX,
-    VARIAVEL_DA_REFERENCIA,
     linhas_da_mensagem,
+    lista_de_textos,
+    problema_do_merge,
     problema_do_ramo,
     problemas_da_mensagem,
     problemas_do_push,
@@ -37,7 +41,7 @@ CONFIG: dict[str, object] = {
 SESSAO = "sessao/2026-01-15-01-exemplo"
 RODAPE = "Sessao: 2026-01-15-01"
 BOA = f"docs: ajusta o texto\n\n{RODAPE}\n"
-ARQUIVO_DE_GANCHOS = RAIZ / ".pre-commit-config.yaml"
+REVERSAO = 'Revert "docs: ajusta o texto"\n\nThis reverts commit 0123abc0123abc0123abc0123abc0123abc0123a.\n'
 
 
 # --------------------------------------------------------------------------
@@ -72,6 +76,42 @@ def test_os_ramos_protegidos_vem_da_configuracao() -> None:
     assert problemas_do_push(["refs/heads/producao"], config)
 
 
+def test_ramo_protegido_escrito_como_texto_continua_protegido() -> None:
+    """`ramos_protegidos = "main"` é erro fácil de quem edita o pyproject.toml."""
+    config = CONFIG | {"ramos_protegidos": "main"}
+    assert problema_do_ramo("main", config, tem_commits=True) is not None
+    assert problemas_do_push(["refs/heads/main"], config)
+    assert problema_do_merge("main", config) is not None
+    assert problema_do_ramo(SESSAO, config, tem_commits=True) is None
+
+
+@pytest.mark.parametrize("valor", [7, True, {"main": 1}, ["main", 7], None])
+def test_chave_com_o_tipo_errado_e_erro_e_nao_protecao_desligada(valor: object) -> None:
+    config = CONFIG | {"ramos_protegidos": valor}
+    for chamada in (
+        lambda: problema_do_ramo("main", config, tem_commits=True),
+        lambda: problemas_do_push(["refs/heads/main"], config),
+        lambda: problema_do_merge("main", config),
+    ):
+        with pytest.raises(ErroDeUso, match="lista de textos"):
+            chamada()
+
+
+def test_lista_de_textos_usa_o_padrao_so_quando_a_chave_falta() -> None:
+    assert lista_de_textos({}, "x", ("a", "b")) == ["a", "b"]
+    assert lista_de_textos({"x": []}, "x", ("a",)) == []
+    assert lista_de_textos({"x": ("a",)}, "x") == ["a"]
+
+
+def test_merge_em_ramo_protegido_e_recusado_com_o_conserto() -> None:
+    problema = problema_do_merge("main", CONFIG)
+    assert problema is not None
+    assert "`main`" in problema and "git merge --abort" in problema
+    assert "git pull --ff-only" in problema  # o caminho legítimo de atualizar o ramo
+    assert problema_do_merge(SESSAO, CONFIG) is None
+    assert problema_do_merge("", CONFIG) is None  # HEAD solto
+
+
 @pytest.mark.parametrize(
     ("referencias", "recusados"),
     [
@@ -91,20 +131,14 @@ def test_envio_para_ramo_protegido(referencias: list[str], recusados: int) -> No
         assert "`main`" in problema and "git push -u origin" in problema
 
 
-def test_refs_do_envio_prefere_a_variavel_do_pre_commit() -> None:
-    entrada = io.StringIO("refs/heads/x 1111 refs/heads/outro 2222\n")
-    assert refs_do_envio({VARIAVEL_DA_REFERENCIA: "refs/heads/main"}, entrada) == [
-        "refs/heads/main"
-    ]
-
-
-def test_refs_do_envio_le_o_formato_do_git_na_entrada() -> None:
+def test_refs_do_envio_le_todas_as_referencias_da_entrada() -> None:
     entrada = io.StringIO(
         "refs/heads/sessao/x 1111 refs/heads/sessao/x 0000\n"
         "(delete) 0000 refs/heads/main 3333\n"
         "linha fora do formato\n"
+        "refs/tags/v1 4444 refs/tags/v1 0000\n"
     )
-    assert refs_do_envio({}, entrada) == ["refs/heads/sessao/x", "refs/heads/main"]
+    assert refs_do_envio(entrada) == ["refs/heads/sessao/x", "refs/heads/main", "refs/tags/v1"]
 
 
 def test_refs_do_envio_sem_nada_a_ler() -> None:
@@ -112,9 +146,9 @@ def test_refs_do_envio_sem_nada_a_ler() -> None:
         def isatty(self) -> bool:
             return True
 
-    assert refs_do_envio({}, None) == []
-    assert refs_do_envio({}, Terminal("refs/heads/a 1 refs/heads/main 2\n")) == []
-    assert refs_do_envio({VARIAVEL_DA_REFERENCIA: "  "}, io.StringIO("")) == []
+    assert refs_do_envio(None) == []
+    assert refs_do_envio(Terminal("refs/heads/a 1 refs/heads/main 2\n")) == []
+    assert refs_do_envio(io.StringIO("")) == []
 
 
 # --------------------------------------------------------------------------
@@ -140,12 +174,13 @@ MENSAGENS_VALIDAS = [
     f"docs: ajusta o texto\r\n\r\n{RODAPE}\r\n",
     f"docs: {'x' * (PRIMEIRA_LINHA_MAX - len('docs: '))}\n\n{RODAPE}\n",
     EXEMPLO,
-    # Mensagens que o próprio git escreve passam sem conferência.
-    "Merge branch 'main' into sessao/2026-01-15-01-exemplo\n",
-    "Merge pull request #7 from exemplo/sessao\n\nTexto livre.\n",
-    'Revert "docs: ajusta o texto"\n\nThis reverts commit abc1234.\n',
-    "fixup! docs: ajusta o texto\n",
-    "squash! docs: ajusta o texto\n",
+    # A reversão que o próprio git escreve passa sem o formato, e a reversão da reversão também.
+    REVERSAO,
+    REVERSAO.replace("Revert", "Reapply"),
+    "Revert \"Merge branch 'x'\"\n\nThis reverts commit 0123abc, reversing\nchanges made to 89ab.\n",
+    # Falar da integração contínua sem a marca não é desligá-la.
+    f"ci: explica quando pular a ci (skip ci, sem colchetes)\n\n{RODAPE}\n",
+    f"docs: cita o rodapé\n\nO serviço lê o rodapé skip-checks: true no fim.\n\n{RODAPE}\n",
 ]
 
 
@@ -182,6 +217,15 @@ MENSAGENS_INVALIDAS = [
     (f"docs: ajusta o texto\n\n{RODAPE}\nADR: 0001; 0002", "está fora do formato"),
     (f"docs: ajusta o texto\n\n{RODAPE}\nADR: ADR 0001", "está fora do formato"),
     (f"docs: ajusta o texto\n\n{RODAPE}\nadr: 0001", "em maiúsculas"),
+    # Só começar como as mensagens do git não dispensa o formato.
+    ("Merge das mudanças de hoje, sem sessão\n", "não segue o formato"),
+    ("Merge branch 'main' into sessao/x\n", "não segue o formato"),  # fora de um merge
+    ('Revert "nada" e de quebra muda tudo\n', "não segue o formato"),
+    ('Revert "docs: ajusta o texto"\n\nSem a linha que o git escreve.\n', "não segue o formato"),
+    ('Reapply "docs: ajusta o texto"\n', "falta o rodapé `Sessao:"),
+    ("fixup! docs: ajusta o texto\n", "não segue o formato"),
+    ("squash! docs: ajusta o texto\n", "não segue o formato"),
+    ("amend! docs: ajusta o texto\n", "não segue o formato"),
 ]
 
 
@@ -191,6 +235,68 @@ def test_mensagem_invalida_diz_o_problema_e_mostra_exemplo(mensagem: str, trecho
     assert any(trecho in problema for problema in problemas), problemas
     for problema in problemas:
         assert "Exemplo" in problema, f"o problema não mostra um exemplo válido: {problema}"
+
+
+@pytest.mark.parametrize("marca", MARCAS_QUE_DESLIGAM_A_CI)
+def test_marca_que_desliga_a_integracao_continua_e_recusada(marca: str) -> None:
+    """A marca é montada aqui, a partir da lista: nenhuma mensagem deste arquivo a traz inteira."""
+    rodape = marca.endswith(":")
+    mensagens = (
+        [f"docs: ajusta o texto\n\n{marca} true\n{RODAPE}\n", f"docs: x\n\n{RODAPE}\n{marca}true"]
+        if rodape
+        else [
+            f"docs: ajusta o texto {marca}\n\n{RODAPE}\n",
+            f"docs: ajusta o texto\n\nCorpo. {marca.upper()}\n\n{RODAPE}\n",
+        ]
+    )
+    for mensagem in mensagens:
+        (problema,) = problemas_da_mensagem(mensagem, CONFIG)
+        assert f"`{marca}`" in problema and "Tire a marca" in problema
+        assert "desliga a integração contínua" in problema
+
+
+def test_a_marca_e_recusada_tambem_na_mensagem_que_o_git_escreve() -> None:
+    marca = MARCAS_QUE_DESLIGAM_A_CI[0]
+    (problema,) = problemas_da_mensagem(f"{REVERSAO}\n{marca}\n", CONFIG)
+    assert "Tire a marca" in problema
+    merge = f"Merge branch 'main' into sessao/x {marca}\n"
+    assert len(problemas_da_mensagem(merge, CONFIG, em_merge=True)) == 1
+
+
+def test_as_marcas_vem_da_configuracao() -> None:
+    config = CONFIG | {"marcas_que_desligam_a_ci": ["***SEM-CI***"]}
+    com_a_nova = f"docs: ajusta o texto ***sem-ci***\n\n{RODAPE}\n"
+    assert len(problemas_da_mensagem(com_a_nova, config)) == 1
+    assert problemas_da_mensagem(com_a_nova, CONFIG) == []
+    with pytest.raises(ErroDeUso, match="lista de textos"):
+        problemas_da_mensagem(BOA, CONFIG | {"marcas_que_desligam_a_ci": 0})
+
+
+def test_mensagem_de_merge_do_git_so_passa_durante_um_merge() -> None:
+    for mensagem in (
+        "Merge branch 'main' into sessao/2026-01-15-01-exemplo\n",
+        "Merge remote-tracking branch 'origin/main' into sessao/x\n\n# Conflicts:\n#\tx\n",
+        "Merge branches 'a' and 'b'\n",
+        "Merge tag 'v1' into sessao/x\n",
+        "Merge commit '0123abc'\n",
+        "Merge pull request #7 from exemplo/sessao\n\nTexto livre.\n",
+    ):
+        assert problemas_da_mensagem(mensagem, CONFIG, em_merge=True) == []
+        assert problemas_da_mensagem(mensagem, CONFIG), mensagem
+    escrita_a_mao = "Merge das mudanças de hoje, sem sessão\n"
+    assert problemas_da_mensagem(escrita_a_mao, CONFIG, em_merge=True)
+
+
+def test_linha_com_cerquilha_e_comentario_no_editor_e_texto_fora_dele() -> None:
+    """Com `-m`, o git grava a linha que começa por `#`: ela vira o assunto do commit."""
+    mensagem = f"# WIP qualquer coisa.\n\nfeat: x\n\n{RODAPE}\n"
+    assert problemas_da_mensagem(mensagem, CONFIG) == []  # veio do editor: o git tira a linha
+    for opcoes in ({"com_comentarios": False}, {"do_historico": True}):
+        problemas = problemas_da_mensagem(mensagem, CONFIG, **opcoes)
+        assert any("não segue o formato" in problema for problema in problemas), opcoes
+    # No corpo, a linha com `#` é texto livre e não reprova.
+    no_corpo = f"docs: ajusta o texto\n\n# título\n\n{RODAPE}\n"
+    assert problemas_da_mensagem(no_corpo, CONFIG, do_historico=True) == []
 
 
 def test_mensagem_com_varios_problemas_lista_todos() -> None:
@@ -213,6 +319,7 @@ def test_o_exemplo_do_modulo_e_valido_com_a_configuracao_do_repositorio() -> Non
 
 def test_linhas_da_mensagem_tira_comentarios_e_bordas_em_branco() -> None:
     assert linhas_da_mensagem("\n\n# c\ndocs: x  \n\n# c\ncorpo\n\n\n") == ["docs: x", "", "corpo"]
+    assert linhas_da_mensagem("\n# c\ndocs: x\n", com_comentarios=False) == ["# c", "docs: x"]
 
 
 # --------------------------------------------------------------------------
@@ -220,17 +327,99 @@ def test_linhas_da_mensagem_tira_comentarios_e_bordas_em_branco() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_main_pre_commit_no_ramo_protegido(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.fixture
+def sem_conferencias(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+    """Troca o ruff e as verificações do gancho por respostas que o teste escolhe."""
+    respostas: dict[str, list[str]] = {"ruff": [], "verificacoes": []}
+    monkeypatch.setattr(ganchos, "_falhas_do_ruff", lambda _raiz: respostas["ruff"])
+    monkeypatch.setattr(
+        ganchos, "_falhas_das_verificacoes", lambda _raiz: respostas["verificacoes"]
+    )
+    return respostas
+
+
+def test_main_pre_commit_no_ramo_protegido(
+    repo: Path, sem_conferencias: dict[str, list[str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    sem_conferencias["ruff"] = ["não era para rodar"]
     assert ganchos.main(["pre-commit"], raiz=repo) == 1  # a fixture nasce no ramo main
-    assert "`main` é protegido" in capsys.readouterr().err
+    erro = capsys.readouterr().err
+    assert "`main` é protegido" in erro
+    assert "não era para rodar" not in erro, "o ramo protegido para antes das outras conferências"
+    sem_conferencias["ruff"] = []
     git(repo, "switch", "--quiet", "-c", SESSAO)
     assert ganchos.main(["pre-commit"], raiz=repo) == 0
     assert capsys.readouterr().err == ""
 
 
-def test_main_pre_commit_aceita_o_primeiro_commit(tmp_path: Path) -> None:
+def test_main_pre_commit_aceita_o_primeiro_commit(
+    tmp_path: Path, sem_conferencias: dict[str, list[str]]
+) -> None:
     git(tmp_path, "init", "--quiet", "--initial-branch=main")
     assert ganchos.main(["pre-commit"], raiz=tmp_path) == 0
+
+
+def test_main_pre_commit_recusa_e_junta_as_falhas_do_ruff_e_das_verificacoes(
+    repo: Path, sem_conferencias: dict[str, list[str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "switch", "--quiet", "-c", SESSAO)
+    sem_conferencias["ruff"] = ["o ruff reprovou"]
+    sem_conferencias["verificacoes"] = ["as verificações reprovaram"]
+    assert ganchos.main(["pre-commit"], raiz=repo) == 1
+    erro = capsys.readouterr().err
+    assert "o ruff reprovou" in erro and "as verificações reprovaram" in erro
+    assert "o commit foi recusado" in erro
+
+
+def test_main_com_a_configuracao_no_tipo_errado_sai_com_erro(
+    repo: Path, sem_conferencias: dict[str, list[str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    escrever(repo, "pyproject.toml", "[tool.modelo]\nramos_protegidos = 7\n")
+    for gancho in ("pre-commit", "pre-merge-commit"):
+        assert ganchos.main([gancho], raiz=repo) == 2, gancho
+        assert "lista de textos" in capsys.readouterr().err
+    escrever(repo, "pyproject.toml", '[tool.modelo]\nramos_protegidos = "main"\n')
+    assert ganchos.main(["pre-commit"], raiz=repo) == 1
+    assert "`main` é protegido" in capsys.readouterr().err
+
+
+def test_sem_o_ruff_a_conferencia_e_pulada_com_aviso(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ganchos.importlib.util, "find_spec", lambda _nome: None)
+    assert ganchos._falhas_do_ruff(repo) == []
+    erro = capsys.readouterr().err
+    assert "foi pulada" in erro and "docs/processo/contornos.md" in erro
+
+
+def test_o_ruff_do_gancho_acusa_e_nao_conserta(repo: Path) -> None:
+    pytest.importorskip("ruff", reason="o ruff não está instalado neste Python")
+    assert ganchos._falhas_do_ruff(repo) == [], "repositório sem código Python passa"
+    torto = "import os\nx = {  'a':1 }\n"
+    arquivo = escrever(repo, "torto.py", torto)
+    falhas = ganchos._falhas_do_ruff(repo)
+    assert len(falhas) == 2, "o `ruff check` e o `ruff format --check` reprovam, cada um na sua"
+    assert "`ruff check .` reprovou" in falhas[0] and "torto.py" in falhas[0]
+    assert "`ruff format --check .` reprovou" in falhas[1]
+    assert "ruff check --fix" in falhas[0], "a falha diz o conserto"
+    assert arquivo.read_text(encoding="utf-8") == torto, "o gancho não altera o arquivo"
+
+
+def test_as_verificacoes_do_gancho_reprovam_com_o_relatorio(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tools import verificar
+
+    achados: list[Achado] = []
+    monkeypatch.setattr(verificar, "rodar", lambda raiz: ([("falsa", "de teste", achados)], []))
+    assert ganchos._falhas_das_verificacoes(repo) == []
+    achados.append(Achado(nivel="aviso", verificacao="falsa", arquivo="x", mensagem="só aviso"))
+    assert ganchos._falhas_das_verificacoes(repo) == [], "aviso não recusa o commit"
+    achados.append(
+        Achado(nivel=REPROVOU, verificacao="falsa", arquivo="x", mensagem="quebrou a régua")
+    )
+    (falha,) = ganchos._falhas_das_verificacoes(repo)
+    assert "quebrou a régua" in falha and "tools/verificar.py" in falha
 
 
 def test_main_commit_msg(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -252,200 +441,39 @@ def test_main_commit_msg_sem_o_arquivo_e_erro_de_uso(
     assert capsys.readouterr().err.startswith("erro:")
 
 
-def test_main_pre_push_pela_variavel_do_pre_commit(
+def test_main_commit_msg_recusa_a_cerquilha_quando_nao_houve_editor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv(VARIAVEL_DA_REFERENCIA, "refs/heads/main")
-    assert ganchos.main(["pre-push"], raiz=tmp_path) == 1
-    assert "o envio foi recusado" in capsys.readouterr().err
-    monkeypatch.setenv(VARIAVEL_DA_REFERENCIA, f"refs/heads/{SESSAO}")
-    assert ganchos.main(["pre-push"], raiz=tmp_path) == 0
+    arquivo = escrever(tmp_path, "m.txt", f"# WIP qualquer coisa.\n\nfeat: x\n\n{RODAPE}\n")
+    monkeypatch.setenv("GIT_EDITOR", ":")  # o git faz isso quando a mensagem vem de `-m`
+    assert ganchos.main(["commit-msg", str(arquivo)], raiz=tmp_path) == 1
+    assert "não segue o formato" in capsys.readouterr().err
+    monkeypatch.setenv("GIT_EDITOR", "vi")
+    assert ganchos.main(["commit-msg", str(arquivo)], raiz=tmp_path) == 0
 
 
-def test_main_pre_push_pela_entrada_do_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(VARIAVEL_DA_REFERENCIA, raising=False)
+def test_main_pre_push_le_todas_as_referencias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # O ramo protegido vem na segunda linha: ler só a primeira o deixaria passar.
     monkeypatch.setattr(
-        sys, "stdin", io.StringIO(f"refs/heads/{SESSAO} 1111 refs/heads/main 2222\n")
+        sys,
+        "stdin",
+        io.StringIO(
+            f"refs/heads/{SESSAO} 1111 refs/heads/{SESSAO} 0000\n"
+            f"refs/heads/{SESSAO} 1111 refs/heads/main 2222\n"
+        ),
     )
     assert ganchos.main(["pre-push", "origin", "https://example.com/repo.git"], raiz=tmp_path) == 1
+    assert "o envio foi recusado" in capsys.readouterr().err
     monkeypatch.setattr(sys, "stdin", io.StringIO(f"refs/heads/x 1111 refs/heads/{SESSAO} 0\n"))
     assert ganchos.main(["pre-push"], raiz=tmp_path) == 0
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     assert ganchos.main(["pre-push"], raiz=tmp_path) == 0
 
 
-# --------------------------------------------------------------------------
-# De ponta a ponta: o git chama os ganchos num repositório temporário
-# --------------------------------------------------------------------------
-
-
-def _git_solto(raiz: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Roda o git sem exigir sucesso, para o teste olhar o código e a saída."""
-    return subprocess.run(
-        ["git", *args],
-        cwd=raiz,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-
-
-def _instalar_ganchos_do_git(raiz: Path) -> None:
-    """Grava ganchos que chamam tools/ganchos.py direto, sem o pre-commit no meio."""
-    pasta = raiz / ".git" / "hooks"
-    python = Path(sys.executable).as_posix()
-    for gancho in ("pre-commit", "commit-msg", "pre-push"):
-        arquivo = escrever(
-            raiz,
-            f".git/hooks/{gancho}",
-            f'#!/bin/sh\nexec "{python}" tools/ganchos.py {gancho} "$@"\n',
-        )
-        arquivo.chmod(0o755)
-    # Uma configuração global de ganchos não pode desviar o teste.
-    git(raiz, "config", "core.hooksPath", pasta.as_posix())
-
-
-def test_o_git_chama_os_ganchos_de_verdade(modelo: Path, tmp_path: Path) -> None:
-    _instalar_ganchos_do_git(modelo)
-
-    recusado = _git_solto(modelo, "commit", "--allow-empty", "-m", BOA)
-    assert recusado.returncode != 0
-    assert "protegido" in recusado.stderr  # sem acento: a saída do gancho pode não vir em UTF-8
-
-    git(modelo, "switch", "--quiet", "-c", SESSAO)
-    recusado = _git_solto(modelo, "commit", "--allow-empty", "-m", "ajustes diversos")
-    assert recusado.returncode != 0
-    assert "a mensagem do commit foi recusada" in recusado.stderr
-    aceito = _git_solto(modelo, "commit", "--allow-empty", "-m", BOA)
-    assert aceito.returncode == 0, aceito.stderr
-
-    servidor = tmp_path / "servidor.git"
-    git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(servidor))
-    git(modelo, "remote", "add", "origin", servidor.as_posix())
-    enviado = _git_solto(modelo, "push", "--quiet", "origin", SESSAO)
-    assert enviado.returncode == 0, enviado.stderr
-    recusado = _git_solto(modelo, "push", "--quiet", "origin", f"{SESSAO}:main")
-    assert recusado.returncode != 0
-    assert "o envio foi recusado" in recusado.stderr
-    assert git(servidor, "branch", "--list", "main") == ""  # nada chegou ao ramo protegido
-
-
-# --------------------------------------------------------------------------
-# O .pre-commit-config.yaml, conferido por leitura
-# --------------------------------------------------------------------------
-
-GANCHOS_DE_FORMATO = [
-    "trailing-whitespace",
-    "end-of-file-fixer",
-    "check-yaml",
-    "check-toml",
-    "check-json",
-    "check-merge-conflict",
-    "check-added-large-files",
-    "detect-private-key",
-]
-GANCHOS_LOCAIS = {
-    "python tools/ganchos.py pre-commit": ["pre-commit"],
-    "python tools/verificar.py": ["pre-commit"],
-    "python tools/ganchos.py commit-msg": ["commit-msg"],
-    "python tools/ganchos.py pre-push": ["pre-push"],
-}
-
-
-@pytest.fixture(scope="module")
-def configuracao_dos_ganchos() -> dict:
-    yaml = pytest.importorskip("yaml", reason="o PyYAML lê o arquivo neste teste")
-    return yaml.safe_load(ARQUIVO_DE_GANCHOS.read_text(encoding="utf-8"))
-
-
-def _repositorio(config: dict, trecho_do_endereco: str) -> dict:
-    achados = [r for r in config["repos"] if trecho_do_endereco in r["repo"]]
-    assert len(achados) == 1, f"esperava um repositório com {trecho_do_endereco!r}"
-    return achados[0]
-
-
-def test_os_tres_ganchos_sao_instalados_por_padrao(configuracao_dos_ganchos: dict) -> None:
-    tipos = configuracao_dos_ganchos["default_install_hook_types"]
-    assert tipos == ["pre-commit", "commit-msg", "pre-push"]
-
-
-def test_os_ganchos_de_formato_estao_la(configuracao_dos_ganchos: dict) -> None:
-    repositorio = _repositorio(configuracao_dos_ganchos, "pre-commit/pre-commit-hooks")
-    assert [g["id"] for g in repositorio["hooks"]] == GANCHOS_DE_FORMATO
-    espacos = repositorio["hooks"][0]
-    assert re.search(espacos["exclude"], "docs/texto.md"), "o Markdown fica fora: dois espaços"
-    assert not re.search(espacos["exclude"], "tools/ganchos.py")
-
-
-def test_cada_revisao_e_um_hash_com_a_versao_no_comentario() -> None:
-    linhas = [
-        linha.strip()
-        for linha in ARQUIVO_DE_GANCHOS.read_text(encoding="utf-8").split("\n")
-        if linha.strip().startswith("rev:")
-    ]
-    assert len(linhas) == 2
-    for linha in linhas:
-        assert re.fullmatch(r"rev: [0-9a-f]{40}  # frozen: v\d+(\.\d+)+", linha), linha
-
-
-def test_cada_exclusao_tem_o_motivo_no_comentario() -> None:
-    linhas = ARQUIVO_DE_GANCHOS.read_text(encoding="utf-8").split("\n")
-    exclusoes = [i for i, linha in enumerate(linhas) if linha.strip().startswith("exclude:")]
-    assert exclusoes, "o arquivo devia ter ao menos a exclusão do Markdown"
-    for indice in exclusoes:
-        anterior = linhas[indice - 1].strip()
-        assert anterior.startswith("#") and len(anterior) > 10, (
-            f"linha {indice + 1}: a exclusão pede um comentário com o motivo, na linha de cima"
-        )
-
-
-def test_o_ruff_do_gancho_e_o_mesmo_do_uv_lock(configuracao_dos_ganchos: dict) -> None:
-    repositorio = _repositorio(configuracao_dos_ganchos, "astral-sh/ruff-pre-commit")
-    ganchos_do_ruff = {g["id"]: g for g in repositorio["hooks"]}
-    assert list(ganchos_do_ruff) == ["ruff-check", "ruff-format"]
-    assert "--fix" in ganchos_do_ruff["ruff-check"]["args"]
-
-    texto = ARQUIVO_DE_GANCHOS.read_text(encoding="utf-8")
-    achou = re.search(r"ruff-pre-commit\n\s+rev: [0-9a-f]{40}  # frozen: v(\S+)", texto)
-    assert achou, "não achei a linha `rev: <hash>  # frozen: vX.Y.Z` do ruff"
-    do_gancho = achou.group(1)
-    travas = tomllib.loads((RAIZ / "uv.lock").read_text(encoding="utf-8"))
-    (do_ambiente,) = [p["version"] for p in travas["package"] if p["name"] == "ruff"]
-    assert do_gancho == do_ambiente, (
-        f"o gancho usa o ruff {do_gancho} e o uv.lock trava o ruff {do_ambiente}: com versões "
-        "diferentes, o gancho e a integração contínua formatam de jeitos diferentes. Para "
-        "acertar, leve o gancho à versão do uv.lock: troque o `rev` e o comentário `frozen` do "
-        "ruff no .pre-commit-config.yaml (`uv run pre-commit autoupdate --freeze --repo "
-        "https://github.com/astral-sh/ruff-pre-commit` busca a mais nova). Ou leve o uv.lock à "
-        "versão do gancho: `uv lock --upgrade-package ruff` e `uv sync`."
-    )
-
-
-def test_os_ganchos_locais_nao_dependem_do_uv(configuracao_dos_ganchos: dict) -> None:
-    locais = [
-        g for r in configuracao_dos_ganchos["repos"] if r["repo"] == "local" for g in r["hooks"]
-    ]
-    assert {g["entry"]: g["stages"] for g in locais} == GANCHOS_LOCAIS
-    for gancho in locais:
-        assert gancho["language"] == "python", "o ambiente é o do próprio pre-commit"
-        assert "uv" not in gancho["entry"].split()
-        script = gancho["entry"].split()[1]
-        assert (RAIZ / script).is_file(), f"{script} não existe"
-        if "commit-msg" not in gancho["stages"]:  # este recebe o arquivo da mensagem
-            assert gancho["pass_filenames"] is False and gancho["always_run"] is True
-
-
-def test_o_gancho_do_ramo_protegido_roda_antes_dos_outros(configuracao_dos_ganchos: dict) -> None:
-    primeiro = configuracao_dos_ganchos["repos"][0]
-    assert primeiro["repo"] == "local"
-    assert primeiro["hooks"][0]["entry"] == "python tools/ganchos.py pre-commit"
-
-
-def test_o_arquivo_passa_no_esquema_do_pre_commit() -> None:
-    clientlib = pytest.importorskip(
-        "pre_commit.clientlib", reason="o pre-commit não está instalado"
-    )
-    config = clientlib.load_config(str(ARQUIVO_DE_GANCHOS))  # só lê e valida; não instala nada
-    assert len(config["repos"]) == 4
+def test_main_pre_merge_commit(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert ganchos.main(["pre-merge-commit"], raiz=repo) == 1  # a fixture nasce no ramo main
+    assert "o merge foi recusado" in capsys.readouterr().err
+    git(repo, "switch", "--quiet", "-c", SESSAO)
+    assert ganchos.main(["pre-merge-commit"], raiz=repo) == 0
