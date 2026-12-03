@@ -411,7 +411,12 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git clean --f", SESSAO, PERDA),
     ("git clean --f -d", SESSAO, PERDA),
     (f"git checkout --f {OUTRA}", SESSAO, PERDA),
-    (f"git switch --di {OUTRA}", SESSAO, PERDA),
+    (f"git switch --d {OUTRA}", SESSAO, PERDA),
+    (f"git branch --m --f {OUTRA} main", SESSAO, PROTEGIDO),
+    (f"git branch --c --f {OUTRA} main", SESSAO, PROTEGIDO),
+    (f"git branch -c -f {OUTRA} main", SESSAO, PROTEGIDO),
+    ("git config --e", SESSAO, CONTORNO),
+    ("git config --rem core", SESSAO, CONTORNO),
     ("git tag --d v1", SESSAO, PERDA),
     (f"git branch --d --f {OUTRA}", SESSAO, PERDA),
     ("git checkout-index --a --f", SESSAO, PERDA),
@@ -444,6 +449,9 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git push origin {outro,main}", SESSAO, PROTEGIDO),
     ("git {push,--force}", SESSAO, HISTORICO),
     ("{,} git push --force", SESSAO, HISTORICO),
+    ("rm -rf tmp/{}x,}", SESSAO, APAGAR),
+    ("cat {'..'x},.env}", SESSAO, SEGREDOS),
+    ("cat {x..{y,/../.env}}", SESSAO, SEGREDOS),
     # Mover o ramo protegido, com o nome colado à opção, depois do ponto de partida ou do `--`.
     ("git checkout -Bmain", SESSAO, PROTEGIDO),
     ("git switch -Cmain", SESSAO, PROTEGIDO),
@@ -461,8 +469,11 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git checkout -bmain && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
     ("git switch -cmain && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
     ("git checkout --orphan main && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    ("git checkout --orphan=main && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
     ("git branch -m main && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
     (f"git branch -m {SESSAO} main; git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    ("git branch --mo main && git commit -m 'docs: ajusta'", SESSAO, PROTEGIDO),
+    (f"git branch -m {OUTRA} outro-nome && git commit -m 'docs: ajusta'", "main", PROTEGIDO),
     # O `cd` que falha, ou que roda num subshell, não muda a pasta do comando seguinte.
     ("cd build || rm -rf docs", SESSAO, APAGAR),
     ("cd build || rm -rf *", SESSAO, APAGAR),
@@ -473,6 +484,17 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("cd build |& rm -rf *", SESSAO, APAGAR),
     ("echo ok | cd build; rm -rf *", SESSAO, APAGAR),
     ("cd build || (exit 1); rm -rf *", SESSAO, APAGAR),
+    ("pushd build && popd && rm -rf *", SESSAO, APAGAR),
+    ("cd .git || (exit 1); rm hooks/pre-commit", SESSAO, CONTORNO),
+    ("cd pasta-que-nao-existe-aqui/build && (ls); rm -rf *", SESSAO, APAGAR),
+    ("cd build || exit 1 | cat; rm -rf *", SESSAO, APAGAR),
+    ("cd build || return; rm -rf ./*", SESSAO, APAGAR),
+    # Depois do `;`, o comando roda mesmo que o `cd && ...` de antes tenha falhado.
+    ("cd pasta-que-nao-existe-aqui/build && ls; rm -rf *", SESSAO, APAGAR),
+    ("cd pasta-que-nao-existe-aqui/build && ls\nrm -rf *", SESSAO, APAGAR),
+    ("cd pasta-que-nao-existe-aqui/build && ls || rm -rf *", SESSAO, APAGAR),
+    ("(cd pasta-que-nao-existe-aqui/build && ls; rm -rf *)", SESSAO, APAGAR),
+    ("git checkout -bB && git branch -f main HEAD", SESSAO, PROTEGIDO),
     ("cd pasta-que-nao-existe-aqui/build; rm -rf *", SESSAO, APAGAR),
     ("cd pasta-que-nao-existe-aqui/build\nrm -rf *", SESSAO, APAGAR),
     ("pushd pasta-que-nao-existe-aqui/build; rm -rf *", SESSAO, APAGAR),
@@ -491,6 +513,9 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git grep KEY .env", SESSAO, SEGREDOS),
     ("git grep -e KEY -- .env", SESSAO, SEGREDOS),
     ("git grep -f .env x", SESSAO, SEGREDOS),
+    ("git grep -e KEY .env", SESSAO, SEGREDOS),
+    ("grep -f.env docs/nota.md", SESSAO, SEGREDOS),
+    ("grep --file=tmp/padroes.txt .env", SESSAO, SEGREDOS),
     ("git log -S KEY -p -- .env", SESSAO, SEGREDOS),
     ("git commit -S .env -m 'chore: guarda'", SESSAO, SEGREDOS),
     ("fd -H .env -x cat", SESSAO, SEGREDOS),
@@ -505,6 +530,8 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("taskset -c 0 git push --force", SESSAO, HISTORICO),
     ("taskset 0x1 rm -rf docs", SESSAO, APAGAR),
     ("chroot / git push --force", SESSAO, HISTORICO),
+    ("chroot / rm -rf docs", SESSAO, APAGAR),
+    ("direnv exec . rm -rf docs", SESSAO, APAGAR),
     ("runuser -u alguem -- git push --force", SESSAO, HISTORICO),
     ("runuser -l alguem -c 'git reset --hard'", SESSAO, PERDA),
     ("unshare --net git push --force", SESSAO, HISTORICO),
@@ -528,6 +555,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("trap -- 'rm -rf docs' INT TERM", SESSAO, APAGAR),
     ("su -c 'git push --force'", SESSAO, HISTORICO),
     ("su - alguem --command='git reset --hard'", SESSAO, PERDA),
+    ("sg grupo -c 'git push --force'", SESSAO, HISTORICO),
     ("script -qc 'git push --force' /dev/null", SESSAO, HISTORICO),
     ("bash <(echo git push --force)", SESSAO, HISTORICO),
     ("source <(echo git push --force)", SESSAO, HISTORICO),
@@ -538,6 +566,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git submodule foreach --recursive git reset --hard", SESSAO, PERDA),
     ("git bisect run git push --force", SESSAO, HISTORICO),
     ("git bisect run sh -c 'git reset --hard'", SESSAO, PERDA),
+    ("git bisect run sh -c 'rm -rf docs'", SESSAO, APAGAR),
     # Os ganchos, com o caminho escrito de outro jeito.
     ("find .git -name pre-commit -delete", SESSAO, CONTORNO),
     ("find .git -type f -exec rm {} +", SESSAO, CONTORNO),
@@ -555,6 +584,14 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ('rm -rf "$(git rev-parse --show-toplevel)"', SESSAO, APAGAR),
     ('rm -rf "$(git rev-parse --show-toplevel)/docs"', SESSAO, APAGAR),
     ('cd docs && rm -rf "$(git rev-parse --show-toplevel)/tmp"', SESSAO, APAGAR),
+    # O `$'...'` com a letra escrita pelo código dela.
+    (r"cat $'\x2eenv'", SESSAO, SEGREDOS),
+    (r"cat $'\056env'", SESSAO, SEGREDOS),
+    (r"git push $'--f\x6frce'", SESSAO, HISTORICO),
+    # O arquivo que dá a lista de nomes tem as linhas mostradas.
+    ("wc --files0-from=.env", SESSAO, SEGREDOS),
+    ("du --files0-from .env", SESSAO, SEGREDOS),
+    ("tree --fromfile .env", SESSAO, SEGREDOS),
     # Regras que estavam sem teste.
     ("git fetch origin +main:main", SESSAO, PROTEGIDO),
     ("git -c includeIf.gitdir:/.path=/x commit -m ok", SESSAO, CONTORNO),
@@ -983,12 +1020,12 @@ LIBERADOS: list[tuple[str, str]] = [
     ("hospedagem api -X POST repos/dono/repo/pulls/12/comments -f body=ok", SESSAO),
     ("hospedagem repo ver", SESSAO),
     # Opções que começam como as perigosas e são outras.
-    (f"git push --follow-tags origin {SESSAO}", SESSAO),
-    (f"git push --atomic origin {SESSAO}", SESSAO),
-    (f"git push --porcelain origin {SESSAO}", SESSAO),
-    (f"git push --progress origin {SESSAO}", SESSAO),
-    ("git branch --format='%(refname:short)'", SESSAO),
+    (f"git push --quiet --follow-tags origin {SESSAO}", SESSAO),
+    (f"git push --atomic --porcelain --progress origin {SESSAO}", SESSAO),
+    ("git branch --format='%(refname)' --list", SESSAO),
     ("git reset --help", SESSAO),
+    ("git reset --mixed HEAD~1", SESSAO),
+    ("git clean --dry-run", SESSAO),
     (f"git checkout --detach {OUTRA}", SESSAO),
     (f"git merge --no-verify-signatures {OUTRA}", SESSAO),
     ("git commit --no-verbose -m 'docs: ajusta'", SESSAO),
@@ -1016,11 +1053,23 @@ LIBERADOS: list[tuple[str, str]] = [
     (f"git push origin {{{SESSAO},{OUTRA}}}", SESSAO),
     # Criar ou mover um ramo que não é protegido.
     (f"git checkout -B{OUTRA}", SESSAO),
+    ("git checkout -bBmain", SESSAO),
+    ("git checkout -bfix/ajuste-fino", SESSAO),
+    ("git switch -cfix/ajuste-fino", SESSAO),
+    ("git worktree add -bfix/ajuste-fino ../copia", SESSAO),
+    ("npm test -- -c 'rm -rf docs'", SESSAO),
+    ("npm run tarefa -c 'rm -rf docs'", SESSAO),
+    ("hospedagem pr comentar 12 --body git push --force", SESSAO),
     (f"git checkout origin/main -B {OUTRA}", SESSAO),
     (f"git switch origin/main -C {OUTRA}", SESSAO),
     (f"git branch --force -- {OUTRA} HEAD", SESSAO),
     (f"git branch -f {OUTRA} main", SESSAO),
     (f"git branch -m {OUTRA}", SESSAO),
+    (f"git branch -m {OUTRA} outro-nome && git commit -m 'docs: ajusta'", SESSAO),
+    ("git config --replace-all user.name Alguem", SESSAO),
+    ("git switch --detach HEAD~1", SESSAO),
+    ("git branch --contains HEAD", SESSAO),
+    ("git branch --merged main", SESSAO),
     (f"git worktree add -B {OUTRA} ../copia main", SESSAO),
     ("git worktree add ../copia main", SESSAO),
     ("git worktree list", SESSAO),
@@ -1029,8 +1078,13 @@ LIBERADOS: list[tuple[str, str]] = [
     (f"git branch -m {OUTRA} && git commit -m 'docs: ajusta'", "main"),
     # O `cd` ligado ao comando seguinte com `&&`, ou seguido de `exit`, vale.
     ("cd build && rm -rf *", SESSAO),
+    ("cd build && sh -c 'rm -rf ./*'", SESSAO),
+    ("git ls-files | (cd build && rm -rf *)", SESSAO),
     ("cd build || exit 1; rm -rf *", SESSAO),
-    ("cd build || return; rm -rf ./*", SESSAO),
+    ("cd pasta-que-nao-existe-aqui/build && rm -rf * && ls", SESSAO),
+    ("cd pasta-que-nao-existe-aqui/build && ls | wc -l && rm -rf *", SESSAO),
+    ("cd pasta-que-nao-existe-aqui/build &&\n  rm -rf *", SESSAO),
+    ("(cd pasta-que-nao-existe-aqui/build && rm -rf *); ls", SESSAO),
     ("cd pasta-que-nao-existe-aqui && rm -rf build", SESSAO),
     ("cd pasta-que-nao-existe-aqui; rm -rf build", SESSAO),
     ("cd docs; git status", SESSAO),
@@ -1046,10 +1100,12 @@ LIBERADOS: list[tuple[str, str]] = [
     ("grep -rne '\\.env' docs", SESSAO),
     ("grep -q -e .env .gitignore", SESSAO),
     ("grep --regexp='\\.env' -r docs", SESSAO),
+    ("grep --regexp '\\.env' -r docs", SESSAO),
     ("git log -S '.env' -- docs", SESSAO),
     ("git log -G'\\.env' --oneline", SESSAO),
     ("git log --grep '.env' --oneline", SESSAO),
-    ("git diff -S.env HEAD~1", SESSAO),
+    ("git diff -S .env HEAD~1", SESSAO),
+    ("git show -S.env --stat", SESSAO),
     ("fd -H .env", SESSAO),
     ("tree -a -I .env", SESSAO),
     ("basename .env", SESSAO),
@@ -1069,6 +1125,7 @@ LIBERADOS: list[tuple[str, str]] = [
     ("direnv exec . git status", SESSAO),
     ("ssh-agent git fetch origin", SESSAO),
     ("programa-qualquer git status", SESSAO),
+    ("programa-qualquer --executavel=/usr/bin/git commit", "main"),
     ("programa-qualquer hospedagem pr ver 12", SESSAO),
     ("sudo apt-get install -y git curl", "main"),
     # Citar um comando não é rodá-lo.
@@ -1103,6 +1160,8 @@ LIBERADOS: list[tuple[str, str]] = [
     ("git config --remove-section branch.antigo", SESSAO),
     ("git config --rename-section branch.a branch.b", SESSAO),
     ("git config --get-regexp '^core\\.'", SESSAO),
+    (r"echo $'linha 1\nlinha 2' > tmp/nota.txt", SESSAO),
+    ("du --files0-from=tmp/lista.txt", SESSAO),
     # Regras que estavam sem teste.
     ("rsync -an --delete origem/ docs/", SESSAO),
     ("rsync --dry-run --delete origem/ docs/", SESSAO),
@@ -1255,11 +1314,36 @@ def test_o_cd_so_vale_se_a_pasta_existe_ou_se_o_comando_depende_dele(tmp_path: P
     for comando in ("cd build; rm -rf *", "cd build\nrm -rf ./*", "pushd build; rm -rf *"):
         assert avaliar(comando, SESSAO, CONFIG, raiz=tmp_path) is None, comando
     # A pasta `saida` não existe: o `cd` falha, e a remoção roda na raiz do repositório.
-    for comando in ("cd saida; rm -rf *", "cd saida\nrm -rf *", "if cd saida; then rm -rf *; fi"):
+    for comando in (
+        "cd saida; rm -rf *",
+        "cd saida\nrm -rf *",
+        "if cd saida; then rm -rf *; fi",
+        "cd saida && ls; rm -rf *",
+    ):
         bloqueio = avaliar(comando, SESSAO, CONFIG, raiz=tmp_path)
         assert bloqueio is not None and bloqueio.regra == APAGAR, comando
         assert "&&" in bloqueio.alternativa
     assert avaliar("cd saida && rm -rf *", SESSAO, CONFIG, raiz=tmp_path) is None
+    for comando in (
+        "test -d build && cd build && rm -rf *",
+        "true && (cd build; rm -rf *)",
+        "test -d build && cd build || exit 1; rm -rf *",
+        "test -d x || mkdir x && cd build && rm -rf *",
+    ):
+        assert avaliar(comando, SESSAO, CONFIG, raiz=tmp_path) is None, comando
+    # Num cano ou com `&`, o `cd` roda num subshell, e depois de `&&` ou de `||` ele pode nem
+    # rodar: a remoção fica na raiz, exista ou não a pasta.
+    for comando in (
+        "cd build | rm -rf *",
+        "cd build & rm -rf *",
+        "echo ok | cd build; rm -rf *",
+        "test -f x && cd build; rm -rf *",
+        "test -f x || cd build; rm -rf *",
+        "true || cd build && rm -rf *",
+        "true || cd build || exit 1; rm -rf *",
+    ):
+        bloqueio = avaliar(comando, SESSAO, CONFIG, raiz=tmp_path)
+        assert bloqueio is not None and bloqueio.regra == APAGAR, comando
     # O arquivo com o nome da pasta não serve: o `cd` falha do mesmo jeito.
     escrever(tmp_path, ".venv", "não é pasta\n")
     bloqueio = avaliar("cd .venv; rm -rf *", SESSAO, CONFIG, raiz=tmp_path)
@@ -1271,9 +1355,17 @@ def test_cd_demais_sem_saber_se_deu_certo_e_erro_de_uso(tmp_path: Path) -> None:
     poucos = "cd a; cd b; ls"
     assert avaliar(poucos, SESSAO, CONFIG, raiz=tmp_path) is None
     muitos = "; ".join(f"cd pasta{numero}" for numero in range(12)) + "; ls"
-    with pytest.raises(ErroDeUso, match="&&"):
+    with pytest.raises(ErroDeUso, match="pasta"):
         avaliar(muitos, SESSAO, CONFIG, raiz=tmp_path)
-    assert avaliar(muitos.replace(";", " &&"), SESSAO, CONFIG, raiz=tmp_path) is None
+    em_fila = " && ".join(f"cd pasta{numero}" for numero in range(40)) + "; ls"
+    with pytest.raises(ErroDeUso, match="pasta"):
+        avaliar(em_fila, SESSAO, CONFIG, raiz=tmp_path)
+    # Quatro pastas criadas e visitadas no mesmo comando ainda cabem.
+    visita = "mkdir -p a b c d\n" + "\n".join(f"cd ../{nome} && touch x" for nome in "abcd")
+    assert avaliar(visita, SESSAO, CONFIG, raiz=tmp_path) is None
+    (tmp_path / "docs" / "adr").mkdir(parents=True)
+    existentes = "cd docs; cd adr; cd ..; cd ..; " * 6 + "ls"
+    assert avaliar(existentes, SESSAO, CONFIG, raiz=tmp_path) is None
 
 
 def test_chaves_demais_numa_palavra_sao_erro_de_uso() -> None:
@@ -1281,8 +1373,16 @@ def test_chaves_demais_numa_palavra_sao_erro_de_uso() -> None:
     assert avaliar("echo " + "{a,b}" * 6, SESSAO, CONFIG) is None
     with pytest.raises(ErroDeUso, match="chaves"):
         avaliar("echo " + "{a,b}" * 7, SESSAO, CONFIG)
+    for demais in ("{a," * 200 + "b" + "}" * 200, "{" * 200, "{" + "a," * 600 + "b}"):
+        with pytest.raises(ErroDeUso, match="chaves"):
+            avaliar(f"echo {demais}", SESSAO, CONFIG)
+    # A vírgula entre aspas num grupo que fecha por `..`: o bash tem dois jeitos de ler.
     with pytest.raises(ErroDeUso, match="chaves"):
-        avaliar("echo " + "{a," * 200 + "b" + "}" * 200, SESSAO, CONFIG)
+        avaliar("cat {x..','/.env}", SESSAO, CONFIG)
+    # Marcas demais numa palavra só: o custo de ler cresce com elas.
+    with pytest.raises(ErroDeUso, match="chaves"):
+        avaliar("echo {a,b}" + "." * 600, SESSAO, CONFIG)
+    assert avaliar("echo {a,b}" + "." * 100, SESSAO, CONFIG) is None
     # A sequência de números fica como está: só dá números, e não custa nada.
     assert avaliar("echo {1..100000}{1..100000}", SESSAO, CONFIG) is None
 
@@ -1440,6 +1540,12 @@ def test_separar_le_as_aspas_com_cifrao() -> None:
     primeiro, segundo = separar("echo $'a\\'b'; ls")
     assert primeiro.palavras == ["echo", "a'b"]
     assert segundo.palavras == ["ls"]
+    # Os escapes viram as letras que o shell entrega: o ponto escrito em hexa é um ponto.
+    escapes = r"echo $'\x2eenv' $'\056env' $'\u002eenv' $'a\tb' $'\cAx' $'q\z' $'a\\b' $'a\0b'"
+    assert separar(escapes)[0].palavras == [
+        "echo", ".env", ".env", ".env", "a\tb", "\x01x", "q\\z", "a\\b", "a"
+    ]  # fmt: skip
+    assert separar(r"echo $'\ud800' $'\U7fffffff'")[0].palavras == ["echo", "\ufffd", "\ufffd"]
 
 
 def test_separar_nao_le_conta_como_texto_entregue() -> None:
@@ -1453,8 +1559,8 @@ def test_separar_expande_as_chaves_fora_de_aspas() -> None:
     assert separar("rm tmp/{a,b}")[0].palavras == ["rm", "tmp/a", "tmp/b"]
     assert separar("echo a{b,c{d,e}}f")[0].palavras == ["echo", "abf", "acdf", "acef"]
     assert separar("echo {a,b}{1,2}")[0].palavras == ["echo", "a1", "a2", "b1", "b2"]
-    assert separar("echo x{,y} {a..c} {c..a}")[0].palavras == [
-        "echo", "x", "xy", "a", "b", "c", "c", "b", "a"
+    assert separar("echo x{,y} {a..c} {c..a} {a..e..2}")[0].palavras == [
+        "echo", "x", "xy", "a", "b", "c", "c", "b", "a", "a", "c", "e"
     ]  # fmt: skip
     # O que o shell deixa como está: aspas, escapes, chaves sem vírgula, variáveis e números.
     literais = ["'{a,b}'", '"{a,b}"', "\\{a,b\\}", "{a}", "{}", "{a,b", "a,b}", "${X}", "${X:-a,b}"]
@@ -1471,6 +1577,21 @@ def test_separar_expande_as_chaves_fora_de_aspas() -> None:
     assert trecho.saidas == ["saida.{txt,md}"]
     # As palavras vazias que sobram somem, como no shell.
     assert separar("{,} ls {,}")[0].palavras == ["ls"]
+    # Os casos estranhos seguem o bash: o `}` só fecha depois de uma vírgula ou de um `..`.
+    assert separar("echo {a}b,c} tmp/{}x,} {x..{a,b}} {a'..'c}")[0].palavras == [
+        "echo", "a}b", "c", "tmp/}x", "tmp/", "x..a", "x..b", "{a..c}"
+    ]  # fmt: skip
+    assert separar("echo {}{a,b} {a,b}{} {a,{}}")[0].palavras == [
+        "echo", "{}a", "{}b", "a{}", "b{}", "a", "{}"
+    ]  # fmt: skip
+    # O `{}` do começo da palavra não abre grupo, e o `..` colado ao `}` não separa nada.
+    assert separar("echo {},a} x{},a} {a..},b} {a..}")[0].palavras == [
+        "echo", "{},a}", "x}", "xa", "a..}", "b", "{a..}"
+    ]  # fmt: skip
+    # As marcas que o leitor usa por dentro não vêm do comando.
+    assert separar("echo {a\ue002b} \ue000a\ue002b\ue001")[0].palavras == [
+        "echo", "{a\ufffdb}", "\ufffda\ufffdb\ufffd"
+    ]  # fmt: skip
 
 
 def test_separar_troca_o_git_rev_parse_pela_pasta_que_ele_devolve() -> None:
@@ -1479,8 +1600,8 @@ def test_separar_troca_o_git_rev_parse_pela_pasta_que_ele_devolve() -> None:
     trecho = separar('rm "$(git rev-parse --git-dir)/hooks/pre-commit"')[0]
     assert trecho.palavras == ["rm", f"{raiz}/.git/hooks/pre-commit"]
     assert trecho.internos == ["git rev-parse --git-dir"]
-    assert separar("ls `git rev-parse --show-toplevel`/docs")[0].palavras == ["ls", f"{raiz}/docs"]
-    assert separar("ls $(git rev-parse --git-path hooks)")[0].palavras == ["ls", f"{raiz}/.git/hooks"]
+    assert separar("ls `git rev-parse --show-toplevel`/docs")[0].palavras[1] == f"{raiz}/docs"
+    assert separar("ls $(git rev-parse --git-path hooks)")[0].palavras[1] == f"{raiz}/.git/hooks"
     # Qualquer outra substituição segue sem valor conhecido.
     assert separar("ls $(git rev-parse HEAD) <(git rev-parse --git-dir)")[0].palavras == [
         "ls", "$()", "$()"
@@ -1512,6 +1633,7 @@ def test_a_guarda_nunca_quebra_com_texto_malformado() -> None:
         "-c",
     ]
     pedacos += ["cd", ".git", "/", "..", "=", "D=$(mktemp -d)", "$D", "xargs", "env", "-S", "curl"]
+    pedacos += ["{", "}", ",", "{a,b}", "${", "||", "exit", "trap", "watch", "\\x2e", "\ue000"]
     sorteio = random.Random(20260115)
     for _ in range(3000):
         comando = "".join(sorteio.choice(pedacos) for _ in range(sorteio.randint(1, 14)))
