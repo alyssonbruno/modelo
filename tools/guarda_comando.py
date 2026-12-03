@@ -1170,14 +1170,23 @@ class _Contexto:
 
 
 def _contexto(ramo: str, config: Mapping[str, object], raiz: Path | str) -> _Contexto:
-    de_mesclar = [comando.split() for comando in lista_de_textos(config, "comandos_de_mesclar")]
+    de_mesclar = []
+    for comando in lista_de_textos(config, "comandos_de_mesclar"):
+        partes = comando.split()
+        de_mesclar.append(partes)
+        if not partes or any(aspa in comando for aspa in "'\"`"):
+            # Na dúvida, a guarda fecha: a entrada que não casaria com nada liberaria o merge.
+            raise ErroDeUso(
+                f"a entrada {comando!r} de `comandos_de_mesclar`, no pyproject.toml, está vazia ou "
+                "tem aspas: escreva as palavras do comando separadas por espaço, sem aspas"
+            )
     return _Contexto(
         ramo=ramo,
         raiz=posixpath.normpath(str(raiz).replace("\\", "/")),
         protegidos=lista_de_textos(config, "ramos_protegidos"),
         descartaveis=lista_de_textos(config, "pastas_descartaveis"),
         de_trabalho=lista_de_textos(config, "pastas_de_trabalho"),
-        de_mesclar=[partes for partes in de_mesclar if partes],
+        de_mesclar=de_mesclar,
     )
 
 

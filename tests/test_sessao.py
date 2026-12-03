@@ -161,6 +161,14 @@ def test_abrir_cria_o_ramo_o_log_o_indice_e_o_commit(
     assert sessao_aberta(modelo).id == ID
 
 
+def test_abrir_recusa_repositorio_sem_commit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(tmp_path, "init", "--quiet", "--initial-branch=main")
+    assert sessao.main(["abrir", "tema", "--sem-ganchos"], raiz=tmp_path) == 2
+    assert "o repositório ainda não tem commit" in capsys.readouterr().err
+
+
 def test_abrir_com_titulo(modelo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     abrir(modelo, capsys, "--titulo", "  Relatório do  primeiro trimestre ")
     primeira = (modelo / LOG).read_text(encoding="utf-8").split("\n")[0]

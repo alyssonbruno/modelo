@@ -688,6 +688,7 @@ def test_links_passa(com_links: Path) -> None:
         ("C:/Users/pessoa/vizinho.md", "caminho absoluto"),
         ("C:\\Users\\pessoa\\vizinho.md", "caminho absoluto"),
         ("file:///home/pessoa/vizinho.md", "`file://`"),
+        ("FILE:///home/pessoa/vizinho.md", "`file://`"),
         ("Vizinho.md", "maiúsculas e minúsculas contam"),
         ("..\\LEIA.md", "separa as pastas com `\\`"),
     ],

@@ -1330,9 +1330,15 @@ def test_configuracao_em_texto_vale_como_lista_de_um_item() -> None:
     assert bloqueio is not None and bloqueio.regra == MESCLAR
 
 
-def test_comando_de_mesclar_malformado_nao_quebra_a_guarda() -> None:
-    config = CONFIG | {"comandos_de_mesclar": ["hospedagem pr 'mesclar", ""]}
-    assert avaliar("hospedagem pr ver 12", SESSAO, config) is None
+@pytest.mark.parametrize(
+    "entrada", ["hospedagem pr 'mesclar", "", "   ", 'hospedagem "pr" mesclar']
+)
+def test_comando_de_mesclar_malformado_fecha_a_guarda(entrada: str) -> None:
+    """A entrada que não casaria com nada liberaria o merge: a guarda fecha."""
+    config = CONFIG | {"comandos_de_mesclar": ["hospedagem pr mesclar", entrada]}
+    with pytest.raises(ErroDeUso, match="comandos_de_mesclar"):
+        avaliar("hospedagem pr ver 12", SESSAO, config)
+    assert avaliar("hospedagem pr ver 12", SESSAO, CONFIG) is None
 
 
 def test_comandos_demais_uns_dentro_dos_outros_sao_erro_de_uso() -> None:

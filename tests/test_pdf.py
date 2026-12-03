@@ -6,6 +6,7 @@ Nada é gravado no repositório, e nenhum teste usa a rede.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import os
 import re
@@ -305,6 +306,14 @@ def test_conferir_acusa_titulo_que_nao_voltou(tmp_path):
 
     entrada = tmp_path / "doc.md"
     assert gerar_pdf.main([str(entrada), "--conferir"], raiz=tmp_path) == 1
+
+
+def test_conferir_acusa_numero_de_paginas_diferente(tmp_path):
+    resultado = gerar_de(tmp_path, "# Título\n\nTexto.\n")
+    assert gerar_pdf.conferir(resultado) == []
+    errado = dataclasses.replace(resultado, paginas=resultado.paginas + 1)
+    problemas = gerar_pdf.conferir(errado)
+    assert len(problemas) == 1 and "o gerador contou" in problemas[0]
 
 
 def test_marcacao_fica_bem_aninhada_e_tem_rede_de_protecao(tmp_path):
