@@ -883,3 +883,10 @@ def test_ajuda_sai_com_zero(modelo: Path, capsys: pytest.CaptureFixture[str]) ->
     assert sessao.main(["--help"], raiz=modelo) == 0
     saida = capsys.readouterr().out
     assert "abrir" in saida and "situacao" in saida and "encerrar" in saida
+
+
+def test_base_de_comparacao_usa_o_ramo_protegido_do_remoto(modelo: Path) -> None:
+    """Sem remoto não há base; com a referência remota do ramo protegido, é ela."""
+    assert sessao.base_de_comparacao(modelo) is None
+    git(modelo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert sessao.base_de_comparacao(modelo) == "origin/main"

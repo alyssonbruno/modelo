@@ -96,7 +96,8 @@ def modelo(tmp_path: Path) -> Path:
     escrever(
         raiz,
         "docs/sessoes/ESTADO.md",
-        "# Estado do projeto\n\n**Última atualização:** nenhuma sessão ainda\n\n## Resumo\n\nVazio.\n",
+        "# Estado do projeto\n\n**Última atualização:** nenhuma sessão ainda\n\n"
+        "## Resumo\n\nVazio.\n",
     )
     escrever(raiz, ".gitignore", ".venv/\n__pycache__/\n")
     _iniciar_git(raiz)

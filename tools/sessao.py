@@ -488,9 +488,24 @@ def pendencias(raiz: Path, log: Log) -> list[str]:
     return [*_falhas_do_log(log), *_falhas_do_estado(raiz, log), *_falhas_dos_arquivos(raiz, log)]
 
 
+def base_de_comparacao(raiz: Path) -> str | None:
+    """A referência remota do ramo protegido (por exemplo `origin/main`), se ela existir.
+
+    Com ela, o encerramento roda também as verificações que comparam o ramo com
+    a base: as mensagens dos commits da sessão e a regra de que ADR aceita não se
+    edita. Sem remoto, devolve None, e essas duas ficam para a integração contínua.
+    """
+    protegidos = configuracao(raiz).get("ramos_protegidos", [])
+    for ramo in protegidos if isinstance(protegidos, list) else []:
+        referencia = f"refs/remotes/origin/{ramo}"
+        if git("rev-parse", "--verify", "--quiet", referencia, raiz=raiz, conferir=False):
+            return f"origin/{ramo}"
+    return None
+
+
 def _falhas_das_verificacoes(raiz: Path) -> tuple[list[str], int]:
     """Roda as verificações. Devolve as falhas e o número de avisos, que não reprovam."""
-    resultados, _puladas = verificar.rodar(raiz=raiz)
+    resultados, _puladas = verificar.rodar(raiz=raiz, base=base_de_comparacao(raiz))
     todos = [achado for _, _, achados in resultados for achado in achados]
     reprovados = [achado for achado in todos if achado.nivel == REPROVOU]
     avisos = len(todos) - len(reprovados)
