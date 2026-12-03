@@ -32,7 +32,8 @@ Como desfazer:
               principal. Apagá-lo é decisão da pessoa responsável. Com --ramo-atual,
               desfaça o commit de abertura com `git revert <commit>`. Os ganchos
               ficam instalados: tirá-los é decisão da pessoa responsável.
-    encerrar  `git revert <commit de encerramento>` reabre o log e desfaz o índice.
+    encerrar  `git revert <commit de encerramento>` reabre o log e desfaz o resto do que
+              esse commit levou: o texto do log e do painel gravado nele e os índices.
 
 Códigos de saída: 0 = feito; 1 = há o que consertar (ou não há sessão aberta, em
 `situacao`); 2 = erro de uso.

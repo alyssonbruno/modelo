@@ -5,7 +5,7 @@
 - **Sessão:** SESSAO
 - **Quem decidiu:** <!-- preencher: a pessoa responsável (com a resposta dela no log) ou o agente, como proposta a aceitar -->
 
-<!-- Status: Proposta, Aceita ou "Revogada pela [ADR NNNN](NNNN-titulo.md)", sem outra nota. Se esta ADR muda qualquer frase de outra Aceita, ela a substitui por inteiro: diga aqui quais substitui e repita, na Decisão, tudo o que continua valendo delas. Apague este comentário ao preencher. -->
+<!-- preencher: apague este comentário depois de ler. Status: Proposta, Aceita ou "Revogada pela [ADR NNNN](NNNN-titulo.md)", sem outra nota. Se esta ADR muda qualquer frase de outra Aceita, ela a substitui por inteiro: diga aqui quais substitui e repita, na Decisão, tudo o que continua valendo delas. Apague este comentário ao preencher. -->
 
 ## Contexto
 

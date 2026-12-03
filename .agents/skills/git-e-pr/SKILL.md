@@ -47,8 +47,13 @@ formato das mensagens de commit, que os ganchos conferem, está descrito na
    git add tools/glossario.py tests/test_glossario.py
    git add docs/sessoes/2026-03-09-02-glossario-do-guia.md
    git diff --staged --stat
+   uv run python tools/dados_sensiveis.py --preparados
    git commit -m "feat(glossario): cria o script que ordena os termos" -m "Sessao: 2026-03-09-02"
    ```
+
+   O `--preparados` varre o que vai entrar no commit, antes dele (skill
+   [`proteger-dados`](../proteger-dados/SKILL.md), passo 5). Com achado, indício ou arquivo não
+   lido, não faça o commit: siga a skill.
 
    A primeira linha é `tipo(escopo): descrição`. O tipo é um dos de `tipos_de_commit`, no
    `pyproject.toml`, e o escopo é opcional. A descrição diz o que o commit faz, em português, no

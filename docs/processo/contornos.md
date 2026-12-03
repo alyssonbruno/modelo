@@ -137,6 +137,18 @@ hospedagem. Nada é executado no seu lado, então:
 Daí em diante, siga a skill [`sessao`](../../.agents/skills/sessao/SKILL.md): o registro no log é
 igual em qualquer degrau.
 
+### Criar a ponte de instruções à mão
+
+Se a sua ferramenta procura outro nome de arquivo de instruções, grave, com esse nome, na raiz,
+um arquivo com estas duas linhas, como as que `tools/pontes.py` grava:
+
+```markdown
+<!-- ponte: gerado por tools/pontes.py; as instruções estão no AGENTS.md -->
+Leia e siga o arquivo [AGENTS.md](AGENTS.md) deste repositório. Ele é a única fonte de instruções.
+```
+
+A ponte das skills é um link ou uma cópia de pasta, e pede terminal: registre-a em "Pendências".
+
 ### Registrar uma ADR à mão
 
 1. **Número e nome.** O próximo número de `docs/adr/`, com quatro dígitos, e o título em
