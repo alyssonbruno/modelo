@@ -700,10 +700,13 @@ def test_ponteiro_do_lfs_manda_baixar_pelo_caminho_no_repositorio(tmp_path, caps
     # expande "$" e corta nas aspas: esses caracteres vão como "?", que casa com qualquer um.
     # O caso vizinho: o que não é ASCII, como o "ç" e o travessão, fica como está, porque
     # o "?" do git lfs casa com um byte só.
-    (repositorio / 'docs/ação – [final], {v2} $x "y".pdf').write_bytes(ponteiro)
-    assert ler_pdf.main(['ação – [final], {v2} $x "y".pdf'], raiz=repositorio / "docs") == 2
+    # O Windows não aceita aspas em nome de arquivo: lá, o caso das aspas fica de fora.
+    aspas, filtro = ("", "") if os.name == "nt" else (' "y"', " ?y?")
+    nome = f"ação – [final], {{v2}} $x{aspas}.pdf"
+    (repositorio / "docs" / nome).write_bytes(ponteiro)
+    assert ler_pdf.main([nome], raiz=repositorio / "docs") == 2
     erro = capsys.readouterr().err
-    assert '--include "docs/ação – ?final?? ?v2? ?x ?y?.pdf"' in erro, erro
+    assert f'--include "docs/ação – ?final?? ?v2? ?x{filtro}.pdf"' in erro, erro
 
     # Fora de um repositório, o filtro leva só o nome, que vale de qualquer pasta.
     solto = tmp_path / "solto.pdf"

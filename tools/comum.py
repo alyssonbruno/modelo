@@ -36,13 +36,16 @@ except ModuleNotFoundError:  # o `tomllib` só existe a partir do Python 3.11
         _PYPROJECT.read_text(encoding="utf-8") if _PYPROJECT.is_file() else "",
         re.M,
     )
-    print(
+    _MENSAGEM = (
         f"erro: as ferramentas de tools/ pedem o Python "
         f"{_EXIGIDA[1] if _EXIGIDA else '>=3.11'} (`requires-python`, no pyproject.toml), e "
         f"este é o {sys.version.split()[0]}. Rode com um Python dessa versão (o uv instala um: "
-        "`uv run python ...`) ou siga docs/processo/contornos.md",
-        file=sys.stderr,
+        "`uv run python ...`) ou siga docs/processo/contornos.md\n"
     )
+    # Em UTF-8, como o resto das ferramentas: a saída padrão do Windows usa outra codificação.
+    sys.stderr.flush()
+    sys.stderr.buffer.write(_MENSAGEM.encode("utf-8", "replace"))
+    sys.stderr.buffer.flush()
     sys.exit(2)
 
 RAIZ = Path(__file__).resolve().parent.parent

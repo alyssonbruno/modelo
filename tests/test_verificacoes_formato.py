@@ -7,7 +7,6 @@ fim, as cinco rodam sobre o repositório de verdade (`RAIZ`), só para leitura.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
@@ -233,7 +232,9 @@ def test_a_configuracao_do_repositorio_de_verdade_tem_os_tipos_certos() -> None:
 
 def test_estrutura_reprova_nome_de_arquivo_que_nao_e_utf8(completo: Path) -> None:
     """Achado t05: o nome em outra codificação some de quem clona em outro sistema."""
-    torto = Path(os.fsdecode(b"docs/relat\xf3rio.md"))  # "relatório" em Latin-1
+    # "relatório" em Latin-1, como o Python o representa num sistema de arquivos em bytes. O
+    # texto é montado direto: no Windows, `os.fsdecode` recusa esses bytes.
+    torto = Path("docs/relat\udcf3rio.md")
     contexto = Contexto(raiz=completo)
     contexto._arquivos = [*contexto.arquivos(), torto, Path("docs/relatório.md")]
     (achado,) = reprovacoes(estrutura.verificar(contexto), "estrutura")
