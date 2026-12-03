@@ -55,7 +55,10 @@ O mecanismo é o varredor `tools/dados_sensiveis.py`:
 - Os termos moram em `tools/termos-sensiveis.txt`, e as exceções, com motivo, em
   `tools/excecoes/`.
 
-O agente não decide se há base legal para tratar um dado. Ele pergunta à pessoa responsável.
+A recusa vale até a pessoa responsável responder. Ela pode dizer que o dado é fictício, que o
+apontamento é engano ou que autoriza o uso, e a resposta vai para o log da sessão. O agente não
+decide se há base legal para tratar um dado: quem decide é ela. O valor de uma credencial não se
+lê nem com autorização.
 
 ## Consequências
 
