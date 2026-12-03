@@ -61,9 +61,9 @@ def errar(numero: str) -> str:
 
 
 def numero_de_cartao(base: str = "12345678" + "1234567") -> str:
-    """Dezesseis dígitos que passam no algoritmo de Luhn, com o último calculado aqui."""
+    """Dezesseis dígitos que passam na soma de verificação, com o último calculado aqui."""
     for ultimo in "0123456789":
-        if varredor.luhn(base + ultimo):
+        if varredor.soma_de_cartao_confere(base + ultimo):
             return base + ultimo
     raise AssertionError("algum dígito final sempre fecha a conta")
 
@@ -110,10 +110,10 @@ def test_cpf_valido_confere_os_dois_digitos_e_recusa_sequencia_de_um_digito_so()
     assert not varredor.cpf_valido(CPF[:-1])
 
 
-def test_luhn_aceita_o_numero_certo_e_recusa_o_de_digito_trocado():
-    assert varredor.luhn(CARTAO)
-    assert not varredor.luhn(errar(CARTAO))
-    assert not varredor.luhn("12a4")
+def test_soma_de_cartao_confere_no_numero_certo_e_falha_no_de_digito_trocado():
+    assert varredor.soma_de_cartao_confere(CARTAO)
+    assert not varredor.soma_de_cartao_confere(errar(CARTAO))
+    assert not varredor.soma_de_cartao_confere("12a4")
 
 
 @pytest.mark.parametrize(

@@ -533,8 +533,11 @@ def cpf_valido(digitos: str) -> bool:
     return True
 
 
-def luhn(digitos: str) -> bool:
-    """Diz se a sequência passa no algoritmo de Luhn, o dos cartões de pagamento."""
+def soma_de_cartao_confere(digitos: str) -> bool:
+    """Diz se a sequência passa na soma de verificação dos cartões de pagamento.
+
+    É a conta de módulo 10. O nome do algoritmo está no CREDITOS.md.
+    """
     if not digitos.isdigit():
         return False
     soma = 0
@@ -630,7 +633,7 @@ def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
         ]
     for achou in cartoes:
         digitos = _so_digitos(achou.group(0))
-        if achou.span() in tomados or len(set(digitos)) == 1 or not luhn(digitos):
+        if achou.span() in tomados or len(set(digitos)) == 1 or not soma_de_cartao_confere(digitos):
             continue
         brutas.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CARTAO, achou.group(0)))
         tomados.add(achou.span())

@@ -13,7 +13,8 @@ skill reúne as técnicas de linguagem simples e a lista do que cortar.
 As técnicas seguem o art. 5º da
 [Lei nº 15.263, de 14 de novembro de 2025](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15263.htm),
 que institui a Política Nacional de Linguagem Simples. A lei obriga a administração pública nos
-textos dirigidos ao cidadão. Este repositório adota as técnicas por escolha.
+textos dirigidos ao cidadão. Este repositório adota as técnicas por escolha e acrescenta duas
+que não estão no artigo: uma ideia por frase e um nome para cada conceito.
 
 ## Antes de começar
 

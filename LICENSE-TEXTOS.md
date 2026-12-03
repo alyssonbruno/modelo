@@ -3,9 +3,9 @@
 Copyright (c) 2026 Alysson Bruno
 
 Os textos deste repositório estão sob a licença Creative Commons Atribuição 4.0 Internacional
-(CC BY 4.0). O texto legal está em
-[creativecommons.org/licenses/by/4.0/legalcode](https://creativecommons.org/licenses/by/4.0/legalcode),
-e o mesmo sítio tem uma
+(CC BY 4.0). O
+[texto legal da licença](https://creativecommons.org/licenses/by/4.0/legalcode) está no sítio da
+Creative Commons, e o mesmo sítio tem uma
 [versão em português](https://creativecommons.org/licenses/by/4.0/legalcode.pt).
 
 O código está sob a licença MIT, no arquivo [LICENSE](LICENSE). O porquê das duas licenças está
@@ -50,4 +50,5 @@ O aviso da licença MIT, para o código, fica no arquivo `LICENSE` do repositór
 ## O que não é do autor do modelo
 
 As ideias e os formatos de terceiros usados aqui têm autores e licenças próprias. Eles estão no
-[CREDITOS.md](CREDITOS.md). Nenhum texto deles foi copiado para este repositório.
+[CREDITOS.md](CREDITOS.md), que também diz o que entrou em citação literal. Fora essas citações,
+nenhum texto deles foi copiado para este repositório.

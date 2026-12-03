@@ -22,7 +22,7 @@ dúvida sobre a classe de um dado.
 |---|---|
 | Credencial | O que dá acesso a um sistema: uma senha, um token, uma chave privada |
 | Dado pessoal | Informação sobre uma pessoa identificada ou identificável: um nome, um CPF, um e-mail, um telefone |
-| Dado pessoal sensível | Dado pessoal de saúde, religião, opinião política, filiação sindical, origem racial ou étnica, vida sexual, genética ou biometria |
+| Dado pessoal sensível | Dado pessoal sobre origem racial ou étnica, convicção religiosa, opinião política, filiação a sindicato ou a organização religiosa, filosófica ou política, saúde, vida sexual, genética ou biometria |
 | Informação sigilosa | O que uma lei, um contrato ou uma decisão manda guardar: um processo em segredo de justiça, um documento classificado, um texto sob cláusula de confidencialidade |
 
 - **Na dúvida, trate como protegido.** Perguntar custa uma mensagem. Um envio não se desfaz.

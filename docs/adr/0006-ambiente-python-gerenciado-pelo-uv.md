@@ -53,7 +53,7 @@ Quem não tem o uv ou não tem terminal segue os contornos, que são assunto da
 
 ## Referências
 
-- [uv](https://pypi.org/project/uv/), sob licença MIT ou Apache-2.0. A documentação está em
-  [docs.astral.sh/uv](https://docs.astral.sh/uv/).
+- [uv](https://pypi.org/project/uv/), sob licença MIT ou Apache-2.0. A
+  [documentação do uv](https://docs.astral.sh/uv/) traz os comandos.
 - Como fazer: skill [`uv`](../../.agents/skills/uv/SKILL.md).
 - As licenças do uv e das dependências estão no [CREDITOS.md](../../CREDITOS.md).

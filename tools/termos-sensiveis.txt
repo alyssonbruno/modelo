@@ -5,8 +5,11 @@
 # Categorias:
 #   saude, religiao, opiniao-politica, filiacao-sindical, origem-racial-ou-etnica, vida-sexual,
 #   genetica-ou-biometria
-#       As categorias de dado pessoal sensível da lei de proteção de dados. O resumo da lei
-#       está na skill proteger-dados. A ocorrência sai na categoria `sensivel`.
+#       As categorias seguem as de dado pessoal sensível da lei de proteção de dados. Na lei, a
+#       filiação a sindicato vem junto com a filiação a organização religiosa, filosófica ou
+#       política. Essa segunda parte não tem categoria própria aqui: os termos de filiação a
+#       partido estão em `opiniao-politica`. O resumo da lei está na skill proteger-dados. A
+#       ocorrência sai na categoria `sensivel`.
 #   menor
 #       Termos que indicam criança ou adolescente. A ocorrência sai na categoria `menor`.
 #   sigilo

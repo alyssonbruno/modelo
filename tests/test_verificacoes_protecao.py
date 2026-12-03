@@ -45,9 +45,9 @@ def cpf_de_teste(certo: bool = True) -> str:
 
 
 def cartao_de_teste(certo: bool = True) -> str:
-    """Dezesseis dígitos em quatro grupos que passam (ou não) no algoritmo de Luhn."""
+    """Dezesseis dígitos em quatro grupos que passam (ou não) na soma de verificação."""
     base = "43215678" + "8765432"
-    finais = [d for d in "0123456789" if dados_sensiveis.luhn(base + d) is certo]
+    finais = [d for d in "0123456789" if dados_sensiveis.soma_de_cartao_confere(base + d) is certo]
     numero = base + finais[0]
     return " ".join(numero[indice : indice + 4] for indice in range(0, 16, 4))
 

@@ -127,9 +127,11 @@ O agente recusa enviar dado protegido a um serviço de IA ou ao git. Dado proteg
 destas quatro classes:
 
 - **credencial**: senha, chave ou token;
-- **dado pessoal**: o que identifica uma pessoa ou permite identificá-la;
-- **dado pessoal sensível**: o dado de uma pessoa sobre saúde, religião, opinião política,
-  filiação sindical, origem racial ou étnica, vida sexual, genética ou biometria;
+- **dado pessoal**: a informação sobre uma pessoa identificada ou identificável, como o nome, o
+  CPF, o endereço ou a nota dela;
+- **dado pessoal sensível**: o dado pessoal sobre origem racial ou étnica, convicção religiosa,
+  opinião política, filiação a sindicato ou a organização religiosa, filosófica ou política,
+  saúde, vida sexual, genética ou biometria;
 - **informação sigilosa**: o que uma lei, um contrato ou uma decisão manda guardar.
 
 Na dúvida, o dado é tratado como protegido. O agente não decide se há base legal para tratar o

@@ -12,8 +12,8 @@ escreveu. Há dois riscos. Um é o acidente: apagar trabalho, reescrever o hist�
 o ramo principal, expor um segredo. O outro é a instrução escondida num conteúdo de fora, que o
 agente pode seguir como se fosse pedido. Nos projetos anteriores do autor do modelo, a trava de
 comandos era presa a uma ferramenta e barrava texto legítimo, os ganchos faltavam num ambiente,
-e não havia regra geral para conteúdo externo. O prompt inicial pediu guard rails. O desenho em
-camadas é proposta desta sessão.
+e não havia regra geral para conteúdo externo. O prompt inicial pediu guard rails. A escolha das
+sete camadas é proposta desta sessão.
 
 ## Opções consideradas
 
@@ -44,8 +44,8 @@ revisão com merge pela pessoa responsável. As regras moram em [`guard-rails.md
 - Sem a regra do servidor, sobra só o cinto de segurança: é preciso [proteger o ramo principal](../processo/proteger-o-ramo-principal.md).
 - A guarda de comandos só age onde a ferramenta de IA tem gancho de pré-execução e ele foi ligado.
 - Uma trava pode barrar um comando legítimo. O agente registra no log e propõe o ajuste.
-- A regra escrita só reduz o risco da instrução escondida: as fontes abaixo dizem que não há
-  prevenção confiável. O que protege é limitar o que o agente alcança.
+- A regra escrita só reduz o risco da instrução escondida: as duas primeiras referências abaixo
+  dizem que não há prevenção confiável. O que protege é limitar o que o agente alcança.
 
 ## Referências
 

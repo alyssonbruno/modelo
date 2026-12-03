@@ -55,6 +55,8 @@ ADR: NNNN
   CC BY 3.0: a primeira linha com tipo, escopo opcional e descrição, o `!` e os rodapés no
   formato do git. Mudanças feitas aqui: a descrição em português, os tipos num campo de
   configuração e os rodapés `Sessao:` e `ADR:`, o primeiro obrigatório.
-- A especificação declara que se baseia nas [diretrizes de commit do projeto Angular](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines), sob MIT.
+- A [página "About" do mesmo sítio](https://www.conventionalcommits.org/en/about/) diz que a
+  especificação se inspira nas [diretrizes de commit do projeto Angular](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines)
+  e se baseia muito nelas. As diretrizes estão sob MIT.
 - Os rodapés de sessão e de ADR são prática do autor do modelo
   ([CREDITOS.md](../../CREDITOS.md)). Como fazer: skill [`git-e-pr`](../../.agents/skills/git-e-pr/SKILL.md).
