@@ -457,7 +457,14 @@ def test_main_commit_msg_so_dispensa_a_mensagem_de_merge_durante_um_merge(
     arquivo = escrever(repo, "m.txt", "Merge branch 'x'\n")
     assert ganchos.main(["commit-msg", str(arquivo)], raiz=repo) == 1
     assert "não segue o formato" in capsys.readouterr().err
-    git(repo, "update-ref", "MERGE_HEAD", "HEAD")
+    # Um merge de verdade, parado antes do commit, deixa o `MERGE_HEAD`. Gravá-lo com
+    # `git update-ref` não serve: o git 2.56 recusa atualizar essa referência assim.
+    git(repo, "switch", "--quiet", "-c", "outro")
+    escrever(repo, "outro.txt", "outro\n")
+    git(repo, "add", "outro.txt")
+    git(repo, "commit", "--quiet", "--no-verify", "-m", "docs: outro")
+    git(repo, "switch", "--quiet", "-")
+    git(repo, "merge", "--no-ff", "--no-commit", "--quiet", "outro")
     assert ganchos.main(["commit-msg", str(arquivo)], raiz=repo) == 0
 
 
