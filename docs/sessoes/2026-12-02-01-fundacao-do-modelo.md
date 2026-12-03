@@ -1,7 +1,7 @@
 # Sessão 2026-12-02-01: Fundação do modelo
 
 - **Data:** 2026-12-02
-- **Situação:** aberta
+- **Situação:** encerrada
 - **Ramo:** o que o ambiente da sessão impôs; o nome não é repetido aqui porque leva o nome da ferramenta
 - **Commit base:** `ac573ea02cf5`
 - **Log anterior:** nenhum (primeira sessão)

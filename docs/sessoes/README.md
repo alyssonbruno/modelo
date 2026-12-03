@@ -18,6 +18,6 @@ A tabela abaixo é gerada. Não a edite: rode `uv run python tools/indices.py`.
 
 | Sessão | Tema | Situação |
 |--------|------|----------|
-| [2026-12-02-01](2026-12-02-01-fundacao-do-modelo.md) | Fundação do modelo | aberta |
+| [2026-12-02-01](2026-12-02-01-fundacao-do-modelo.md) | Fundação do modelo | encerrada |
 
 <!-- indice:fim -->
