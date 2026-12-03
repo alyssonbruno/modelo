@@ -475,7 +475,7 @@ def separar(comando: str) -> list[Trecho]:
 
 _RE_ATRIBUICAO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _RE_NOME_DE_VARIAVEL = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(?:(?:\[[^\]]*\])?\+?=.*)?", re.S)
-_RE_VARIAVEL_DO_POWERSHELL = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)", re.I)
+_RE_VARIAVEL_DO_WINDOWS = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)", re.I)
 _RE_PYTHON = re.compile(r"^(?:python[\d.]*|py)$")
 _RE_UNIDADE = re.compile(r"^[A-Za-z]:/")
 
@@ -1172,8 +1172,9 @@ def _git(args: list[str], ctx: _Contexto) -> Bloqueio | None:
             "muda por PR mesclado pela pessoa responsável",
             _USE_UM_RAMO,
         )
+    # Só avançar o ramo até o remoto dele (sem nome, o git usa o remoto que o ramo acompanha).
     so_avanca = "--ff-only" in opcoes and all(_do_remoto(p, ramo) for p in posicionais)
-    if subcomando == "merge" and not em_curso and not (so_avanca and posicionais):
+    if subcomando == "merge" and not em_curso and not so_avanca:
         return _protegido(
             f"o merge no ramo protegido `{ramo}` é feito pela pessoa responsável, no PR",
             "deixe o PR pronto e avise. Para atualizar o ramo local, use `git pull --ff-only`",
@@ -1449,7 +1450,7 @@ def _le_segredo(trecho: Trecho, leitura: _Leitura) -> Bloqueio | None:
 def _variavel_de_contorno(nome: str) -> str:
     """Motivo do bloqueio se a variável desliga ganchos ou troca a configuração do git."""
     if nome in _VARIAVEIS_DE_GANCHOS:
-        return f"a variável `{nome}` desliga ganchos do pre-commit"
+        return f"a variável `{nome}` desliga ganchos instalados pelo pre-commit"
     if nome in _VARIAVEIS_DE_CONFIGURACAO or nome.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VAL")):
         return (
             f"a variável `{nome}` troca a configuração do git por fora do repositório, e com ela "
@@ -1459,7 +1460,7 @@ def _variavel_de_contorno(nome: str) -> str:
 
 
 def _desliga_ganchos(trecho: Trecho, leitura: _Leitura) -> Bloqueio | None:
-    """Variável de ambiente que desliga os ganchos: no comando, exportada ou do PowerShell."""
+    """Variável de ambiente que desliga os ganchos: no comando, exportada ou em `$env:`."""
     nomes: list[str] = []
     if leitura.nome:
         nomes += [a.split("=", 1)[0] for a in leitura.antes if _RE_ATRIBUICAO.match(a)]
@@ -1472,9 +1473,9 @@ def _desliga_ganchos(trecho: Trecho, leitura: _Leitura) -> Bloqueio | None:
     ):
         nomes += argumentos
     for palavra in trecho.palavras:
-        do_powershell = _RE_VARIAVEL_DO_POWERSHELL.match(palavra)
-        if do_powershell:
-            nomes.append(do_powershell[1].upper())
+        do_windows = _RE_VARIAVEL_DO_WINDOWS.match(palavra)
+        if do_windows:
+            nomes.append(do_windows[1].upper())
     motivo = next((m for m in map(_variavel_de_contorno, nomes) if m), "")
     return _contorno(motivo) if motivo else None
 
@@ -1589,7 +1590,7 @@ def _baixa_e_executa(
         origem, palavra = _codigo_do_interpretador(nome, args)
         if shell or (origem in ("texto", "arquivo") and "$()" in palavra):
             return bloqueio
-    # No PowerShell, `iex (irm <endereço>)` executa o que o parêntese traz.
+    # Num shell do Windows, `iex (irm <endereço>)` executa o que o parêntese traz.
     seguinte = seguintes.primeiro()
     do_parentese = seguinte.palavras if seguinte is not None and trecho.liga == "(" else []
     if nome in _EXECUTAM_SEMPRE and _programas(do_parentese)[0].nome in _BAIXADORES:

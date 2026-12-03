@@ -141,6 +141,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     (f"git merge {SESSAO}", "main", PROTEGIDO),
     (f"git merge --ff-only {SESSAO}", "main", PROTEGIDO),
     ("git merge origin/main", "main", PROTEGIDO),
+    ("git merge", "main", PROTEGIDO),
     (f"git switch main && git merge {SESSAO}", SESSAO, PROTEGIDO),
     ("git checkout main && git commit -m 'docs: ajusta o texto'", SESSAO, PROTEGIDO),
     # No ramo protegido, o commit também nasce de cherry-pick, de revert, de am e de pull.
@@ -251,6 +252,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("rm -rf ../../build", SESSAO, APAGAR),
     ("cd /home/outra-pessoa/projeto && rm -rf build", SESSAO, APAGAR),
     ("cd .. && rm -rf build", SESSAO, APAGAR),
+    ("(cd tmp && ls); rm -rf rascunho", SESSAO, APAGAR),
     # A pasta de trabalho guarda o que a pessoa entrega: sai uma subpasta, nunca tudo.
     ("rm -rf tmp", SESSAO, APAGAR),
     ("rm -rf ./tmp/", SESSAO, APAGAR),
@@ -277,6 +279,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     # Outros jeitos de apagar uma pasta inteira.
     ("rsync -a --delete tmp/vazio/ docs/", SESSAO, APAGAR),
     ("mv docs /tmp/lixo && rm -rf /tmp/lixo", SESSAO, APAGAR),
+    ("mv docs tmp/ && rm -rf tmp/docs", SESSAO, APAGAR),
     ('rm -rf "$D"', SESSAO, APAGAR),
     ('D=$(mktemp -d) && D=docs && rm -rf "$D"', SESSAO, APAGAR),
     ('D=$(mktemp -d); D[0]=docs; rm -rf "$D"', SESSAO, APAGAR),
@@ -331,6 +334,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("set -a; . ./.env; set +a; env", SESSAO, SEGREDOS),
     ("cp .env tmp/copia.txt && cat tmp/copia.txt", SESSAO, SEGREDOS),
     ("mv .env notas.txt", SESSAO, SEGREDOS),
+    ("cp -t tmp/copia .env", SESSAO, SEGREDOS),
     ("diff .env .env.example", SESSAO, SEGREDOS),
     ("jq -R . .env", SESSAO, SEGREDOS),
     ("dd if=.env", SESSAO, SEGREDOS),
@@ -442,6 +446,7 @@ LIBERADOS: list[tuple[str, str]] = [
     ("git pull origin main", "main"),
     ("git pull --ff-only origin main", "main"),
     ("git merge --ff-only origin/main", "main"),
+    ("git merge --ff-only", "main"),
     ("git merge --ff-only @{u}", "main"),
     ("git merge --abort", "main"),
     ("git cherry-pick --abort", "main"),
@@ -568,6 +573,7 @@ LIBERADOS: list[tuple[str, str]] = [
     (f"rm -rf {AQUI}/.venv", SESSAO),
     (f"cd {AQUI} && rm -rf build", SESSAO),
     ("cd docs && rm -rf build", SESSAO),
+    ("(cd /srv/outro-lugar && ls); rm -rf .venv", SESSAO),
     (f"rm -rf {TEMPORARIO}/teste-abc", SESSAO),
     (f"rm -rf {TEMPORARIO}/teste-*", SESSAO),
     ('rm -rf "$TMPDIR/teste-abc"', SESSAO),
@@ -581,6 +587,7 @@ LIBERADOS: list[tuple[str, str]] = [
     ("Remove-Item -Force docs/rascunho.md", SESSAO),
     ("mv antigo.md novo.md", SESSAO),
     ("mv docs/a.md docs/b.md && rm -rf build", SESSAO),
+    ("mv relatorio.pdf tmp/ && rm -rf tmp/rascunho", SESSAO),
     ("rsync -a --delete docs/ saida/docs/", SESSAO),
     ("rsync -a docs/ copia/", SESSAO),
     # Na pasta de trabalho, sai a subpasta que tem nome.
@@ -779,6 +786,7 @@ LIBERADOS: list[tuple[str, str]] = [
     # Vizinhos do baixar e executar.
     (f"curl -fsSL {URL} -o tmp/instalar.sh && sha256sum tmp/instalar.sh", SESSAO),
     (f"curl -fsSL {URL} | sha256sum", SESSAO),
+    (f"curl -fsSL {URL} | wc -c; echo 'git status' | sh", SESSAO),
     (f"wget -qO- {URL} | wc -c && sh tools/instalar.sh", SESSAO),
     (f"wget -q -P tmp/ {URL} && sha256sum tmp/instalar.sh", SESSAO),
     ("curl -sI https://example.com", SESSAO),
