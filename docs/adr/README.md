@@ -27,5 +27,6 @@ A tabela abaixo é gerada. Não a edite: rode `uv run python tools/indices.py`.
 | 0010 | [Licenças do modelo: MIT e CC BY](0010-licencas-do-modelo-mit-e-cc-by.md) | Aceita | 2026-12-02 |
 | 0011 | [Pontes para ferramentas por script neutro](0011-pontes-para-ferramentas-por-script-neutro.md) | Aceita | 2026-12-02 |
 | 0012 | [Contornos para trabalhar sem o uv e sem terminal](0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md) | Proposta | 2026-12-02 |
+| 0013 | [Barrar dado protegido antes do serviço de IA e do git](0013-barrar-dado-protegido-antes-do-servico-de-ia-e-do-git.md) | Proposta | 2026-12-03 |
 
 <!-- indice:fim -->

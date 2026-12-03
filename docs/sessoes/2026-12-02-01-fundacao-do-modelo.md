@@ -21,6 +21,12 @@ Os commits desta sessão levam o rodapé `Sessao: 2026-12-02-01`.
 
    > Crie um contorno para o caso do uv nem o terminal estarem disponíveis
 
+3. Mais adiante, ainda durante a sessão:
+
+   > Inclua uma skill de verificar possível violação à LGPD ou dado sensível ou sigiloso (como
+   > senhas, informações de saúde etc), o agente deve recusar antes de enviar para a API da GenAI
+   > ou para o Git
+
 As respostas dele às perguntas da sessão estão em "Decisões e porquês".
 
 ## Objetivo
