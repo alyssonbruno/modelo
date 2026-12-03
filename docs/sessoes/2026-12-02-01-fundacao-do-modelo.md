@@ -2,10 +2,10 @@
 
 - **Data:** 2026-12-02
 - **Situação:** aberta
-- **Ramo:** `claude/modelo-repo-structure-8lc6il`
+- **Ramo:** o que o ambiente da sessão impôs; o nome não é repetido aqui porque leva o nome da ferramenta
 - **Commit base:** `ac573ea02cf5`
 - **Log anterior:** nenhum (primeira sessão)
-- **Participantes:** prof. Alysson Bruno (pessoa responsável) e um agente de IA de programação, que coordenou outros agentes; o rodapé dos commits identifica a ferramenta
+- **Participantes:** a pessoa responsável, nomeada no pedido 1, e um agente de IA de programação, que coordenou outros agentes; o rodapé dos commits identifica a ferramenta
 
 Os commits desta sessão levam o rodapé `Sessao: 2026-12-02-01`.
 
@@ -31,9 +31,8 @@ As respostas dele às perguntas da sessão estão em "Decisões e porquês".
 
 ## Objetivo
 
-Criar o repositório modelo: a estrutura de skills, de ADRs e de logs de sessão, um `AGENTS.md`
-enxuto, testes e guard rails, sem nada específico de uma ferramenta de IA e com crédito aos
-autores das ideias.
+Fundar este repositório modelo, um molde para trabalhar com agentes de IA em projetos de código
+ou de texto, como pede o prompt inicial. O [`README.md`](../../README.md) diz o que o molde traz.
 
 ## Contexto herdado
 
@@ -94,18 +93,34 @@ Cada pergunta foi feita na conversa, com as opções abaixo. A resposta está co
 | Licença do modelo | MIT + CC BY 4.0 (recomendada); MIT-0 + CC0 1.0; Apache-2.0 + CC BY 4.0 | "MIT + CC BY 4.0 (Recomendado)" | [ADR 0010](../adr/0010-licencas-do-modelo-mit-e-cc-by.md) |
 | Como publicar, com o repositório vazio e sem ramo principal | Criar o ramo principal vazio e abrir PR (recomendada); enviar só o ramo da sessão | "Criar a main vazia e abrir PR (Recomendado)" | Um único envio ao ramo principal, com o commit inicial vazio, e o PR em rascunho |
 | Ferramentas que não leem o formato neutro | Script neutro que cria a ponte (recomendada); incluir as pontes de uma ferramenta; só documentar | "Script neutro que cria a ponte (Recomendado)" | [ADR 0011](../adr/0011-pontes-para-ferramentas-por-script-neutro.md) |
-| Como gerar PDF a partir de Markdown | reportlab com markdown-it-py (recomendada); typst; HTML com impressão pelo navegador | "reportlab + markdown-it-py (Recomendado)" | [ADR 0008](../adr/0008-pdf-com-pypdf-e-reportlab.md) |
+| Como gerar PDF a partir de Markdown | reportlab com markdown-it-py (recomendada); compilador de tipografia, que não lê Markdown; HTML com impressão pelo navegador | "reportlab + markdown-it-py (Recomendado)" | [ADR 0008](../adr/0008-pdf-com-pypdf-e-reportlab.md) |
 | Skills opcionais, com mais de uma resposta | Pesquisar com fontes conferidas; revisar com independência; escrever em linguagem simples; planejar projeto com IA | As quatro | As quatro skills |
 | Modelo de ramos | Só o ramo principal protegido (recomendada); um ramo de integração e o principal | "Só a main protegida (Recomendado)" | [ADR 0004](../adr/0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md) |
+
+As perguntas seguintes nasceram da revisão independente, no fim da sessão.
+
+| Pergunta | Opções oferecidas | Resposta | Onde ficou |
+|---|---|---|---|
+| Aceite das ADRs que nasceram como proposta do agente e que as ferramentas já aplicavam, com mais de uma resposta | Uma opção por ADR, com a decisão em uma frase: 0005, 0009, 0012 e 0013 | "0005 Formato dos commits,0009 Guard rails em camadas,0012 Contornos sem uv/terminal,0013 Barrar dado protegido" | As ADRs [0005](../adr/0005-commits-convencionais-com-rodape-de-sessao.md), [0009](../adr/0009-guard-rails-em-camadas.md), [0012](../adr/0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md) e [0013](../adr/0013-barrar-dado-protegido-antes-do-servico-de-ia-e-do-git.md), agora `Aceita` |
+| O gerenciador de ganchos instalava um pacote que embute uma biblioteca sob LGPL. O que fazer com os ganchos do git | Ganchos próprios, só com a biblioteca padrão (recomendada); manter o gerenciador e declarar a ressalva | "Ganchos próprios (Recomendado)" | [`tools/ganchos.py`](../../tools/ganchos.py) e a [ADR 0007](../adr/0007-so-dependencias-de-licenca-permissiva.md) |
+| Aceite da ADR 0007, com quatro ressalvas: componentes sob MPL-2.0 em binários, um arquivo de fonte sob GPL que não é usado, o pacote do grupo opcional de tabelas, e o git e o bash como programas separados | Aceitar com as ressalvas (recomendada); aceitar sem o grupo de tabelas; ainda não | "Aceito com as ressalvas (Recomendado)" | [ADR 0007](../adr/0007-so-dependencias-de-licenca-permissiva.md), agora `Aceita` |
+| A skill de planejamento e três arquivos de apoio aproveitam, quase com as mesmas frases, o material de um curso do autor, e aqui o texto sai sob a CC BY 4.0 | Reescrever com outras palavras (recomendada); publicar como está | "Pode publicar como está" | A skill [`planejar-projeto`](../../.agents/skills/planejar-projeto/SKILL.md) e o [`CREDITOS.md`](../../CREDITOS.md) |
+| A marca que, na mensagem do commit, desliga a integração contínua do envio | Recusar no gancho, com exceção registrada para os commits desta sessão que já a trazem (recomendada); só documentar | "Recusar no gancho (Recomendado)" | [ADR 0005](../adr/0005-commits-convencionais-com-rodape-de-sessao.md) e [`tools/excecoes/commits.txt`](../../tools/excecoes/commits.txt) |
+| A atualização automática de dependências, cujos PRs nascem reprovados e servem de aviso | Manter como aviso (recomendada); remover | "Manter como aviso (Recomendado)" | [`.github/dependabot.yml`](../../.github/dependabot.yml) |
+| O que fazer com a ADR proposta que a pessoa responsável recusa | Reescrever e aceitar (recomendada); apagar ou substituir; criar um quarto status | "Reescrever e aceitar (Recomendado)" | [ADR 0001](../adr/0001-registrar-decisoes-com-adrs.md) e a skill [`adr`](../../.agents/skills/adr/SKILL.md) |
+| A mudança pedida num PR depois de a sessão encerrar | Sessão seguinte no mesmo ramo (recomendada); reabrir o mesmo log | "Sessão seguinte no mesmo ramo (Recomendado)" | A skill [`sessao`](../../.agents/skills/sessao/SKILL.md), passo 17 |
 
 ### Escolhas do agente
 
 Estas escolhas não foram perguntadas. São de quem implementou, e a pessoa responsável pode
 mudá-las.
 
-- **ADRs propostas.** As ADRs 0005, 0007, 0009, 0012 e 0013 nasceram como `Proposta`: o pedido
-  é da pessoa responsável, e o desenho é do agente. As outras nasceram `Aceita`, por serem pedido
-  direto ou resposta a uma pergunta.
+- **ADRs propostas.** As ADRs 0005, 0007, 0009, 0012 e 0013 nasceram como `Proposta`, com o
+  desenho do agente, e as ferramentas já as aplicavam antes do aceite. Nas quatro últimas, o
+  pedido é da pessoa responsável. A 0005 foi iniciativa do agente. A resposta a cada uma está na
+  tabela acima. As outras nasceram `Aceita`, por serem pedido direto ou resposta a uma pergunta.
+- **Leitura de PDF.** A pergunta sobre PDF tratou só de gerar. A biblioteca de leitura foi
+  escolha do agente ([ADR 0008](../adr/0008-pdf-com-pypdf-e-reportlab.md)).
 - **Nome dos logs.** `AAAA-MM-DD-NN-tema.md`, o formato mais usado nos projetos do autor.
 - **Pedidos literais.** O log ganhou a seção "Pedidos", com as palavras de quem pediu.
 - **Só Python nas ferramentas.** Sem scripts de shell e sem executor de receitas, para rodar
@@ -115,17 +130,23 @@ mudá-las.
 - **Integração contínua em três sistemas**, com um trabalho que roda tudo sem o uv.
 - **Adoção.** Os logs e as ADRs do modelo ficam no repositório de quem adota, e a adoção é a
   primeira sessão dele.
-- **Recusa de dado protegido.** Vale até a pessoa responsável responder. Valor de credencial não
-  se lê nem com autorização.
 - **Imagem solta não vira aviso** na verificação de privacidade: um aviso por figura ensinaria a
   ignorar os avisos.
 - **Código nos PDF em fonte não embutida.** Embutir pediria guardar um arquivo de fonte no
   repositório.
-- **Atualização automática de dependências como aviso.** Os PRs que ela abre não trazem o rodapé
-  de sessão nem os requisitos em dia, e a atualização de verdade entra por uma sessão.
 - **Pontos de salvamento.** Os commits "registra o andamento" existem porque o ambiente da
-  sessão é descartável. Os últimos levam a marca que dispensa a integração contínua, para ela
-  não rodar sobre um conjunto ainda em montagem.
+  sessão é descartável. Vários levaram a marca que desliga a integração contínua, para ela não
+  rodar sobre um conjunto ainda em montagem. Depois a pessoa responsável decidiu proibir a marca
+  (tabela acima), e esses commits ganharam exceção registrada.
+- **Ramo sem o nome no cabeçalho.** O ambiente da sessão impôs o nome do ramo, sem o prefixo de
+  `prefixo_do_ramo_de_sessao` nem o ID. A
+  [ADR 0004](../adr/0004-um-ramo-por-sessao-e-so-o-ramo-principal-protegido.md) manda o log
+  registrar esse nome. Este log não o repete, porque o nome leva o da ferramenta: ele está nas
+  versões anteriores deste arquivo, no histórico do git. Por isso o encerramento avisa que o
+  campo `Ramo` difere do ramo atual.
+- **Revisão dentro da sessão.** A revisão independente foi feita nesta sessão, por agentes que
+  não escreveram os arquivos nem viram a conversa da autoria, e não em sessão própria, como pede
+  a skill `revisar`: o conjunto ainda não tinha chegado ao ramo principal.
 
 ## Verificação
 
@@ -136,21 +157,35 @@ mudá-las.
 - **Só dois agentes por vez.** O orquestrador de fluxos desta máquina roda dois agentes de cada
   vez. Os dez agentes de escrita foram relançados em paralelo, por outro caminho. Lição: medir o
   paralelismo antes de planejar o tempo.
-- **O ambiente reiniciou no meio da sessão.** Nada se perdeu, porque o trabalho já estava no
-  remoto. Lição: enviar cedo e sempre.
+- **O ambiente reiniciou duas vezes.** Na primeira, nada se perdeu, porque o trabalho já estava
+  no remoto. Na segunda, a revisão independente rodava e se perdeu inteira: os revisores só
+  entregariam os achados no fim. Ela foi relançada com cada revisor gravando os achados em
+  arquivo a cada confirmação. Lição: enviar cedo e sempre, e não deixar resultado longo só na
+  memória de um agente.
 - **A integração contínua achou o que a máquina da sessão não mostra.** No Windows, as mensagens
   dos ganchos saíam com os acentos trocados, e um script mostrava o caminho com barra invertida.
   Os dois foram corrigidos.
-- **Testes de quem não escreveu o código acharam defeitos nele.** Quatro na biblioteca comum,
+- **Testes de quem não escreveu o código acharam defeitos nele.** Cinco na biblioteca comum,
   todos corrigidos: bloco de código aninhado, comentário entre crases, arquivo que é todo bloco
-  de código e raiz que é link simbólico.
+  de código, leitor de YAML de reserva que achatava mapa de dois níveis e raiz que é link
+  simbólico.
 - **Usar a ferramenta de verdade achou o que os testes não viam.** O agente que escreveu a skill
   de proteção de dados rodou o varredor e achou três defeitos: lista de termos ausente passava
   em silêncio, "nenhum arquivo lido" contava como sucesso, e imagem dentro de documento não era
   avisada.
 - **O git tem licença GPL.** A regra "nenhum programa externo com essa licença" seria falsa. A
-  [ADR 0007](../adr/0007-so-dependencias-de-licenca-permissiva.md) traz a ressalva, para a pessoa
-  responsável decidir.
+  [ADR 0007](../adr/0007-so-dependencias-de-licenca-permissiva.md) traz a ressalva, que a pessoa
+  responsável aceitou.
+- **Licença declarada não é a licença de tudo o que o pacote traz.** A verificação de licenças
+  lê só o que cada pacote declara. A revisão abriu os pacotes e achou uma biblioteca sob LGPL
+  dentro de um pacote que vinha com o gerenciador de ganchos. A saída foi tirar o gerenciador.
+- **A sessão construiu em cima de ADRs ainda `Proposta`.** Ganchos, verificações e textos já
+  aplicavam cinco decisões que esperavam aceite, o que a skill `adr` dá como armadilha. Se uma
+  fosse recusada, esse trabalho se perderia. Lição: a pergunta de aceite vem antes da peça que
+  aplica a decisão.
+- **Data de conferência copiada.** As datas de conferência das duas leis vieram do cabeçalho de
+  uma cópia antiga dos textos. A revisão apontou, e os endereços oficiais foram abertos nesta
+  sessão. Lição: "conferido em" só se escreve com a data em que a fonte foi aberta.
 - **A integração contínua ficou vermelha durante a montagem.** Cada ponto de salvamento
   disparava uma execução sobre um conjunto incompleto. Há um comentário no PR que explica isso.
 - **Uma especificação única, com um dono por arquivo,** deixou dez agentes escreverem ao mesmo

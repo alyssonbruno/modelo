@@ -171,6 +171,13 @@ ciclo. As regras e o porquê delas estão na
   um `.md`. Ele confere também os blocos de código `python` dos arquivos Markdown. Rode
   `uv run ruff format <arquivo.md>`, confira a mudança com `git diff` e faça o commit. O exemplo
   que deve ficar fora do estilo leva a linguagem `text`.
+- **ID repetido depois de trazer o ramo principal.** Sintoma: a verificação `sessoes` acusa o
+  mesmo ID em dois logs, porque outra sessão abriu a dela no mesmo dia, em outro clone. O log da
+  outra sessão não muda. Dê ao desta o próximo número livre do dia: renomeie o arquivo com
+  `git mv`, acerte a primeira linha e a linha do rodapé e rode `uv run python tools/indices.py`.
+  Acerte também quem cita o log, como as ADRs desta sessão e o título do PR. O ramo e os commits
+  já feitos ficam com o número antigo: registre a troca em "Problemas e lições" e use o ID novo
+  nos commits seguintes.
 - **Reescrever o log de uma sessão já mesclada.** O log guarda o que aconteceu na sessão e não se
   reescreve depois do merge. O erro achado depois se registra no log da sessão que o achou.
 

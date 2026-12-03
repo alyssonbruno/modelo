@@ -61,6 +61,9 @@ Duas ADRs com o mesmo número não aparecem como conflito, porque são arquivos 
 acusa é a verificação `adrs`. O conserto está nas armadilhas da skill
 [`adr`](../../adr/SKILL.md).
 
+Dois logs com o mesmo ID também não aparecem como conflito. Quem acusa é a verificação
+`sessoes`. O conserto está nas armadilhas da skill [`sessao`](../../sessao/SKILL.md).
+
 ## Armadilhas
 
 - **Ficar com um lado sem ler o outro.** Sintoma: o trabalho de outra sessão some do arquivo

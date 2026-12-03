@@ -3,8 +3,8 @@
 - **Status:** Aceita
 - **Data:** 2026-12-02
 - **Sessão:** [2026-12-02-01](../sessoes/2026-12-02-01-fundacao-do-modelo.md)
-- **Quem decidiu:** a pessoa responsável, em resposta à pergunta da sessão; a pergunta e as
-  opções estão no log
+- **Quem decidiu:** a pessoa responsável, em resposta à pergunta da sessão sobre gerar PDF (a
+  pergunta e as opções estão no log); a biblioteca de leitura é escolha do agente
 
 ## Contexto
 

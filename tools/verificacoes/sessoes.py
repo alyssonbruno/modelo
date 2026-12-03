@@ -227,8 +227,8 @@ def verificar(ctx: Contexto) -> list[Achado]:
                     relativo,
                     f"o ID {identificador} está em mais de um log: "
                     + ", ".join(Path(a).name for a in arquivos),
-                    "dê ao log mais novo o próximo número livre do dia, no nome e na primeira "
-                    "linha, e registre a troca no próprio log",
+                    "dê ao log mais novo o próximo número livre do dia, no nome, na primeira "
+                    "linha e na linha do rodapé, e registre a troca no próprio log",
                 )
             )
     achados.extend(_do_painel(ctx))

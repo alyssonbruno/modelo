@@ -32,12 +32,14 @@ formato das mensagens de commit, que os ganchos conferem, está descrito na
    ```bash
    git switch main
    git pull --ff-only origin main
+   git fetch origin
    ```
 
-   Depois abra a sessão (skill [`sessao`](../sessao/SKILL.md)), que cria o ramo. Se o `pull`
-   recusar, o ramo principal local tem commits que o remoto não tem: pare e avise a pessoa
-   responsável. Se o ambiente já pôs você num ramo próprio, fique nele, traga o ramo principal
-   (passo 5) e abra a sessão com `--ramo-atual`.
+   O `git fetch origin` traz os ramos das outras sessões, e o `abrir` olha esses ramos ao
+   escolher o número da sessão. Depois abra a sessão (skill [`sessao`](../sessao/SKILL.md)), que
+   cria o ramo. Se o `pull` recusar, o ramo principal local tem commits que o remoto não tem:
+   pare e avise a pessoa responsável. Se o ambiente já pôs você num ramo próprio, fique nele,
+   traga o ramo principal (passo 5), rode `git fetch origin` e abra a sessão com `--ramo-atual`.
 2. **Faça commits pequenos, com os arquivos pelo nome.** Uma entrega por commit.
 
    ```bash
