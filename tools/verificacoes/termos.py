@@ -10,9 +10,10 @@ A lista nasce vazia. Quem adota o modelo põe nela os nomes de clientes, de
 pessoas e de marcas que não podem aparecer. Cada linha é `termo | motivo`;
 linha sem motivo não vale e reprova.
 
-Ficam de fora: a própria lista, a pasta tools/excecoes/ (as chaves repetem os
-termos) e as pastas com um arquivo `.ponte` (cópias feitas por
-tools/pontes.py).
+Ficam de fora: a própria lista e a lista de exceções desta verificação
+(tools/excecoes/termos.txt, em que as chaves repetem os termos). A pasta com um
+arquivo `.ponte` é lida como as outras: a marca de cópia vale para as
+verificações de formato, e aqui ela esconderia um nome.
 
 Exceções em tools/excecoes/termos.txt, com a chave `arquivo:termo`.
 """
@@ -29,6 +30,7 @@ NOME = "termos"
 DESCRICAO = "nenhum termo de tools/termos-vetados.txt aparece no repositório"
 
 ARQUIVO_DE_TERMOS = "tools/termos-vetados.txt"
+ARQUIVO_DE_EXCECOES = f"{PASTA_EXCECOES}/{NOME}.txt"
 
 # Quantas linhas a mensagem lista quando o termo se repete no arquivo.
 _LINHAS_NA_MENSAGEM = 5
@@ -109,9 +111,9 @@ def verificar(ctx: Contexto) -> list[Achado]:
     termos = sorted(motivos, key=len, reverse=True)
     padrao = expressao(termos)
     excecoes = {_nfc(chave).casefold() for chave in ctx.excecoes(NOME)}
-    for arquivo in ctx.arquivos():
+    for arquivo in ctx.arquivos(com_copias=True):
         nome = arquivo.as_posix()
-        if nome == ARQUIVO_DE_TERMOS or nome.startswith(PASTA_EXCECOES + "/"):
+        if nome in (ARQUIVO_DE_TERMOS, ARQUIVO_DE_EXCECOES):
             continue
         texto = ctx.texto(arquivo)
         no_conteudo = ocorrencias(padrao, termos, _nfc(texto)) if texto else {}

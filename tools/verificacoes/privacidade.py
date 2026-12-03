@@ -28,9 +28,10 @@ aqui, porque os próprios documentos do repositório falam desses temas. Nome de
 pessoa o varredor não vê: para nomes, existe a verificação `termos`. A regra
 inteira sobre dados pessoais está em docs/processo/guard-rails.md.
 
-Ficam de fora: `uv.lock` e `requirements*.txt` (gerados), a pasta
-tools/excecoes/, a lista tools/termos-sensiveis.txt, a pasta da skill
-proteger-dados e as pastas com um arquivo `.ponte`.
+Ficam de fora os identificadores de `uv.lock` e `requirements*.txt` (gerados) e
+os arquivos da lista `FORA_DA_CONFERENCIA`, do varredor. A pasta com um arquivo
+`.ponte` é lida como as outras: a marca de cópia vale para as verificações de
+formato, e aqui ela esconderia uma pasta de dados.
 
 Exceções em tools/excecoes/privacidade.txt, com a chave `arquivo:trecho` (para
 o arquivo que não deu para ler, só o caminho dele).
@@ -105,7 +106,7 @@ def verificar(ctx: Contexto) -> list[Achado]:
             )
         )
 
-    for nome, (deteccoes, motivo) in dados_sensiveis.varrer_repositorio(ctx).items():
+    for nome, (deteccoes, motivo) in dados_sensiveis.varrer_repositorio(ctx.com_as_copias()).items():
         if motivo and motivo != dados_sensiveis.FORMATO_NAO_LIDO:
             achados.append(
                 Achado(

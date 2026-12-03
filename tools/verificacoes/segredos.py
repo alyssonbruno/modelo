@@ -18,8 +18,9 @@ que o varredor não lê. O que protege de verdade é não gravar segredo em
 arquivo: a regra está em docs/processo/guard-rails.md. O achado nunca mostra o
 valor.
 
-Ficam de fora: a pasta tools/excecoes/, a lista tools/termos-sensiveis.txt, a
-pasta da skill proteger-dados e as pastas com um arquivo `.ponte`.
+Ficam de fora os arquivos da lista `FORA_DA_CONFERENCIA`, do varredor. A pasta
+com um arquivo `.ponte` é lida como as outras: a marca de cópia vale para as
+verificações de formato, e aqui ela esconderia um segredo.
 
 Exceções em tools/excecoes/segredos.txt, com a chave `arquivo:linha` (para um
 arquivo `.env`, só o caminho dele).
@@ -87,7 +88,7 @@ def _do_conteudo(nome: str, local: int | str | None, tipo: str) -> Achado:
 
 def verificar(ctx: Contexto) -> list[Achado]:
     achados = []
-    for nome, (deteccoes, _motivo) in dados_sensiveis.varrer_repositorio(ctx).items():
+    for nome, (deteccoes, _motivo) in dados_sensiveis.varrer_repositorio(ctx.com_as_copias()).items():
         # Duas credenciais do mesmo tipo na mesma linha viram um achado só.
         credenciais = dict.fromkeys(
             (deteccao.local, deteccao.tipo)
