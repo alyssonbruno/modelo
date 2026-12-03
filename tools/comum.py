@@ -153,15 +153,22 @@ class ErroDeUso(Exception):
 
 
 def saida_segura() -> None:
-    """Faz a saída trocar por "?" o caractere que o terminal não sabe mostrar.
+    """Ajusta a saída para ela não sair truncada nem com os acentos trocados.
 
-    Em terminais com página de código antiga, um caractere fora dela derrubaria
-    a ferramenta no meio da mensagem. Trocar o caractere é melhor que parar.
+    Fora do terminal (num gancho do git, num cano, na integração contínua), a
+    saída vai em UTF-8, que é o que o git e as outras ferramentas esperam: em
+    alguns sistemas o padrão seria a página de código antiga, e os acentos
+    chegariam trocados. No terminal fica a codificação dele, e o caractere que
+    ele não sabe mostrar vira "?", em vez de derrubar a ferramenta.
     """
     for fluxo in (sys.stdout, sys.stderr):
-        if getattr(fluxo, "errors", None) == "strict" and hasattr(fluxo, "reconfigure"):
-            with contextlib.suppress(OSError, ValueError):
+        if not hasattr(fluxo, "reconfigure"):
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            if fluxo.isatty():
                 fluxo.reconfigure(errors="replace")
+            else:
+                fluxo.reconfigure(encoding="utf-8", errors="replace")
 
 
 saida_segura()
