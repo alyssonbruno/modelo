@@ -1,0 +1,218 @@
+# Termos que o varredor tools/dados_sensiveis.py procura como indício de dado protegido.
+#
+# Formato: um termo por linha, `categoria | termo`.
+#
+# Categorias:
+#   saude, religiao, opiniao-politica, filiacao-sindical, origem-racial-ou-etnica, vida-sexual,
+#   genetica-ou-biometria
+#       As categorias de dado pessoal sensível da lei de proteção de dados. O resumo da lei
+#       está na skill proteger-dados. A ocorrência sai na categoria `sensivel`.
+#   menor
+#       Termos que indicam criança ou adolescente. A ocorrência sai na categoria `menor`.
+#   sigilo
+#       Marcas de sigilo. A ocorrência sai na categoria `sigilo`.
+#
+# Como o varredor compara: por palavra inteira, sem diferenciar maiúsculas nem acentos. Plural
+# e feminino são outra palavra: escreva cada forma numa linha. O termo com mais de uma palavra
+# casa também quando a linha quebra no meio dele.
+#
+# O que entra: palavra comum da língua. Nome de pessoa, de marca e de remédio ficam de fora.
+#
+# Termo é indício: pede a leitura de uma pessoa. O termo sensível vira achado quando o mesmo
+# arquivo traz um identificador pessoal (e-mail, CPF ou cartão de pagamento).
+#
+# A lista é da pessoa responsável. Acrescente os termos da sua área e tire os que só fazem
+# barulho no seu trabalho. Linha fora do formato ou com categoria desconhecida é erro: o
+# varredor para, e a verificação `privacidade` reprova e aponta a linha.
+
+saude | diagnóstico
+saude | diagnósticos
+saude | doença
+saude | doenças
+saude | enfermidade
+saude | paciente
+saude | pacientes
+saude | prontuário
+saude | prontuários
+saude | laudo médico
+saude | atestado médico
+saude | receita médica
+saude | licença médica
+saude | afastamento médico
+saude | consulta médica
+saude | internação
+saude | internado
+saude | internada
+saude | cirurgia
+saude | medicamento
+saude | medicamentos
+saude | medicação
+saude | pessoa com deficiência
+saude | deficiência física
+saude | deficiência visual
+saude | deficiência auditiva
+saude | deficiência intelectual
+saude | transtorno mental
+saude | depressão
+saude | câncer
+saude | tumor
+saude | diabetes
+saude | hipertensão
+saude | HIV
+saude | soropositivo
+saude | soropositiva
+saude | gestante
+saude | gravidez
+saude | grávida
+saude | autismo
+saude | autista
+saude | epilepsia
+saude | esquizofrenia
+saude | alergia
+saude | alérgico
+saude | alérgica
+saude | psiquiátrico
+saude | psiquiátrica
+saude | quimioterapia
+saude | terapia
+saude | vacinação
+saude | plano de saúde
+saude | estado de saúde
+saude | problema de saúde
+saude | problemas de saúde
+saude | condição de saúde
+saude | dados de saúde
+saude | histórico de saúde
+saude | saúde mental
+saude | dependência química
+saude | alcoolismo
+saude | tipo sanguíneo
+saude | sequela
+
+religiao | religião
+religiao | religiões
+religiao | religioso
+religiao | religiosa
+religiao | crença religiosa
+religiao | convicção religiosa
+religiao | católico
+religiao | católica
+religiao | evangélico
+religiao | evangélica
+religiao | espírita
+religiao | umbanda
+religiao | umbandista
+religiao | candomblé
+religiao | candomblecista
+religiao | muçulmano
+religiao | muçulmana
+religiao | judeu
+religiao | judia
+religiao | budista
+religiao | protestante
+religiao | ateu
+religiao | ateia
+religiao | agnóstico
+religiao | agnóstica
+
+opiniao-politica | opinião política
+opiniao-politica | opiniões políticas
+opiniao-politica | convicção política
+opiniao-politica | posição política
+opiniao-politica | preferência política
+opiniao-politica | ideologia política
+opiniao-politica | filiação partidária
+opiniao-politica | filiado a partido
+opiniao-politica | filiada a partido
+opiniao-politica | partido político
+opiniao-politica | militante
+opiniao-politica | militância
+
+filiacao-sindical | sindicato
+filiacao-sindical | sindicatos
+filiacao-sindical | sindicalizado
+filiacao-sindical | sindicalizada
+filiacao-sindical | filiação sindical
+filiacao-sindical | contribuição sindical
+filiacao-sindical | dirigente sindical
+
+origem-racial-ou-etnica | raça
+origem-racial-ou-etnica | etnia
+origem-racial-ou-etnica | origem racial
+origem-racial-ou-etnica | origem étnica
+origem-racial-ou-etnica | cor da pele
+origem-racial-ou-etnica | autodeclaração racial
+origem-racial-ou-etnica | heteroidentificação
+origem-racial-ou-etnica | indígena
+origem-racial-ou-etnica | indígenas
+origem-racial-ou-etnica | quilombola
+origem-racial-ou-etnica | quilombolas
+origem-racial-ou-etnica | afrodescendente
+origem-racial-ou-etnica | afrodescendentes
+origem-racial-ou-etnica | pardo
+origem-racial-ou-etnica | parda
+origem-racial-ou-etnica | negro
+origem-racial-ou-etnica | negra
+origem-racial-ou-etnica | cota racial
+origem-racial-ou-etnica | cotas raciais
+
+vida-sexual | orientação sexual
+vida-sexual | vida sexual
+vida-sexual | identidade de gênero
+vida-sexual | homossexual
+vida-sexual | heterossexual
+vida-sexual | bissexual
+vida-sexual | transexual
+vida-sexual | transgênero
+vida-sexual | travesti
+vida-sexual | gay
+vida-sexual | lésbica
+vida-sexual | nome social
+
+genetica-ou-biometria | biometria
+genetica-ou-biometria | biométrico
+genetica-ou-biometria | biométrica
+genetica-ou-biometria | biométricos
+genetica-ou-biometria | impressão digital
+genetica-ou-biometria | impressões digitais
+genetica-ou-biometria | reconhecimento facial
+genetica-ou-biometria | DNA
+genetica-ou-biometria | genético
+genetica-ou-biometria | genética
+genetica-ou-biometria | genoma
+genetica-ou-biometria | exame genético
+genetica-ou-biometria | teste de paternidade
+
+menor | criança
+menor | crianças
+menor | adolescente
+menor | adolescentes
+menor | menor de idade
+menor | menores de idade
+menor | bebê
+menor | bebês
+menor | recém-nascido
+menor | recém-nascida
+menor | infância
+menor | infantil
+menor | responsável legal
+
+sigilo | segredo de justiça
+sigilo | sob sigilo
+sigilo | sigiloso
+sigilo | sigilosa
+sigilo | sigilosos
+sigilo | sigilosas
+sigilo | confidencial
+sigilo | confidenciais
+sigilo | uso interno
+sigilo | acesso restrito
+sigilo | circulação restrita
+sigilo | sigilo bancário
+sigilo | sigilo fiscal
+sigilo | sigilo médico
+sigilo | sigilo profissional
+sigilo | grau de sigilo
+sigilo | informação reservada
+sigilo | ultrassecreto
+sigilo | ultrassecreta

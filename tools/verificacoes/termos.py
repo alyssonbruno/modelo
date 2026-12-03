@@ -73,13 +73,6 @@ def ocorrencias(padrao: re.Pattern[str], termos: list[str], texto: str) -> dict[
     return achadas
 
 
-def _arquivos_de_conteudo(ctx: Contexto) -> list[Path]:
-    """Arquivos do repositório, menos as cópias de skills feitas por tools/pontes.py."""
-    arquivos = ctx.arquivos()
-    pontes = {arquivo.parent for arquivo in arquivos if arquivo.name == ".ponte"}
-    return [arquivo for arquivo in arquivos if not pontes.intersection(arquivo.parents)]
-
-
 def _onde_mais(linhas: list[int]) -> str:
     """Complemento da mensagem quando o termo aparece em mais de uma linha."""
     if len(linhas) < 2:
@@ -116,7 +109,7 @@ def verificar(ctx: Contexto) -> list[Achado]:
     termos = sorted(motivos, key=len, reverse=True)
     padrao = expressao(termos)
     excecoes = {_nfc(chave).casefold() for chave in ctx.excecoes(NOME)}
-    for arquivo in _arquivos_de_conteudo(ctx):
+    for arquivo in ctx.arquivos():
         nome = arquivo.as_posix()
         if nome == ARQUIVO_DE_TERMOS or nome.startswith(PASTA_EXCECOES + "/"):
             continue
