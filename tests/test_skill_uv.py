@@ -13,6 +13,7 @@ nem altera o repositório.
 from __future__ import annotations
 
 import functools
+import os
 import re
 import shlex
 import shutil
@@ -30,6 +31,8 @@ LINGUAGENS = {"bash", "text", "python", "toml", "yaml", "markdown"}
 EM_LINHA = "em linha"
 
 UV = shutil.which("uv")
+# Largura em que o uv não parte nenhuma linha da ajuda.
+LARGURA_DA_AJUDA = "200"
 precisa_do_uv = pytest.mark.skipif(
     UV is None,
     reason="o uv não está instalado, e este teste chama o uv (docs/processo/contornos.md)",
@@ -95,10 +98,15 @@ def comandos_do_uv() -> list[tuple[Trecho, list[str]]]:
 
 @functools.cache
 def ajuda(*caminho: str) -> str:
-    """Texto de `uv <caminho> --help`, ou "" se o uv não conhece o caminho."""
+    """Texto de `uv <caminho> --help`, ou "" se o uv não conhece o caminho.
+
+    A largura é fixa: o uv parte as linhas da ajuda pela variável COLUMNS, e
+    alguns ambientes a põem em 80 sem ninguém pedir.
+    """
     resultado = subprocess.run(
         [UV, *caminho, "--help"],
         cwd=RAIZ,
+        env={**os.environ, "COLUMNS": LARGURA_DA_AJUDA},
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -109,16 +117,27 @@ def ajuda(*caminho: str) -> str:
 
 
 def subcomandos(texto_da_ajuda: str) -> set[str]:
-    """Nomes listados na seção "Commands:" de uma tela de ajuda do uv."""
+    """Nomes listados na seção "Commands:" de uma tela de ajuda do uv.
+
+    A linha mais recuada que a do primeiro subcomando é a continuação de uma
+    descrição que o uv partiu, e não um nome.
+    """
     nomes: set[str] = set()
     dentro = False
+    recuo: int | None = None
     for linha in texto_da_ajuda.splitlines():
         if linha.strip() == "Commands:":
             dentro = True
         elif dentro:
+            if not linha.strip():
+                break
+            recuo_da_linha = len(linha) - len(linha.lstrip())
+            if recuo is not None and recuo_da_linha > recuo:
+                continue
             achou = _RE_SUBCOMANDO.match(linha)
             if not achou:
                 break
+            recuo = recuo_da_linha
             nomes.add(achou.group(1))
     return nomes
 
