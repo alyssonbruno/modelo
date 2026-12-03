@@ -40,7 +40,7 @@ if __package__ in (None, ""):
 
 from tools.comum import RAIZ, RE_ID_SESSAO, ErroDeUso, configuracao, git, ramo_atual
 
-# Teto da primeira linha da mensagem: ela aparece inteira nas listas de commits.
+# Teto da primeira linha quando o pyproject.toml não traz `commit_primeira_linha_max`.
 PRIMEIRA_LINHA_MAX = 100
 
 # Mensagens que o próprio git escreve passam sem conferência.
@@ -187,9 +187,12 @@ def _problemas_da_primeira_linha(primeira: str, config: Mapping[str, object]) ->
         )
     if descricao.endswith("."):
         problemas.append(f"a descrição não leva ponto final. Apague o ponto. {exemplo}")
-    if len(primeira) > PRIMEIRA_LINHA_MAX:
+    teto = config.get("commit_primeira_linha_max", PRIMEIRA_LINHA_MAX)
+    teto = teto if isinstance(teto, int) and not isinstance(teto, bool) else PRIMEIRA_LINHA_MAX
+    if len(primeira) > teto:
         problemas.append(
-            f"a primeira linha tem {len(primeira)} caracteres, e o teto é {PRIMEIRA_LINHA_MAX}. "
+            f"a primeira linha tem {len(primeira)} caracteres, e o teto é {teto} "
+            f"(`commit_primeira_linha_max`, no pyproject.toml). "
             f"Encurte a descrição e leve o detalhe para o corpo da mensagem. {exemplo}"
         )
     return problemas

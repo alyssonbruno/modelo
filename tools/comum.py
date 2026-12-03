@@ -36,6 +36,7 @@ PADROES: dict[str, object] = {
     "estado_max_linhas": 150,
     "skill_max_linhas": 500,
     "adr_slug_max": 60,
+    "commit_primeira_linha_max": 100,
     "tipos_de_commit": [
         "feat",
         "fix",

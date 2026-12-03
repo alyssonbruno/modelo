@@ -52,6 +52,8 @@ estado_max_linhas = 150
 skill_max_linhas = 500
 # Teto do título no nome do arquivo de uma ADR (nomes longos quebram em alguns sistemas).
 adr_slug_max = 60
+# Teto da primeira linha da mensagem de commit: ela aparece inteira nas listas de commits.
+commit_primeira_linha_max = 100
 # Tipos aceitos na primeira linha da mensagem de commit.
 tipos_de_commit = [
     "feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert",
