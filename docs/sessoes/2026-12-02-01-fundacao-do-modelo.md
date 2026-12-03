@@ -13,7 +13,7 @@ Os commits desta sessão levam o rodapé `Sessao: 2026-12-02-01`.
 
 1. Prompt inicial do prof. Alysson Bruno.
 
-   O texto não é transcrito, a pedido dele: este primeiro log é a exceção à regra de registrar
+   O texto não é transcrito, a pedido da pessoa responsável: este primeiro log é a exceção à regra de registrar
    os pedidos com as palavras de quem pediu
    ([ADR 0002](../adr/0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md)).
 
@@ -27,7 +27,7 @@ Os commits desta sessão levam o rodapé `Sessao: 2026-12-02-01`.
    > senhas, informações de saúde etc), o agente deve recusar antes de enviar para a API da GenAI
    > ou para o Git
 
-As respostas dele às perguntas da sessão estão em "Decisões e porquês".
+As respostas da pessoa responsável às perguntas da sessão estão em "Decisões e porquês".
 
 ## Objetivo
 
@@ -61,11 +61,11 @@ repositórios do autor, para tirar deles o que já funciona e o que deu errado:
 - **Ferramentas**, em [`tools/`](../../tools/): abrir e encerrar a sessão, criar, aceitar e
   revogar ADRs, gerar os índices, rodar as verificações, guardar comandos, os ganchos do git,
   as pontes para outras ferramentas, os arquivos de requisitos e o varredor de dados protegidos.
-- **Verificações**, quinze, em [`tools/verificacoes/`](../../tools/verificacoes/): estrutura,
+- **Verificações**, dezessete, em [`tools/verificacoes/`](../../tools/verificacoes/): estrutura,
   instruções, skills, links, exceções, ADRs, ADR aceita que não muda, sessões, índices, commits,
-  privacidade, segredos, termos vetados, licenças e requisitos.
-- **Guard rails.** O documento [`guard-rails.md`](../processo/guard-rails.md), a configuração dos
-  ganchos, o fluxo de integração contínua em três sistemas e o guia para
+  privacidade, segredos, termos vetados, licenças, requisitos, formato e histórico.
+- **Guard rails.** O documento [`guard-rails.md`](../processo/guard-rails.md), os ganchos do git
+  próprios, a guarda de comandos, o fluxo de integração contínua em três sistemas e o guia para
   [proteger o ramo principal](../processo/proteger-o-ramo-principal.md).
 - **Contornos**, a pedido (pedido 2): [`contornos.md`](../processo/contornos.md), com os três
   degraus, as ferramentas rodando só com a biblioteca padrão e os arquivos de requisitos gerados
@@ -76,17 +76,31 @@ repositórios do autor, para tirar deles o que já funciona e o que deu errado:
   [`adotar-o-modelo.md`](../processo/adotar-o-modelo.md), o [`CREDITOS.md`](../../CREDITOS.md) e
   as duas licenças.
 - **Testes**, em [`tests/`](../../tests/), das ferramentas e da própria estrutura.
+- **Revisão independente e correções.** Oito revisores, um por dimensão (condições do autor,
+  créditos, coerência, código das ferramentas, ataque aos guard rails, skills em uso, adoção e
+  contornos, e linguagem), sobre uma cópia parada do conjunto. Cada achado passou por um
+  verificador que tentou refutá-lo. Dos 134 achados, 3 não procederam. Os de texto foram
+  corrigidos pelo agente coordenador. Os de código, em seis lotes (guarda de comandos, varredor
+  de dados, ganchos próprios, registros, scripts de PDF e acertos finais), cada um com um dono
+  por arquivo e um revisor que atacou o conserto. Uma conferência final, em quatro partes,
+  conferiu achado por achado no estado final e apontou o que ainda faltava, que também foi
+  corrigido. As mudanças mais visíveis:
+  - os ganchos do git passaram a ser próprios, sem rede nem pacote, e saíram nove pacotes;
+  - a guarda de comandos passou a barrar 169 dos 207 comandos de ataque da revisão (antes, 53);
+  - o varredor passou a ver a senha e o token sem aspas e o CPF em tabela;
+  - entraram as verificações `formato` e `historico`;
+  - os textos ganharam o que faltava para quem adota em Windows e para quem segue as skills do
+    zero.
 
 ## Em andamento
 
-- A revisão independente do conjunto e as correções que ela pedir.
-- O preenchimento da seção "Verificação" e das pendências, com os números finais.
+Nada.
 
 ## Decisões e porquês
 
 ### Decisões da pessoa responsável
 
-Cada pergunta foi feita na conversa, com as opções abaixo. A resposta está como ele a escolheu.
+Cada pergunta foi feita na conversa, com as opções abaixo. A resposta está como a pessoa responsável a escolheu.
 
 | Pergunta | Opções oferecidas | Resposta | Onde ficou |
 |---|---|---|---|
@@ -129,7 +143,7 @@ mudá-las.
   confere se estão em dia.
 - **Integração contínua em três sistemas**, com um trabalho que roda tudo sem o uv.
 - **Adoção.** Os logs e as ADRs do modelo ficam no repositório de quem adota, e a adoção é a
-  primeira sessão dele.
+  primeira sessão do repositório novo.
 - **Imagem solta não vira aviso** na verificação de privacidade: um aviso por figura ensinaria a
   ignorar os avisos.
 - **Código nos PDF em fonte não embutida.** Embutir pediria guardar um arquivo de fonte no
@@ -150,7 +164,40 @@ mudá-las.
 
 ## Verificação
 
-<!-- preencher -->
+**Verificado**
+
+- `uv run pytest`, no commit `f426a14`: 2.594 aprovados, nenhum reprovado.
+- `uv run ruff check .` e `uv run ruff format --check .`: sem apontamentos.
+- `uv run python tools/verificar.py --base origin/main`: 17 verificações, 0 reprovações, 0
+  avisos.
+- A verificação `historico` passou pelos commits do ramo e não achou dado protegido gravado.
+- As verificações `privacidade` e `segredos`, que usam o varredor sobre todos os arquivos do
+  repositório: nenhum achado, sem exceção nova.
+- Os 34 trechos de lei entre aspas do resumo da skill `proteger-dados` estão no texto vigente
+  dos dois endereços oficiais, abertos em 3 de dezembro de 2026.
+- Quatro fontes de créditos novas foram abertas na origem nesta sessão: o guia de estilo das
+  skills do labctl, a dica do livro sobre informação num lugar só, a página de segurança dos
+  fluxos de integração contínua e o guia da SciELO.
+- A guarda de comandos passou por 207 comandos de ataque e 70 legítimos da revisão. 38 ataques
+  passam: são limites que o texto da guarda declara ou casos fora dos achados. Um legítimo é
+  barrado, de propósito: apagar a pasta `tmp/` inteira.
+- A integração contínua em Linux, macOS e Windows passou no commit `2d72ce5`, antes da revisão.
+  O resultado na ponta do ramo é conferido no envio do encerramento.
+
+**Não verificado**
+
+- Nada rodou em Windows nem em macOS fora da integração contínua. Os ganchos próprios, o lançador
+  em `sh` e a ponte copiada foram exercitados de ponta a ponta só no Linux.
+- Os ganchos próprios não foram instalados no clone desta sessão: a sessão usou as verificações
+  e a conferência das mensagens à mão.
+- A regra de proteção do ramo principal no servidor não foi ligada: é passo da pessoa
+  responsável.
+- Não houve Python 3.10 para conferir a mensagem de versão antiga: foi conferida simulando a
+  falta do leitor de TOML.
+- As duas referências de uso de IA copiadas do guia do curso não foram abertas na origem.
+- O varredor não vê nome próprio, imagem nem contexto. O que mais ele não vê está no texto de
+  abertura de `tools/dados_sensiveis.py`.
+- A tabela de PDF com milhares de linhas continua lenta no gerador.
 
 ## Problemas e lições
 
@@ -187,13 +234,29 @@ mudá-las.
   uma cópia antiga dos textos. A revisão apontou, e os endereços oficiais foram abertos nesta
   sessão. Lição: "conferido em" só se escreve com a data em que a fonte foi aberta.
 - **A integração contínua ficou vermelha durante a montagem.** Cada ponto de salvamento
-  disparava uma execução sobre um conjunto incompleto. Há um comentário no PR que explica isso.
+  disparava uma execução sobre um conjunto incompleto, e cada envio novo cancelava a anterior,
+  que aparecia como falha. Há um comentário no PR que explica isso. No fim, o agente deixou de
+  acompanhar os avisos do PR enquanto os lotes de correção rodavam, e voltou a conferir a ponta
+  do ramo no encerramento.
+- **Um commit de salvamento levou trabalho pela metade.** O commit do varredor de dados levou
+  junto uma versão incompleta da guarda de comandos, que outro agente ainda editava. O commit
+  seguinte da guarda corrigiu. Lição: no salvamento com vários agentes trabalhando, o commit
+  intermediário não é conferido, e só o último de cada lote vale.
+- **Revisor também erra.** Dos 134 achados, 3 não procederam: o verificador mostrou que eram
+  escolha declarada ou leitura mais ampla de uma condição do que a pessoa responsável deu. E
+  vários consertos propostos estavam incompletos ou errados, como o que mandava o agente rodar
+  um comando que a própria guarda barra.
 - **Uma especificação única, com um dono por arquivo,** deixou dez agentes escreverem ao mesmo
   tempo sem conflito. Os dois pedidos novos entraram como seções novas dela.
 
 ## Pendências
 
-<!-- preencher -->
+- [ ] (responsável) Ligar a proteção do ramo principal no servidor
+  ([`proteger-o-ramo-principal.md`](../processo/proteger-o-ramo-principal.md)) e anotar a data
+  no log da sessão seguinte.
+- [ ] (responsável) Revisar e mesclar o PR desta sessão.
+- [ ] (agente) Tornar linear o gerador de PDF diante de tabela com milhares de linhas, dividindo
+  a tabela com o cabeçalho repetido em cada página.
 
 ## Como desfazer
 
