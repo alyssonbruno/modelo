@@ -77,6 +77,8 @@ Nada.
 - `uv run pytest`: 47 aprovados, depois do último commit.
 - `uv run ruff check .` e `uv run ruff format --check .`: sem apontamentos.
 - `uv run python tools/verificar.py`: 0 reprovações, 0 avisos.
+- `uv run python tools/dados_sensiveis.py tmp/termos.txt`, antes de abrir a lista recebida: nada
+  encontrado.
 - As 58 definições foram comparadas, uma a uma, com o trecho do capítulo de onde saíram.
 
 **Não verificado**
@@ -89,8 +91,9 @@ Nada.
 - O primeiro teste de ordenação falhou: a ordem simples punha "ética" depois de "zona". O
   contorno foi tirar os acentos na chave de ordenação. Quem ordenar texto em português neste
   repositório deve usar a mesma função.
-- A lista recebida trazia, no cabeçalho, o nome de quem a enviou. O arquivo ficou em `tmp/`, fora
-  do git, e o nome não foi copiado para nenhum arquivo do repositório.
+- A lista recebida passou pelo varredor sem ocorrência e trazia, no cabeçalho, o nome de quem a
+  enviou: o varredor não vê nomes próprios. O arquivo ficou em `tmp/`, fora do git, e o nome não
+  foi copiado para nenhum arquivo do repositório.
 
 ## Pendências
 

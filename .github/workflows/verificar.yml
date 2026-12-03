@@ -1,5 +1,5 @@
-# Integração contínua: repete, numa máquina limpa, as conferências que os ganchos
-# fazem no clone de quem trabalha.
+# Integração contínua: repete, numa máquina limpa, o ruff, os testes e as
+# verificações que rodam no clone de quem trabalha.
 #
 # Por que existe: gancho local só vale onde foi instalado. Este fluxo roda em todo
 # PR e em todo envio para o ramo principal, e é o resultado dele que a regra do
@@ -13,9 +13,11 @@
 #   portao     resume os outros dois num resultado só, para a regra do servidor.
 #
 # O que ele não faz: não grava no repositório, não publica, não usa segredo e não
-# mescla. A permissão é só de leitura. Verde aqui diz que as réguas objetivas
-# passaram. Quem julga o trabalho e mescla é a pessoa responsável
-# (docs/processo/guard-rails.md).
+# mescla. A permissão é só de leitura. Também não roda os ganchos básicos de
+# formato do .pre-commit-config.yaml: espaços no fim da linha, fim de arquivo,
+# sintaxe de YAML, de TOML e de JSON, marca de conflito de merge e arquivo grande.
+# Verde aqui diz que as réguas objetivas passaram. Quem julga o trabalho e mescla
+# é a pessoa responsável (docs/processo/guard-rails.md).
 #
 # Cada ação de terceiros é fixada pelo hash do commit, com a versão no comentário.
 

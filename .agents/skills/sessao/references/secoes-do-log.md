@@ -4,8 +4,8 @@ Leia antes de preencher o seu primeiro log e quando tiver dúvida sobre onde ano
 é o [`template.md`](../../../../docs/sessoes/template.md), e um log preenchido está em
 [`exemplo-de-log.md`](exemplo-de-log.md).
 
-As seções aparecem aqui na ordem do modelo. Não mude os títulos nem a ordem: a verificação
-`sessoes` confere os dois.
+As seções aparecem aqui na ordem do modelo. Não mude os títulos nem a ordem. A verificação
+`sessoes` reprova o log em que falta um desses títulos. Ela não confere a ordem.
 
 ## Cabeçalho
 

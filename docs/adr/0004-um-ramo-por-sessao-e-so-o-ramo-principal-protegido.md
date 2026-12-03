@@ -29,7 +29,8 @@ do merge. Um modelo para repositórios novos e para alunos pede o mínimo que ma
 
 1. São protegidos só os ramos de `ramos_protegidos`. O modelo nasce com um: o ramo principal.
 2. Cada sessão trabalha num ramo próprio, criado do ramo principal atualizado. O nome leva o
-   prefixo de `prefixo_do_ramo_de_sessao` e o ID da sessão.
+   prefixo de `prefixo_do_ramo_de_sessao` e o ID da sessão. Onde o ambiente impõe o nome do
+   ramo, a sessão fica nele (opção `--ramo-atual`), e o log registra o nome.
 3. O ramo é enviado cedo, e o PR nasce em rascunho. O trabalho fica salvo e visível desde o
    começo.
 4. Só a pessoa responsável mescla, com commit de merge. O agente não mescla, não faz commit em

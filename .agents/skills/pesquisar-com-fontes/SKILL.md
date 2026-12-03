@@ -39,9 +39,11 @@ Três marcas acompanham cada afirmação do rascunho que depende de fonte:
    não existe, crie-o com o conteúdo de [`assets/tabela-de-fontes.md`](assets/tabela-de-fontes.md)
    e acrescente `docs/fontes/` ao mapa do `AGENTS.md`. A fonte entra como `localizada`. A fonte
    avaliada e descartada também entra, com o motivo: a linha evita avaliá-la de novo.
-3. **Guarde o original** (o arquivo baixado ou a página salva) em `tmp/` e confira o que veio.
-   Uma página de erro ou de bloqueio pode chegar com resposta de sucesso. Abra o arquivo: o
-   título e o corpo são os da obra? O tamanho é plausível?
+3. **Guarde o original** (o arquivo baixado ou a página salva) em `tmp/` e varra-o antes de
+   abrir: `uv run python tools/dados_sensiveis.py tmp/obra.pdf`. Com código de saída diferente de
+   0, não abra o arquivo e siga a skill [`proteger-dados`](../proteger-dados/SKILL.md). Depois
+   confira o que veio. Uma página de erro ou de bloqueio pode chegar com resposta de sucesso.
+   Abra o arquivo: o título e o corpo são os da obra? O tamanho é plausível?
 4. **Leia na íntegra antes de citar.** Para PDF, use a skill [`ler-pdf`](../ler-pdf/SKILL.md), que
    entrega o texto com uma seção por página:
 

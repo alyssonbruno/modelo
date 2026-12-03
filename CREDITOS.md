@@ -11,12 +11,9 @@ de dezembro de 2026, salvo onde este arquivo diz o contrário.
 ## Como citar o modelo
 
 O código está sob a licença MIT ([LICENSE](LICENSE)), e os textos estão sob a CC BY 4.0
-([LICENSE-TEXTOS.md](LICENSE-TEXTOS.md)). Quem copia o modelo mantém o crédito. Uma linha basta:
-
-```text
-Baseado no repositório "modelo", de Alysson Bruno (https://github.com/alyssonbruno/modelo).
-Código sob a licença MIT e textos sob a CC BY 4.0. Este repositório modificou o original.
-```
+([LICENSE-TEXTOS.md](LICENSE-TEXTOS.md)). Quem copia o modelo mantém o arquivo `LICENSE`, com o
+aviso de copyright, e dá o crédito dos textos. O `LICENSE-TEXTOS.md` traz o exemplo de linha de
+crédito.
 
 ## Ideias e formatos de terceiros
 

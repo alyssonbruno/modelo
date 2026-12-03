@@ -9,8 +9,9 @@
 # funcionam também onde o uv não está (docs/processo/contornos.md).
 #
 # Gancho local é cinto de segurança: só vale no clone em que foi instalado. A
-# integração contínua repete as conferências, e a fronteira é a regra do servidor
-# (docs/processo/guard-rails.md).
+# integração contínua repete o ruff, as verificações e a conferência da mensagem
+# de commit. Os ganchos básicos de formato só rodam aqui. A fronteira é a regra
+# do servidor (docs/processo/guard-rails.md).
 #
 # Cada revisão é fixada pelo hash do commit, com a versão no comentário. Para
 # atualizar: uv run pre-commit autoupdate --freeze

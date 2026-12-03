@@ -106,7 +106,7 @@ hospedagem. Nada é executado no seu lado, então:
 
    | No modelo | Ponha |
    |---|---|
-   | `{{ID}}` | o ID da sessão, nos três lugares |
+   | `{{ID}}` | o ID da sessão, nos dois lugares |
    | `{{TITULO}}` | o título, em poucas palavras |
    | `{{DATA}}` | a data, `AAAA-MM-DD` |
    | `{{RAMO}}` | o nome do ramo |

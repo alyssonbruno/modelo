@@ -33,7 +33,7 @@ license: Texto sob CC BY 4.0 e scripts sob MIT; ver LICENSE e LICENSE-TEXTOS.md 
 |---|---|
 | `name` | Obrigatório. Igual ao nome da pasta |
 | `description` | Obrigatório. De 1 a 1024 caracteres, com uma frase do que a skill faz e uma frase "Use quando" com os gatilhos |
-| `license` | Opcional. Quando existe, leva o valor do exemplo acima |
+| `license` | A [ADR 0010](../../../../docs/adr/0010-licencas-do-modelo-mit-e-cc-by.md) pede o campo em toda skill deste repositório, com o valor do exemplo acima. No formato aberto ele é opcional, e a verificação `skills` não cobra a presença dele |
 
 Este repositório usa só esses três campos. O formato aberto tem outros, também opcionais
 (`compatibility`, `metadata` e `allowed-tools`). A verificação os aceita, mas eles costumam
@@ -93,6 +93,7 @@ Todo link para arquivo do repositório é relativo. Do `SKILL.md` até a raiz s�
 
 - [ ] O nome da pasta e o campo `name` são iguais.
 - [ ] A `description` diz o que a skill faz e traz "Use quando" com os gatilhos.
+- [ ] O cabeçalho traz o campo `license`, com o valor do exemplo.
 - [ ] Não sobrou nenhum trecho entre `<` e `>` do modelo.
 - [ ] Cada arquivo de apoio é citado no `SKILL.md`, com a hora de ler.
 - [ ] A skill está na tabela do [`AGENTS.md`](../../../../AGENTS.md).

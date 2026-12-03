@@ -130,8 +130,9 @@ dúvida sobre a classe de um dado.
 - **Confiar no "limpo".** O varredor não vê nomes próprios. Uma lista de nomes ou um relato que
   identifica alguém pelo contexto passa sem ocorrência. Se aparecer na leitura, vá ao passo 6.
 - **Imagem e PDF digitalizado.** O varredor não lê imagem. A foto, a captura de tela e o PDF sem
-  camada de texto saem como "não lido", e a imagem colada num documento com texto nem aparece na
-  saída. O que não foi verificado não se envia: peça à pessoa que confira o conteúdo.
+  camada de texto saem como "não lido", assim como a imagem de dentro de um documento de
+  escritório. A imagem posta numa página de PDF que tem texto nem aparece na saída. O que não
+  foi verificado não se envia: peça à pessoa que confira o conteúdo.
 - **Confirmar ou mostrar o apontamento.** Abrir "só para confirmar" já é enviar, e valor pela
   metade ou com asteriscos ainda é valor. Informe a categoria, o arquivo e a linha, e só.
 - **Chamar de anonimizado o que só ganhou um código.** Código no lugar do nome não é
