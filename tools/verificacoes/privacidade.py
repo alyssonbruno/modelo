@@ -13,10 +13,15 @@ reprovam. Quando o arquivo reprovado também traz termo sensível, a mensagem di
 que há dado sensível vinculado a pessoa identificada. A mensagem nunca mostra o
 valor: diz o tipo e o lugar.
 
-Lê texto, documentos de escritório e, com o pypdf instalado, PDF. O PDF ou o
-documento de escritório que não deu para ler vira aviso. Imagem e outros
-formatos que o varredor não lê ficam de fora desta verificação: quem recebe um
-arquivo assim o confere à mão (skill proteger-dados).
+Lê texto, documentos de escritório e, com o pypdf instalado, PDF. O documento
+que o varredor deveria ler e não leu, no todo ou em parte, vira aviso: o PDF
+sem o pypdf, a página digitalizada, a imagem de dentro de um documento, o
+pacote estragado. A pessoa responsável confere o arquivo e registra a exceção.
+
+A imagem solta e os outros formatos que o varredor nunca lê não viram aviso
+aqui: um aviso por figura, para sempre, ensinaria a ignorar os avisos. Eles são
+conferidos pela pessoa, como diz docs/processo/guard-rails.md, e o varredor
+chamado pelo nome continua dizendo "não lido".
 
 Os indícios do varredor (telefone, termo de saúde, marca de sigilo) não entram
 aqui, porque os próprios documentos do repositório falam desses temas. Nome de
@@ -38,7 +43,6 @@ from tools.comum import AVISO, REPROVOU, Achado, Contexto
 from tools.dados_sensiveis import (
     ACHADO,
     ARQUIVO_DE_TERMOS,
-    FORMATO_NAO_LIDO,
     IDENTIFICADOR,
     SENSIVEL,
     TIPO_CARTAO,
@@ -102,7 +106,7 @@ def verificar(ctx: Contexto) -> list[Achado]:
         )
 
     for nome, (deteccoes, motivo) in dados_sensiveis.varrer_repositorio(ctx).items():
-        if motivo and motivo != FORMATO_NAO_LIDO:
+        if motivo and motivo != dados_sensiveis.FORMATO_NAO_LIDO:
             achados.append(
                 Achado(
                     nivel=AVISO,

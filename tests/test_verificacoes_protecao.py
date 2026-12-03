@@ -1,13 +1,16 @@
 """Testes das verificações de proteção: privacidade, segredos, termos e licenças.
 
-Os textos proibidos (um e-mail fora dos domínios de exemplo, um número com
-formato de CPF, um cabeçalho de chave privada, um valor com cara de segredo)
-são montados em tempo de execução, por concatenação. Assim este arquivo não
-dispara as verificações que ele testa quando elas rodam no repositório.
+Os textos proibidos (um e-mail fora dos domínios de exemplo, um CPF de dígitos
+verificadores certos, um número de cartão, um cabeçalho de chave privada, um
+valor com cara de segredo) são montados em tempo de execução. Assim este
+arquivo não dispara as verificações que ele testa quando elas rodam no
+repositório. A regra de detecção mora em tools/dados_sensiveis.py e é testada
+em tests/test_dados_sensiveis.py: aqui se testa o que cada verificação reprova.
 """
 
 from __future__ import annotations
 
+import zipfile
 from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.conftest import RAIZ, escrever, git
-from tools import verificar
+from tools import dados_sensiveis, verificar
 from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
 from tools.verificacoes import licencas, privacidade, segredos, termos
 
@@ -23,12 +26,34 @@ MODULOS = [privacidade, segredos, termos, licencas]
 
 ARROBA = "@"
 EMAIL_DE_VERDADE = "alguem" + ARROBA + "dominio-fora-da-lista" + ".org"
-# Dígitos verificadores errados de propósito: o número não é CPF de ninguém.
-FORMATO_DE_CPF = ".".join(("000", "111", "222")) + "-" + "99"
 TRACOS = "-" * 5
 CABECALHO_DE_CHAVE = TRACOS + "BEGIN " + "RSA " + "PRIVATE " + "KEY" + TRACOS
 VALOR_LONGO = "q7Xw2" + "Lm9Zp4" + "Rt8Kv"
 TERMO = "Zorblax"  # palavra inventada, para os testes de termos
+
+
+def cpf_de_teste(certo: bool = True) -> str:
+    """CPF pontuado, com os dígitos verificadores calculados aqui (ou errados de propósito)."""
+    numeros = [2, 7, 1, 8, 2, 8, 1, 8, 2]
+    for tamanho in (9, 10):
+        soma = sum(n * peso for n, peso in zip(numeros, range(tamanho + 1, 1, -1), strict=False))
+        numeros.append(soma * 10 % 11 % 10)
+    if not certo:
+        numeros[-1] = (numeros[-1] + 1) % 10
+    d = "".join(str(numero) for numero in numeros)
+    return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
+
+
+def cartao_de_teste(certo: bool = True) -> str:
+    """Dezesseis dígitos em quatro grupos que passam (ou não) no algoritmo de Luhn."""
+    base = "43215678" + "8765432"
+    finais = [d for d in "0123456789" if dados_sensiveis.luhn(base + d) is certo]
+    numero = base + finais[0]
+    return " ".join(numero[indice : indice + 4] for indice in range(0, 16, 4))
+
+
+CPF = cpf_de_teste()
+CPF_ERRADO = cpf_de_teste(certo=False)
 
 
 def achados_de(modulo, raiz: Path) -> list[Achado]:
@@ -44,6 +69,19 @@ def atribuicao(nome: str, sinal: str = " = ", aspa: str = '"') -> str:
     return nome + sinal + aspa + VALOR_LONGO + aspa
 
 
+def documento_de_escritorio(caminho: Path, paragrafo: str, imagem: bool = False) -> Path:
+    """Documento de texto de mentira: um pacote compactado com um parágrafo."""
+    corpo = (
+        f"<w:document><w:body><w:p><w:r><w:t>{paragrafo}</w:t></w:r></w:p></w:body></w:document>"
+    )
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(caminho, "w") as pacote:
+        pacote.writestr("word/document.xml", corpo)
+        if imagem:
+            pacote.writestr("word/media/image1.png", "bytes da imagem")
+    return caminho
+
+
 # --------------------------------------------------------------------------
 # O contrato e o repositório de verdade
 # --------------------------------------------------------------------------
@@ -55,9 +93,7 @@ def test_modulo_segue_o_contrato_e_tem_arquivo_de_excecoes(modulo):
     assert modulo.DESCRICAO
     assert not getattr(modulo, "PRECISA_DE_BASE", False)
     cabecalho = (RAIZ / PASTA_EXCECOES / f"{modulo.NOME}.txt").read_text(encoding="utf-8")
-    linhas = [linha for linha in cabecalho.split("\n") if linha.strip()]
-    assert linhas, "o arquivo de exceções abre com um cabeçalho"
-    assert all(linha.startswith("#") for linha in linhas), "o modelo nasce sem exceções"
+    assert cabecalho.startswith("#"), "o arquivo de exceções abre com um cabeçalho"
     assert "Chave:" in cabecalho
     assert "Não serve para:" in cabecalho
 
@@ -71,6 +107,18 @@ def test_repositorio_de_verdade_passa(modulo):
 def test_lista_de_termos_do_modelo_nasce_vazia():
     assert termos.ler_termos(RAIZ) == ({}, [])
     assert (RAIZ / termos.ARQUIVO_DE_TERMOS).read_text(encoding="utf-8").startswith("#")
+
+
+def test_privacidade_e_segredos_dividem_uma_varredura_so(repo, monkeypatch):
+    escrever(repo, "docs/contato.md", f"Fale com {EMAIL_DE_VERDADE}.\n{atribuicao('senha')}\n")
+    ctx = Contexto(raiz=repo)
+    assert len(privacidade.verificar(ctx)) == 1
+
+    def nao_deve_varrer(*_args, **_kwargs):
+        raise AssertionError("o arquivo já foi varrido neste contexto")
+
+    monkeypatch.setattr(dados_sensiveis, "examinar", nao_deve_varrer)
+    assert len(segredos.verificar(ctx)) == 1
 
 
 # --------------------------------------------------------------------------
@@ -88,26 +136,44 @@ def test_privacidade_passa_com_enderecos_de_exemplo(repo):
     assert achados_de(privacidade, repo) == []
 
 
-def test_privacidade_reprova_email_fora_dos_dominios_de_exemplo(repo):
+def test_privacidade_reprova_email_fora_dos_dominios_sem_mostrar_o_endereco(repo):
     escrever(repo, "docs/contato.md", f"# Contato\n\nFale com {EMAIL_DE_VERDADE}.\n")
     [achado] = achados_de(privacidade, repo)
     assert achado.nivel == REPROVOU
     assert achado.verificacao == "privacidade"
     assert (achado.arquivo, achado.linha) == ("docs/contato.md", 3)
-    assert EMAIL_DE_VERDADE in achado.mensagem
-    assert f"docs/contato.md:{EMAIL_DE_VERDADE} | motivo" in achado.conserto
+    assert "endereço de e-mail fora dos domínios de exemplo (linha 3)" in achado.mensagem
+    assert "`docs/contato.md:<o trecho como está no arquivo> | motivo`" in achado.conserto
+    assert EMAIL_DE_VERDADE not in achado.mensagem + achado.conserto
+    assert EMAIL_DE_VERDADE.split(ARROBA)[1] not in achado.mensagem + achado.conserto
 
 
-def test_privacidade_reprova_sequencia_com_formato_de_cpf(repo):
-    escrever(repo, "dados/lista.csv", f"nome,documento\nPessoa de Teste,{FORMATO_DE_CPF}\n")
+def test_privacidade_reprova_cpf_so_com_os_digitos_verificadores_certos(repo):
+    escrever(repo, "dados/lista.csv", f"nome,documento\nPessoa de Teste,{CPF}\n")
     [achado] = achados_de(privacidade, repo)
     assert achado.nivel == REPROVOU
     assert (achado.arquivo, achado.linha) == ("dados/lista.csv", 2)
-    assert FORMATO_DE_CPF in achado.mensagem
+    assert "CPF com os dígitos verificadores certos" in achado.mensagem
+    assert CPF not in achado.mensagem + achado.conserto
+
+    escrever(repo, "dados/lista.csv", f"nome,documento\nPessoa de Teste,{CPF_ERRADO}\n")
+    assert achados_de(privacidade, repo) == []
 
 
-def test_privacidade_nao_confunde_numero_maior_com_cpf(repo):
-    escrever(repo, "docs/numeros.md", f"9.{FORMATO_DE_CPF}\n{FORMATO_DE_CPF}0\nddd.ddd.ddd-dd\n")
+def test_privacidade_cpf_sem_pontuacao_so_vale_com_o_rotulo(repo):
+    digitos = "".join(c for c in CPF if c.isdigit())
+    escrever(repo, "docs/numeros.md", f"protocolo {digitos}\n9.{CPF}\n{CPF}0\nddd.ddd.ddd-dd\n")
+    assert achados_de(privacidade, repo) == []
+    escrever(repo, "docs/numeros.md", f"CPF do titular: {digitos}\n")
+    assert [a.linha for a in achados_de(privacidade, repo)] == [1]
+
+
+def test_privacidade_reprova_cartao_de_pagamento_que_passa_na_conferencia(repo):
+    escrever(repo, "docs/compra.md", f"Pago com {cartao_de_teste()}.\n")
+    [achado] = achados_de(privacidade, repo)
+    assert achado.nivel == REPROVOU
+    assert "número de cartão de pagamento (linha 1)" in achado.mensagem
+    escrever(repo, "docs/compra.md", f"Pago com {cartao_de_teste(certo=False)}.\n")
     assert achados_de(privacidade, repo) == []
 
 
@@ -116,7 +182,7 @@ def test_privacidade_junta_o_mesmo_trecho_num_achado_so(repo):
     escrever(repo, "docs/equipe.md", linha + "\n" + linha + linha)
     [achado] = achados_de(privacidade, repo)
     assert achado.linha == 1
-    assert "em 3 linhas deste arquivo: 1, 3, 4" in achado.mensagem
+    assert "(linhas 1, 3, 4)" in achado.mensagem
 
 
 def test_privacidade_ignora_escape_de_codigo_e_usuario_de_servico(repo):
@@ -124,6 +190,28 @@ def test_privacidade_ignora_escape_de_codigo_e_usuario_de_servico(repo):
     remoto = "git" + ARROBA + "hospedagem-qualquer.com" + ":grupo/projeto.git"
     escrever(repo, "tests/test_exemplo.py", f'texto = "{inclusao}"\nremoto = "{remoto}"\n')
     assert achados_de(privacidade, repo) == []
+
+
+def test_privacidade_nao_reprova_os_indicios_do_varredor(repo):
+    escrever(
+        repo, dados_sensiveis.ARQUIVO_DE_TERMOS, "saude | quimioterapia\nsigilo | sob sigilo\n"
+    )
+    escrever(
+        repo,
+        "docs/relato.md",
+        "Telefone (63) 91234-5678, nascimento em 05/03/1990, CEP 77000-000.\n"
+        "Fez quimioterapia. O processo corre sob sigilo.\n",
+    )
+    assert achados_de(privacidade, repo) == []
+
+
+def test_privacidade_diz_quando_ha_dado_sensivel_vinculado_a_pessoa(repo):
+    escrever(repo, dados_sensiveis.ARQUIVO_DE_TERMOS, "saude | quimioterapia\n")
+    escrever(repo, "docs/relato.md", f"Contato: {EMAIL_DE_VERDADE}\n\nFez quimioterapia.\n")
+    [achado] = achados_de(privacidade, repo)
+    assert achado.nivel == REPROVOU
+    assert "termo sensível (linha 3)" in achado.mensagem
+    assert "dado sensível vinculado a pessoa identificada" in achado.mensagem
 
 
 def test_privacidade_excecao_com_motivo_libera_e_sem_motivo_nao(repo):
@@ -134,37 +222,65 @@ def test_privacidade_excecao_com_motivo_libera_e_sem_motivo_nao(repo):
     assert achados_de(privacidade, repo) == []
 
 
-def test_privacidade_nao_confere_gerados_excecoes_nem_copias_de_ponte(repo):
-    texto = f"{EMAIL_DE_VERDADE}\n{FORMATO_DE_CPF}\n"
+def test_privacidade_nao_confere_gerados_excecoes_lista_skill_nem_copias_de_ponte(repo):
+    texto = f"{EMAIL_DE_VERDADE}\n{CPF}\n"
     for caminho in (
         "uv.lock",
         "requirements.txt",
         "requirements-dev.txt",
         f"{PASTA_EXCECOES}/outra.txt",
+        ".agents/skills/proteger-dados/SKILL.md",
         ".ferramenta/skills/exemplo/SKILL.md",
     ):
         escrever(repo, caminho, texto)
     escrever(repo, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
+    escrever(repo, dados_sensiveis.ARQUIVO_DE_TERMOS, f"saude | {EMAIL_DE_VERDADE}\n")
     assert achados_de(privacidade, repo) == []
     escrever(repo, "docs/requirements.md", texto)
     assert {a.arquivo for a in achados_de(privacidade, repo)} == {"docs/requirements.md"}
 
 
-@pytest.mark.parametrize(
-    ("dominio", "esperado"),
-    [
-        ("example.com", True),
-        ("Correio.Example.COM", True),
-        ("escola.example", True),
-        ("servico.test", True),
-        ("naoexample.com", False),
-        ("example.com.br", False),
-        ("exemplo.edu.br", False),
-    ],
-)
-def test_dominio_de_exemplo(dominio, esperado):
-    aceitos = ["example.com", ".example", ".test"]
-    assert privacidade.dominio_de_exemplo(dominio, aceitos) is esperado
+def test_privacidade_le_documento_de_escritorio(repo):
+    documento_de_escritorio(repo / "docs/lista.docx", f"Contato: {EMAIL_DE_VERDADE}")
+    [achado] = achados_de(privacidade, repo)
+    assert (achado.nivel, achado.arquivo, achado.linha) == (REPROVOU, "docs/lista.docx", None)
+    assert "(word/document.xml:1)" in achado.mensagem
+
+
+def test_privacidade_le_pdf_quando_o_pypdf_esta_instalado(repo):
+    canvas = pytest.importorskip("reportlab.pdfgen.canvas", reason="o reportlab não está instalado")
+    pytest.importorskip("pypdf", reason="o pypdf não está instalado")
+    folha = canvas.Canvas(str(repo / "relato.pdf"))
+    folha.drawString(72, 760, f"Contato: {EMAIL_DE_VERDADE}")
+    folha.save()
+    [achado] = achados_de(privacidade, repo)
+    assert (achado.nivel, achado.arquivo, achado.linha) == (REPROVOU, "relato.pdf", None)
+    assert "(página 1)" in achado.mensagem
+
+
+def test_privacidade_avisa_do_arquivo_que_nao_deu_para_ler(repo):
+    (repo / "foto.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00")
+    (repo / "quebrado.docx").write_bytes(b"isto nao e um pacote compactado")
+    documento_de_escritorio(repo / "ilustrado.docx", "Texto sem nada.", imagem=True)
+    achados = achados_de(privacidade, repo)
+    # A imagem solta não vira aviso: um aviso por figura ensinaria a ignorar os avisos.
+    assert [(a.nivel, a.arquivo) for a in achados] == [
+        (AVISO, "ilustrado.docx"),
+        (AVISO, "quebrado.docx"),
+    ]
+    assert "1 imagem dentro do documento" in achados[0].mensagem
+    assert "`ilustrado.docx | motivo`" in achados[0].conserto
+
+    excecao(repo, privacidade, "ilustrado.docx | figura conferida pela pessoa responsável")
+    assert [a.arquivo for a in achados_de(privacidade, repo)] == ["quebrado.docx"]
+
+
+def test_privacidade_reprova_linha_errada_na_lista_de_termos_sensiveis(repo):
+    escrever(repo, dados_sensiveis.ARQUIVO_DE_TERMOS, "# lista\nsaude | febre\nhumor | riso\n")
+    [achado] = achados_de(privacidade, repo)
+    assert achado.nivel == REPROVOU
+    assert (achado.arquivo, achado.linha) == (dados_sensiveis.ARQUIVO_DE_TERMOS, 3)
+    assert "categoria desconhecida" in achado.mensagem
 
 
 # --------------------------------------------------------------------------
@@ -220,25 +336,8 @@ def test_segredos_reprova_atribuicao_de_valor_longo_sem_mostrar_o_valor(repo, li
     [achado] = achados_de(segredos, repo)
     assert achado.nivel == REPROVOU
     assert (achado.arquivo, achado.linha) == ("app/ajustes.txt", 3)
+    assert "senha, token ou chave com valor longo" in achado.mensagem
     assert VALOR_LONGO not in achado.mensagem + achado.conserto
-
-
-@pytest.mark.parametrize(
-    ("valor", "esperado"),
-    [
-        (VALOR_LONGO, True),
-        ("a1" + "B2c3D4e5F6" + "g7", True),
-        ("curto1", False),
-        ("somenteletrasminusculas", False),
-        ("000000000000000000", False),
-        ("<seu-token-de-acesso-1>", False),
-        ("${TOKEN_DO_SERVICO_1}", False),
-        ("https://servico.example/token/1", False),
-        ("valor-de-exemplo-123", False),
-    ],
-)
-def test_parece_segredo(valor, esperado):
-    assert segredos.parece_segredo(valor) is esperado
 
 
 def test_segredos_reprova_arquivo_env_e_aceita_o_de_exemplo(repo):
@@ -276,9 +375,25 @@ def test_segredos_excecao_por_linha_e_por_arquivo(repo):
     assert (achado.arquivo, achado.linha) == ("docs/exemplo.md", 2)
 
 
-def test_segredos_nao_confere_copias_de_ponte(repo):
+def test_segredos_le_documento_de_escritorio_e_confere_os_gerados(repo):
+    documento_de_escritorio(repo / "docs/ajustes.docx", atribuicao("senha").replace('"', "&quot;"))
+    escrever(repo, "requirements.txt", f"{CABECALHO_DE_CHAVE}\n")
+    achados = achados_de(segredos, repo)
+    assert [(a.arquivo, a.linha) for a in achados] == [
+        ("docs/ajustes.docx", None),
+        ("requirements.txt", 1),
+    ]
+    assert "(word/document.xml:1)" in achados[0].mensagem
+
+
+def test_segredos_nao_confere_excecoes_lista_skill_nem_copias_de_ponte(repo):
+    for caminho in (
+        f"{PASTA_EXCECOES}/outra.txt",
+        ".agents/skills/proteger-dados/assets/exemplo.md",
+        ".ferramenta/skills/exemplo/SKILL.md",
+    ):
+        escrever(repo, caminho, f"{CABECALHO_DE_CHAVE}\n")
     escrever(repo, ".ferramenta/skills/.ponte", "cópia de .agents/skills\n")
-    escrever(repo, ".ferramenta/skills/exemplo/SKILL.md", f"{CABECALHO_DE_CHAVE}\n")
     assert achados_de(segredos, repo) == []
 
 

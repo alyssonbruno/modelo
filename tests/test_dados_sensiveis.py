@@ -60,7 +60,7 @@ def errar(numero: str) -> str:
     return numero[:-1] + str((int(numero[-1]) + 1) % 10)
 
 
-def numero_de_cartao(base: str = "123456781234567") -> str:
+def numero_de_cartao(base: str = "12345678" + "1234567") -> str:
     """Dezesseis dígitos que passam no algoritmo de Luhn, com o último calculado aqui."""
     for ultimo in "0123456789":
         if varredor.luhn(base + ultimo):
@@ -270,10 +270,30 @@ def test_linha_errada_na_lista_de_termos_e_erro_de_uso(modelo, capsys):
     assert "linha 3: categoria desconhecida" in capsys.readouterr().err
 
 
-def test_sem_a_lista_de_termos_o_varredor_nao_roda(repo, capsys):
-    escrever(repo, "a.txt", "texto\n")
-    assert varredor.main([str(repo / "a.txt")], raiz=repo) == 2
-    assert varredor.ARQUIVO_DE_TERMOS in capsys.readouterr().err
+def test_lista_de_termos_ausente_vazia_ou_ilegivel_e_erro_de_uso(repo, capsys):
+    arquivo = escrever(repo, "a.txt", "O paciente fez quimioterapia.\n")
+    lista = repo / varredor.ARQUIVO_DE_TERMOS
+
+    assert varredor.main([str(arquivo)], raiz=repo) == 2
+    saida = capsys.readouterr()
+    assert saida.out == ""
+    assert "falta a lista de termos" in saida.err
+    assert str(lista) in saida.err, "a mensagem diz o caminho esperado"
+
+    escrever(repo, varredor.ARQUIVO_DE_TERMOS, "# só o cabeçalho\n\n")
+    assert varredor.main([str(arquivo)], raiz=repo) == 2
+    saida = capsys.readouterr()
+    assert "não tem nenhum termo" in saida.err
+    assert str(lista) in saida.err
+
+    lista.write_bytes(b"saude | febre\n\xff\xfe\x00binario\n")
+    assert varredor.main([str(arquivo)], raiz=repo) == 2
+    saida = capsys.readouterr()
+    assert "não deu para ler" in saida.err
+    assert str(lista) in saida.err
+
+    escrever(repo, varredor.ARQUIVO_DE_TERMOS, "saude | quimioterapia\n")
+    assert varredor.main([str(arquivo)], raiz=repo) == 1
 
 
 # --------------------------------------------------------------------------
@@ -450,10 +470,11 @@ def test_nenhum_valor_aparece_na_saida(tmp_path, capsys):
     arquivo = escrever(tmp_path, "entrega/cheio.csv", "\n".join(LINHAS_DO_ARQUIVO_CHEIO) + "\n")
     assert varredor.main([str(arquivo)], raiz=RAIZ) == 1
     saida = capsys.readouterr()
-    texto = saida.out + saida.err
+    nome = arquivo.as_posix()
+    # O caminho da pasta temporária tem números próprios: sai da conta antes da procura.
+    texto = (saida.out + saida.err).replace(nome, "<arquivo>")
     for valor in VALORES_DO_ARQUIVO_CHEIO:
         assert valor not in texto, "a saída trouxe um pedaço do valor encontrado"
-    nome = arquivo.as_posix()
     assert f"{nome}:2  achado  identificador: CPF" in saida.out
     assert f"{nome}:2  achado  identificador: e-mail" in saida.out
     assert f"{nome}:4  achado  identificador: cartão de pagamento" in saida.out
@@ -537,8 +558,9 @@ def test_stdin(monkeypatch, capsys):
 
 
 def test_preparados_le_o_conteudo_que_vai_entrar_no_commit(modelo, capsys):
-    assert varredor.main(["--preparados"], raiz=modelo) == 0
-    assert "Nada preparado" in capsys.readouterr().out
+    # Sem nada preparado, nada foi lido: não é sucesso.
+    assert varredor.main(["--preparados"], raiz=modelo) == 1
+    assert "Nada preparado para o commit: nenhum arquivo foi lido" in capsys.readouterr().out
 
     escrever(modelo, "docs/contato.md", f"Contato: {EMAIL}\n")
     escrever(modelo, "docs/fora.md", f"Documento {CPF_PONTUADO}\n")
@@ -560,18 +582,24 @@ def test_preparados_le_o_conteudo_que_vai_entrar_no_commit(modelo, capsys):
 
 
 def test_preparados_fora_de_um_repositorio_git_e_erro_de_uso(tmp_path, capsys):
-    escrever(tmp_path, varredor.ARQUIVO_DE_TERMOS, "# lista vazia\n")
+    escrever(tmp_path, varredor.ARQUIVO_DE_TERMOS, "saude | febre\n")
     assert varredor.main(["--preparados"], raiz=tmp_path) == 2
     assert "repositório git" in capsys.readouterr().err
 
 
-def test_arquivo_do_repositorio_segue_as_excecoes_e_as_exclusoes(modelo, capsys):
+def test_caminho_pedido_e_sempre_varrido_e_as_excecoes_valem_no_arquivo_delas(modelo, capsys):
     contato = escrever(modelo, "docs/contato.md", f"Contato: {EMAIL}\n")
     ajustes = escrever(modelo, "docs/ajustes.md", ATRIBUICAO + "\n")
     lista = modelo / varredor.ARQUIVO_DE_TERMOS
-    assert varredor.main([str(contato), str(ajustes), str(lista)], raiz=modelo) == 1
+    gerado = escrever(modelo, "requirements.txt", f"pacote=={EMAIL}\n")
+
+    # A lista de termos e o arquivo gerado ficam fora das verificações do repositório,
+    # mas quem os pede pelo nome recebe a varredura deles.
+    assert varredor.main([str(contato), str(ajustes), str(lista), str(gerado)], raiz=modelo) == 1
     saida = capsys.readouterr().out
-    assert "Resumo (2 arquivos):" in saida, "a lista de termos não é varrida"
+    assert "Resumo (4 arquivos):" in saida
+    assert f"{lista.as_posix()}:" in saida
+    assert f"{gerado.as_posix()}:1  achado  identificador: e-mail" in saida
 
     escrever(
         modelo,
@@ -579,8 +607,92 @@ def test_arquivo_do_repositorio_segue_as_excecoes_e_as_exclusoes(modelo, capsys)
         f"docs/contato.md:{EMAIL} | canal público de atendimento\n",
     )
     escrever(modelo, "tools/excecoes/segredos.txt", "docs/ajustes.md:1 | valor de demonstração\n")
-    excecoes = str(modelo / "tools/excecoes")
-    assert varredor.main([str(contato), str(ajustes), excecoes], raiz=modelo) == 0
+    assert varredor.main([str(contato), str(ajustes)], raiz=modelo) == 0
     assert "Nada encontrado (2 arquivos)." in capsys.readouterr().out
-    # Fora do repositório, a mesma exceção não vale.
+    # A pasta das exceções, pedida pelo nome, também é varrida: a chave repete o endereço.
+    excecoes = modelo / "tools/excecoes"
+    assert varredor.main([str(excecoes)], raiz=modelo) == 1
+    saida = capsys.readouterr().out
+    assert "privacidade.txt:1  achado  identificador: e-mail" in saida
+    assert EMAIL not in saida
+    # Para a função, que não conhece o repositório, a exceção não vale.
     assert varredor.varrer_arquivo(contato)[0] != []
+
+
+def test_nenhum_arquivo_lido_nunca_e_sucesso(tmp_path, monkeypatch, capsys):
+    vazia = tmp_path / "entrega"
+    vazia.mkdir()
+    assert varredor.main([str(vazia)], raiz=RAIZ) == 1
+    saida = capsys.readouterr().out
+    assert varredor.NADA_LIDO in saida
+    assert "Nada encontrado" not in saida
+
+    (vazia / "foto.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00")
+    assert varredor.main(["--so-achados", str(vazia)], raiz=RAIZ) == 1
+    saida = capsys.readouterr().out
+    assert "  não lido: 1 arquivo" in saida
+    assert varredor.NADA_LIDO in saida
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO("  \n"))
+    assert varredor.main(["--stdin"], raiz=RAIZ) == 1
+    assert "(entrada padrão)  não lido  a entrada padrão veio vazia" in capsys.readouterr().out
+
+    escrever(tmp_path, "entrega/vazio.txt", "")
+    assert varredor.main(["--so-achados", str(vazia / "vazio.txt")], raiz=RAIZ) == 0
+
+
+def test_imagem_dentro_de_documento_fica_como_nao_lida(tmp_path, capsys):
+    corpo = (
+        "<w:document><w:body><w:p><w:r><w:t>Texto sem nada.</w:t></w:r></w:p></w:body></w:document>"
+    )
+    com_imagens = pacote(
+        tmp_path / "com-imagens.docx",
+        {
+            "word/document.xml": corpo,
+            "word/media/image1.png": "bytes da imagem",
+            "word/media/image2.JPEG": "bytes da imagem",
+            "word/embeddings/planilha.xlsx": "bytes do objeto",
+            "docProps/thumbnail.jpeg": "miniatura do próprio documento",
+        },
+    )
+    achadas, motivo = varredor.varrer_arquivo(com_imagens, REGRAS)
+    assert achadas == []
+    assert motivo == "2 imagens dentro do documento e 1 objeto embutido no documento"
+
+    aberto = pacote(
+        tmp_path / "aberto.odt",
+        {
+            "content.xml": "<office:text><text:p>Texto sem nada.</text:p></office:text>",
+            "Pictures/foto.png": "bytes da imagem",
+            "Thumbnails/thumbnail.png": "miniatura do próprio documento",
+        },
+    )
+    assert varredor.varrer_arquivo(aberto, REGRAS) == ([], "1 imagem dentro do documento")
+
+    so_texto = pacote(tmp_path / "so-texto.docx", {"word/document.xml": corpo})
+    assert varredor.varrer_arquivo(so_texto, REGRAS) == ([], None)
+
+    assert varredor.main([str(com_imagens), str(so_texto)], raiz=RAIZ) == 1
+    saida = capsys.readouterr().out
+    assert f"{com_imagens.as_posix()}  não lido  2 imagens dentro do documento" in saida
+    assert "  lido só em parte: 1 arquivo" in saida
+    assert varredor.NADA_LIDO not in saida
+
+
+def test_pdf_com_pagina_sem_texto_diz_quais_paginas(tmp_path, capsys):
+    pytest.importorskip("pypdf", reason="o pypdf não está instalado")
+    documento = gerar_pdf(
+        tmp_path / "misto.pdf",
+        [["Primeira pagina, com texto."], [], [f"Contato: {EMAIL}"], []],
+    )
+    achadas, motivo = varredor.varrer_arquivo(documento, REGRAS)
+    assert [(o.linha, o.tipo) for o in achadas] == [("página 3", varredor.TIPO_EMAIL)]
+    assert motivo == "páginas 2, 4 sem camada de texto (digitalizadas?)"
+
+    uma = gerar_pdf(tmp_path / "uma.pdf", [["Texto."], []])
+    assert varredor.varrer_arquivo(uma, REGRAS) == (
+        [],
+        "página 2 sem camada de texto (digitalizada?)",
+    )
+    assert varredor.main(["--so-achados", str(uma)], raiz=RAIZ) == 1
+    assert "  lido só em parte: 1 arquivo" in capsys.readouterr().out

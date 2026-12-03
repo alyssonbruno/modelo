@@ -1,4 +1,5 @@
 # Exceções da verificação `segredos` (tools/verificacoes/segredos.py).
+# O varredor tools/dados_sensiveis.py segue as mesmas exceções nos arquivos do repositório.
 #
 # Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
 #

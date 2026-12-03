@@ -30,20 +30,27 @@ dado: "CPF", "cartão", "nascimento", "CEP".
 Lê texto, documentos de escritório em pacote compactado (.docx, .xlsx, .pptx,
 .odt, .ods, .odp) e, com o pypdf instalado, PDF. Em PDF, a página vem no lugar
 da linha. Em documento de escritório, vêm a parte interna e a linha do texto
-tirado dela. O que o varredor não lê (imagem, outro binário, PDF digitalizado)
-sai como "não lido".
+tirado dela. O que o varredor não lê sai como "não lido", com o motivo: imagem
+e outro binário, PDF digitalizado, as páginas sem texto de um PDF e as imagens
+de dentro de um documento. A imagem posta numa página de PDF que tem texto ele
+não percebe.
 
 O varredor ajuda, mas não substitui a leitura da pessoa. Ele não vê nomes
 próprios, não entende o contexto e erra para os dois lados: acusa texto que só
 fala de um tema e deixa passar o que não tem formato conhecido.
 
-Em arquivo do próprio repositório valem as exclusões e as exceções das
-verificações `privacidade` e `segredos` (tools/excecoes/), que usam este motor.
+Todo caminho pedido é varrido. Numa pasta, só ficam de fora as pastas do git e
+do ambiente (PASTAS_IGNORADAS). Em arquivo do próprio repositório valem as
+exceções registradas em tools/excecoes/ para as verificações `privacidade` e
+`segredos`, que usam este motor. Sem a lista tools/termos-sensiveis.txt, ou com
+ela vazia ou ilegível, o varredor não roda: é erro de uso.
+
 Um programa que chama uma API de IA usa `varrer_texto` antes de montar o pedido.
 
-Códigos de saída: 0 = nada encontrado; 1 = há achado, indício ou arquivo que
-não deu para ler (o que não foi verificado não se envia sem a pessoa conferir);
-2 = erro de uso.
+Códigos de saída: 0 = algo foi lido e nada foi encontrado; 1 = há achado,
+indício ou arquivo que não deu para ler, no todo ou em parte, ou nenhum arquivo
+foi lido (o que não foi verificado não se envia sem a pessoa conferir); 2 = erro
+de uso.
 """
 
 from __future__ import annotations
@@ -170,9 +177,29 @@ PACOTE_MAXIMO = 100 * 1024 * 1024
 PASTAS_IGNORADAS = (".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache")
 # Quantas linhas a saída mostra de cada tipo em cada arquivo, antes de resumir o resto.
 LINHAS_POR_TIPO = 5
+# Quantos números de página a mensagem lista antes de cortar.
+NUMEROS_NA_MENSAGEM = 20
+# Imagens que um documento de escritório pode trazer dentro: o varredor não as lê.
+IMAGENS = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".jfif",
+    ".gif",
+    ".bmp",
+    ".tif",
+    ".tiff",
+    ".webp",
+    ".svg",
+    ".emf",
+    ".wmf",
+    ".ico",
+    ".heic",
+)
 
-# Arquivos do repositório que as verificações e o varredor não conferem: as exceções
-# (as chaves repetem os trechos aceitos), a lista de termos e a skill que fala deles.
+# Arquivos que as verificações do repositório não conferem: as exceções (as chaves repetem
+# os trechos aceitos), a lista de termos e a skill que fala deles. Pedidos pelo nome na
+# linha de comando, eles são varridos como qualquer outro.
 FORA_DA_CONFERENCIA = (
     f"{PASTA_EXCECOES}/",
     ARQUIVO_DE_TERMOS,
@@ -302,12 +329,25 @@ class Parte(NamedTuple):
     com_linha: bool = True
 
 
+class Leitura(NamedTuple):
+    """O texto tirado de um arquivo: as partes, o que ficou sem ler e se algo foi lido."""
+
+    partes: list[Parte]
+    motivo: str | None
+    lido: bool = True
+
+
 class Resultado(NamedTuple):
-    """A varredura de um arquivo: as ocorrências e, se ele não foi lido, o motivo."""
+    """A varredura de um arquivo: as ocorrências e o que ficou sem ler.
+
+    `motivo` diz o que não foi lido, no todo ou em parte. `lido` é falso quando
+    nada do arquivo foi lido.
+    """
 
     nome: str
     ocorrencias: list[Ocorrencia]
     motivo: str | None
+    lido: bool = True
 
 
 class Excecoes(NamedTuple):
@@ -354,13 +394,17 @@ def ler_termos(arquivo: Path) -> tuple[dict[tuple[str, ...], str], list[tuple[in
     """Lê a lista de termos: devolve (palavras do termo -> categoria, linhas com problema).
 
     Cada linha útil é `categoria | termo`. Linhas vazias e as que começam com
-    "#" são ignoradas. Arquivo ausente é lista vazia.
+    "#" são ignoradas. Arquivo ausente é lista vazia. O arquivo que não dá para
+    ler é um problema da linha 0.
     """
     termos: dict[tuple[str, ...], str] = {}
     problemas: list[tuple[int, str]] = []
     if not arquivo.is_file():
         return termos, problemas
-    texto = arquivo.read_bytes().decode("utf-8", errors="replace")
+    try:
+        texto = arquivo.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as erro:
+        return termos, [(0, f"não deu para ler o arquivo como texto UTF-8 ({type(erro).__name__})")]
     for numero, linha in enumerate(texto.split("\n"), start=1):
         linha = linha.strip()
         if not linha or linha.startswith("#"):
@@ -385,20 +429,30 @@ def carregar_regras(raiz: Path = RAIZ, config: dict[str, object] | None = None) 
 
 
 def regras_conferidas(raiz: Path = RAIZ) -> Regras:
-    """Regras para varrer de verdade: sem a lista de termos, ou com linha errada, é erro de uso.
+    """Regras para varrer de verdade. Lista de termos ausente, ilegível ou vazia é erro de uso.
 
-    O varredor não segue com meia lista: quem lê o resultado contaria com os
-    termos que não foram procurados.
+    O varredor não segue sem a lista nem com meia lista: quem lê "nada
+    encontrado" contaria com termos que não foram procurados.
     """
-    if not (raiz / ARQUIVO_DE_TERMOS).is_file():
+    lista = raiz / ARQUIVO_DE_TERMOS
+    formato = "Cada linha dela é `categoria | termo`"
+    if not lista.is_file():
         raise ErroDeUso(
-            f"falta a lista {ARQUIVO_DE_TERMOS}. Restaure o arquivo: ele pode ficar só com o "
-            "cabeçalho, se nenhum termo interessa"
+            f"falta a lista de termos, esperada em {lista}. Sem ela o varredor não procura "
+            f"termo sensível, de menor nem de sigilo. Restaure o arquivo. {formato}"
         )
     regras = carregar_regras(raiz)
     if regras.problemas:
-        linhas = "; ".join(f"linha {numero}: {problema}" for numero, problema in regras.problemas)
-        raise ErroDeUso(f"{ARQUIVO_DE_TERMOS} tem linha que não vale ({linhas}). Corrija a lista")
+        problemas = "; ".join(
+            f"linha {numero}: {problema}" if numero else problema
+            for numero, problema in regras.problemas
+        )
+        raise ErroDeUso(f"a lista de termos em {lista} não vale ({problemas}). Corrija a lista")
+    if not regras.termos:
+        raise ErroDeUso(
+            f"a lista de termos em {lista} não tem nenhum termo. Sem termos o varredor não "
+            f"procura termo sensível, de menor nem de sigilo. Restaure a lista. {formato}"
+        )
     return regras
 
 
@@ -556,7 +610,7 @@ def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
         if parece_segredo(achou.group("valor")):
             brutas.append((*achou.span(), ACHADO, CREDENCIAL, TIPO_VALOR_LONGO, ""))
 
-    pessoais: list[tuple[int, int]] = []  # trechos já tomados por um identificador
+    tomados: set[tuple[int, int]] = set()  # trechos já tomados por um identificador
     if "@" in texto:
         for inicio, fim, endereco in _emails(texto, regras):
             brutas.append((inicio, fim, ACHADO, IDENTIFICADOR, TIPO_EMAIL, endereco))
@@ -566,7 +620,7 @@ def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
             continue
         if pontuado or lido.rotulada(*achou.span(), _RE_ROTULO_CPF):
             brutas.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CPF, achou.group(0)))
-            pessoais.append(achou.span())
+            tomados.add(achou.span())
     cartoes = list(_RE_CARTAO_EM_GRUPOS.finditer(texto))
     if _RE_ROTULO_CARTAO.search(texto):
         cartoes += [
@@ -576,15 +630,19 @@ def _formatos(texto: str, regras: Regras, indicios: bool) -> list[Deteccao]:
         ]
     for achou in cartoes:
         digitos = _so_digitos(achou.group(0))
-        if achou.span() in pessoais or len(set(digitos)) == 1 or not luhn(digitos):
+        if achou.span() in tomados or len(set(digitos)) == 1 or not luhn(digitos):
             continue
         brutas.append((*achou.span(), ACHADO, IDENTIFICADOR, TIPO_CARTAO, achou.group(0)))
-        pessoais.append(achou.span())
+        tomados.add(achou.span())
 
     if indicios:
+        em_ordem = sorted(tomados)
+        inicios = [de for de, _ate in em_ordem]
 
         def livre(inicio: int, fim: int) -> bool:
-            return not any(inicio < ate and de < fim for de, ate in pessoais)
+            """Diz se o trecho não encosta no identificador que começa logo antes do fim dele."""
+            indice = bisect_right(inicios, fim - 1)
+            return indice == 0 or em_ordem[indice - 1][1] <= inicio
 
         for achou in _RE_CELULAR.finditer(texto):
             # Onze dígitos colados, sem pontuação nem código do país, não bastam.
@@ -671,34 +729,43 @@ def _texto_de(dados: bytes) -> str | None:
         return dados.decode("latin-1")
 
 
-def _paginas_do_pdf(dados: bytes) -> tuple[list[Parte], str | None]:
+def _numeros(numeros: list[int]) -> str:
+    """Lista de números para a mensagem, cortada quando é longa."""
+    mostrados = ", ".join(str(numero) for numero in numeros[:NUMEROS_NA_MENSAGEM])
+    return mostrados + ("..." if len(numeros) > NUMEROS_NA_MENSAGEM else "")
+
+
+def _paginas_do_pdf(dados: bytes) -> Leitura:
     try:
         from pypdf import PdfReader
     except ImportError:
-        return [], (
+        return Leitura(
+            [],
             "falta o pypdf para ler PDF: instale com `uv sync` ou com "
-            "`python -m pip install -r requirements.txt`"
+            "`python -m pip install -r requirements.txt`",
+            lido=False,
         )
     partes = []
-    vazias = 0
+    vazias: list[int] = []
     try:
         leitor = PdfReader(io.BytesIO(dados))
         if leitor.is_encrypted and not leitor.decrypt(""):
-            return [], "PDF protegido por senha"
-        total = len(leitor.pages)
+            return Leitura([], "PDF protegido por senha", lido=False)
         for numero, pagina in enumerate(leitor.pages, start=1):
             texto = pagina.extract_text() or ""
             if texto.strip():
                 partes.append(Parte(f"página {numero}", texto, com_linha=False))
             else:
-                vazias += 1
+                vazias.append(numero)
     except Exception as erro:  # o pypdf levanta erros de vários tipos num PDF malformado
-        return [], f"o pypdf não conseguiu ler o PDF ({type(erro).__name__})"
-    if vazias == total:
-        return [], "PDF sem camada de texto (digitalizado?)"
+        return Leitura([], f"o pypdf não conseguiu ler o PDF ({type(erro).__name__})", lido=False)
+    if not partes:
+        return Leitura([], "PDF sem camada de texto (digitalizado?)", lido=False)
+    if len(vazias) == 1:
+        return Leitura(partes, f"página {vazias[0]} sem camada de texto (digitalizada?)")
     if vazias:
-        return partes, f"{vazias} de {total} páginas sem camada de texto (digitalizadas?)"
-    return partes, None
+        return Leitura(partes, f"páginas {_numeros(vazias)} sem camada de texto (digitalizadas?)")
+    return Leitura(partes, None)
 
 
 # Fim de parágrafo dentro de célula de tabela: a célula fica na linha da tabela.
@@ -731,27 +798,43 @@ def _sem_marcas(xml: str) -> str:
     return html.unescape(_RE_MARCA.sub(trocar, _RE_PARAGRAFO_EM_CELULA.sub(" ", xml)))
 
 
-def _partes_do_pacote(dados: bytes) -> tuple[list[Parte], str | None]:
-    """Texto das partes XML de um documento de escritório, lido com o `zipfile`."""
+def _imagem_do_pacote(nome: str) -> bool:
+    """Diz se a parte é uma imagem posta no documento (a miniatura dele não conta)."""
+    nome = nome.lower()
+    if nome.startswith(("thumbnails/", "docprops/thumbnail")):
+        return False  # retrato do próprio documento, que o programa de escritório grava
+    return nome.endswith(IMAGENS) or "objectreplacements/" in nome
+
+
+def _quantos(numero: int, um: str, varios: str) -> str:
+    return f"{numero} {um if numero == 1 else varios}"
+
+
+def _partes_do_pacote(dados: bytes) -> Leitura:
+    """Texto das partes XML de um documento de escritório, lido com o `zipfile`.
+
+    As imagens e os objetos embutidos não são lidos: o motivo diz quantos são.
+    """
     invalido = "não é um pacote compactado válido (documento protegido por senha ou corrompido?)"
     try:
         with zipfile.ZipFile(io.BytesIO(dados)) as pacote:
-            membros = [
-                membro
-                for membro in pacote.infolist()
-                if membro.filename.lower().endswith((".xml", ".rels")) and not membro.is_dir()
-            ]
+            membros = [membro for membro in pacote.infolist() if not membro.is_dir()]
+            imagens = sum(1 for membro in membros if _imagem_do_pacote(membro.filename))
+            embutidos = sum(1 for membro in membros if "/embeddings/" in membro.filename.lower())
             restante = PACOTE_MAXIMO
             brutos: list[tuple[str, str]] = []
             for membro in membros:
+                if not membro.filename.lower().endswith((".xml", ".rels")):
+                    continue
                 with pacote.open(membro) as aberto:
                     conteudo = aberto.read(restante + 1)
                 restante -= len(conteudo)
                 if restante < 0:
-                    return [], "o conteúdo do documento é grande demais para o varredor"
+                    grande = "o conteúdo do documento é grande demais para o varredor"
+                    return Leitura([], grande, lido=False)
                 brutos.append((membro.filename, conteudo.decode("utf-8", errors="replace")))
     except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError):
-        return [], invalido
+        return Leitura([], invalido, lido=False)
 
     # Planilha: o texto das células mora numa parte à parte e é levado de volta à linha dele,
     # para o cabeçalho da tabela ("CPF") ficar na mesma parte dos valores.
@@ -780,10 +863,18 @@ def _partes_do_pacote(dados: bytes) -> tuple[list[Parte], str | None]:
             texto = _sem_marcas(xml)
         if texto.strip():
             partes.append(Parte(nome, texto))
-    return partes, None
+
+    sem_ler = []
+    if imagens:
+        sem_ler.append(_quantos(imagens, "imagem", "imagens") + " dentro do documento")
+    if embutidos:
+        sem_ler.append(
+            _quantos(embutidos, "objeto embutido", "objetos embutidos") + " no documento"
+        )
+    return Leitura(partes, " e ".join(sem_ler) or None)
 
 
-def _partes(dados: bytes, nome: str) -> tuple[list[Parte], str | None]:
+def _partes(dados: bytes, nome: str) -> Leitura:
     """Divide o conteúdo de um arquivo em partes de texto, conforme o formato dele."""
     sufixo = Path(nome).suffix.lower()
     if dados.startswith(b"%PDF-") or sufixo == ".pdf":
@@ -792,8 +883,8 @@ def _partes(dados: bytes, nome: str) -> tuple[list[Parte], str | None]:
         return _partes_do_pacote(dados)
     texto = _texto_de(dados)
     if texto is None:
-        return [], FORMATO_NAO_LIDO
-    return [Parte(None, texto)], None
+        return Leitura([], FORMATO_NAO_LIDO, lido=False)
+    return Leitura([Parte(None, texto)], None)
 
 
 def _no_lugar(parte: Parte, deteccoes: list[Deteccao]) -> list[Deteccao]:
@@ -826,42 +917,42 @@ def examinar(
 
 def examinar_bytes(
     dados: bytes, nome: str, regras: Regras, indicios: bool = True
-) -> tuple[list[Deteccao], str | None]:
-    """Detecções do conteúdo de um arquivo e o motivo de ele não ter sido lido, se houver."""
-    partes, motivo = _partes(dados, nome)
-    return examinar(partes, nome, regras, indicios), motivo
+) -> tuple[list[Deteccao], str | None, bool]:
+    """Detecções do conteúdo de um arquivo, o que ficou sem ler e se algo foi lido."""
+    leitura = _partes(dados, nome)
+    return examinar(leitura.partes, nome, regras, indicios), leitura.motivo, leitura.lido
 
 
 # --------------------------------------------------------------------------
-# Arquivos do repositório: exclusões e exceções
+# Arquivos do repositório: exclusões das verificações e exceções
 # --------------------------------------------------------------------------
 
 
 def fora_da_conferencia(nome: str) -> bool:
-    """Diz se o arquivo do repositório fica fora da varredura (caminho relativo, com "/")."""
+    """Diz se as verificações do repositório pulam o arquivo (caminho relativo, com "/").
+
+    Vale só para as verificações. O que se pede ao varredor pelo nome é sempre
+    varrido.
+    """
     return any(
         nome == trecho or (trecho.endswith("/") and nome.startswith(trecho))
         for trecho in FORA_DA_CONFERENCIA
     )
 
 
-def no_repositorio(
+def com_excecoes(
     nome: str, deteccoes: list[Deteccao], motivo: str | None, excecoes: Excecoes
 ) -> tuple[list[Deteccao], str | None]:
-    """Tira o que não se acusa num arquivo do repositório.
+    """Tira de um arquivo do repositório o que tem exceção registrada.
 
-    Saem os arquivos fora da conferência, os identificadores dos arquivos
-    gerados e o que tem exceção registrada: `arquivo:trecho` e `arquivo` (para o
-    arquivo não lido) em privacidade.txt; `arquivo:linha` e `arquivo` (para o
-    arquivo .env) em segredos.txt.
+    As chaves: `arquivo:trecho` e `arquivo` (para o que não foi lido) em
+    privacidade.txt; `arquivo:linha` e `arquivo` (para o arquivo .env) em
+    segredos.txt.
     """
-    if fora_da_conferencia(nome):
-        return [], None
-    gerado = any(fnmatch(nome.rsplit("/", 1)[-1], padrao) for padrao in ARQUIVOS_GERADOS)
     ficam = []
     for deteccao in deteccoes:
         if deteccao.categoria == IDENTIFICADOR and deteccao.nivel == ACHADO:
-            if gerado or f"{nome}:{deteccao.trecho}" in excecoes.privacidade:
+            if f"{nome}:{deteccao.trecho}" in excecoes.privacidade:
                 continue
         elif deteccao.categoria == CREDENCIAL:
             chave = nome if deteccao.local is None else f"{nome}:{deteccao.local}"
@@ -880,8 +971,9 @@ def varrer_repositorio(ctx: Contexto) -> dict[str, tuple[list[Deteccao], str | N
     """Varre uma vez os arquivos do repositório, para as verificações que usam o motor.
 
     Devolve, por arquivo, as detecções do nível achado (já sem as exceções e com
-    o termo sensível promovido) e o motivo de não ter lido. O resultado fica
-    guardado no contexto: `privacidade` e `segredos` leem cada arquivo uma vez.
+    o termo sensível promovido) e o que ficou sem ler. Pula os arquivos fora da
+    conferência e, nos gerados, os identificadores. O resultado fica guardado no
+    contexto: `privacidade` e `segredos` leem cada arquivo uma vez.
     """
     guardado = ctx.__dict__.get(_GUARDADO)
     if guardado is not None:
@@ -896,14 +988,17 @@ def varrer_repositorio(ctx: Contexto) -> dict[str, tuple[list[Deteccao], str | N
         texto = ctx.texto(arquivo)
         em_pacote = arquivo.suffix.lower() in (".pdf", *DOCUMENTOS_DE_ESCRITORIO)
         if texto is not None and not em_pacote and not texto.startswith("%PDF-"):
-            partes, motivo = [Parte(None, texto)], None
+            leitura = Leitura([Parte(None, texto)], None)
         else:
             try:
-                partes, motivo = _partes((ctx.raiz / arquivo).read_bytes(), nome)
+                leitura = _partes((ctx.raiz / arquivo).read_bytes(), nome)
             except OSError as erro:
-                partes, motivo = [], f"não deu para abrir o arquivo ({type(erro).__name__})"
-        deteccoes = examinar(partes, nome, regras, indicios=False)
-        deteccoes, motivo = no_repositorio(nome, deteccoes, motivo, excecoes)
+                motivo = f"não deu para abrir o arquivo ({type(erro).__name__})"
+                leitura = Leitura([], motivo, lido=False)
+        deteccoes = examinar(leitura.partes, nome, regras, indicios=False)
+        if any(fnmatch(arquivo.name, padrao) for padrao in ARQUIVOS_GERADOS):
+            deteccoes = [d for d in deteccoes if d.categoria != IDENTIFICADOR]
+        deteccoes, motivo = com_excecoes(nome, deteccoes, leitura.motivo, excecoes)
         resultado[nome] = (promover(deteccoes), motivo)
     ctx.__dict__[_GUARDADO] = resultado
     return resultado
@@ -936,9 +1031,10 @@ def varrer_texto(texto: str, nome: str = "", regras: Regras | None = None) -> li
 def varrer_arquivo(
     caminho: Path | str, regras: Regras | None = None
 ) -> tuple[list[Ocorrencia], str | None]:
-    """Varre um arquivo. Devolve as ocorrências e o motivo de não ter lido, ou None.
+    """Varre um arquivo. Devolve as ocorrências e o que ficou sem ler, ou None.
 
-    Com motivo, o arquivo (ou parte dele) não foi verificado. Não aplica as
+    Com motivo, o arquivo não foi verificado, no todo ou em parte (as imagens
+    de dentro de um documento, as páginas sem texto de um PDF). Não aplica as
     exceções do repositório: quem as aplica é a linha de comando.
     """
     caminho = Path(caminho)
@@ -947,7 +1043,7 @@ def varrer_arquivo(
     dados, motivo = _ler(caminho)
     if dados is None:
         return _ocorrencias(nome, examinar([], nome, regras)), motivo
-    deteccoes, motivo = examinar_bytes(dados, nome, regras)
+    deteccoes, motivo, _lido = examinar_bytes(dados, nome, regras)
     return _ocorrencias(nome, promover(deteccoes)), motivo
 
 
@@ -983,17 +1079,19 @@ def _resultado(
     motivo: str | None,
     regras: Regras,
     excecoes: Excecoes,
-) -> Resultado | None:
-    """Varre o conteúdo de um arquivo e aplica o que vale para arquivo do repositório."""
-    if no_repo is not None and fora_da_conferencia(no_repo):
-        return None
+) -> Resultado:
+    """Varre o conteúdo de um arquivo. Em arquivo do repositório, valem as exceções."""
+    lido = False
     if dados is None:
         deteccoes = examinar([], nome, regras)
     else:
-        deteccoes, motivo = examinar_bytes(dados, nome, regras)
+        deteccoes, motivo, lido = examinar_bytes(dados, nome, regras)
     if no_repo is not None:
-        deteccoes, motivo = no_repositorio(no_repo, deteccoes, motivo, excecoes)
-    return Resultado(nome, _ocorrencias(nome, promover(deteccoes)), motivo)
+        sem_ler = motivo
+        deteccoes, motivo = com_excecoes(no_repo, deteccoes, motivo, excecoes)
+        # A exceção do arquivo não lido registra que a pessoa responsável o conferiu.
+        lido = lido or (sem_ler is not None and motivo is None)
+    return Resultado(nome, _ocorrencias(nome, promover(deteccoes)), motivo, lido)
 
 
 def _arquivos_de(caminho: Path) -> Iterator[Path]:
@@ -1010,7 +1108,11 @@ def _arquivos_de(caminho: Path) -> Iterator[Path]:
 
 
 def varrer_caminhos(caminhos: list[str], raiz: Path = RAIZ) -> list[Resultado]:
-    """Varre arquivos e pastas. Caminho que não existe é erro de uso."""
+    """Varre os arquivos e as pastas pedidos, sem pular nenhum arquivo deles.
+
+    Caminho que não existe é erro de uso. Numa pasta, só as PASTAS_IGNORADAS
+    ficam de fora.
+    """
     faltam = [caminho for caminho in caminhos if not Path(caminho).exists()]
     if faltam:
         raise ErroDeUso(f"caminho não encontrado: {', '.join(faltam)}")
@@ -1021,9 +1123,9 @@ def varrer_caminhos(caminhos: list[str], raiz: Path = RAIZ) -> list[Resultado]:
         for arquivo in _arquivos_de(Path(caminho)):
             dados, motivo = _ler(arquivo)
             no_repo = _relativo(arquivo, raiz)
-            resultado = _resultado(arquivo.as_posix(), no_repo, dados, motivo, regras, excecoes)
-            if resultado is not None:
-                resultados.append(resultado)
+            resultados.append(
+                _resultado(arquivo.as_posix(), no_repo, dados, motivo, regras, excecoes)
+            )
     return resultados
 
 
@@ -1053,7 +1155,7 @@ def _preparados(raiz: Path) -> list[tuple[str, bytes | None]]:
                 break
             cabecalho = saida_bruta[posicao:fim].split(b" ")
             posicao = fim + 1
-            if cabecalho[-1] == b"missing" or len(cabecalho) < 3:
+            if cabecalho[-1] == b"missing" or len(cabecalho) < 3 or not cabecalho[-1].isdigit():
                 continue
             tamanho = int(cabecalho[-1])
             if cabecalho[-2] == b"blob":
@@ -1063,7 +1165,7 @@ def _preparados(raiz: Path) -> list[tuple[str, bytes | None]]:
 
 
 def varrer_preparados(raiz: Path = RAIZ) -> list[Resultado]:
-    """Varre o conteúdo preparado para o commit (o do índice do git)."""
+    """Varre o conteúdo preparado para o commit (o do índice do git), sem pular arquivo."""
     regras = regras_conferidas(raiz)
     excecoes = ler_as_excecoes(raiz)
     resultados = []
@@ -1074,30 +1176,37 @@ def varrer_preparados(raiz: Path = RAIZ) -> list[Resultado]:
         elif len(dados) > TAMANHO_MAXIMO:
             megabytes = TAMANHO_MAXIMO // (1024 * 1024)
             dados, motivo = None, f"arquivo grande demais para o varredor (mais de {megabytes} MB)"
-        resultado = _resultado(nome, nome, dados, motivo, regras, excecoes)
-        if resultado is not None:
-            resultados.append(resultado)
+        resultados.append(_resultado(nome, nome, dados, motivo, regras, excecoes))
     return resultados
 
 
 def varrer_entrada(raiz: Path = RAIZ) -> list[Resultado]:
-    """Varre o texto da entrada padrão."""
+    """Varre o texto da entrada padrão. Entrada vazia conta como não lida."""
     regras = regras_conferidas(raiz)
     fluxo = getattr(sys.stdin, "buffer", None)
     dados = fluxo.read() if fluxo is not None else sys.stdin.read().encode("utf-8")
     nome = "(entrada padrão)"
     texto = _texto_de(dados)
     if texto is None:
-        return [Resultado(nome, [], FORMATO_NAO_LIDO)]
+        return [Resultado(nome, [], FORMATO_NAO_LIDO, lido=False)]
+    if not texto.strip():
+        return [Resultado(nome, [], "a entrada padrão veio vazia", lido=False)]
     return [Resultado(nome, varrer_texto(texto, nome, regras), None)]
 
 
-def _quantos(numero: int, um: str, varios: str) -> str:
-    return f"{numero} {um if numero == 1 else varios}"
+NADA_LIDO = "Nenhum arquivo foi lido: nada foi conferido."
+NADA_PREPARADO = (
+    "Nada preparado para o commit: nenhum arquivo foi lido. Rode o varredor depois do `git add`."
+)
 
 
-def relatorio(resultados: list[Resultado], so_achados: bool = False) -> str:
-    """Texto da saída: uma linha por ocorrência e o resumo por categoria. Sem valores."""
+def relatorio(
+    resultados: list[Resultado], so_achados: bool = False, nada_lido: str = NADA_LIDO
+) -> str:
+    """Texto da saída: uma linha por ocorrência e o resumo por categoria. Sem valores.
+
+    `nada_lido` é a frase para quando nenhum arquivo foi lido.
+    """
     linhas = []
     por_categoria: dict[str, Counter[str]] = {}
     for resultado in resultados:
@@ -1120,12 +1229,12 @@ def relatorio(resultados: list[Resultado], so_achados: bool = False) -> str:
         if resultado.motivo:
             linhas.append(f"{resultado.nome}  {NAO_LIDO}  {resultado.motivo}")
 
-    nao_lidos = sum(1 for resultado in resultados if resultado.motivo)
+    sem_ler = sum(1 for resultado in resultados if resultado.motivo and not resultado.lido)
+    em_parte = sum(1 for resultado in resultados if resultado.motivo and resultado.lido)
     arquivos = _quantos(len(resultados), "arquivo", "arquivos")
     if linhas:
         linhas.append("")
-        complemento = f", {_quantos(nao_lidos, 'não lido', 'não lidos')}" if nao_lidos else ""
-        linhas.append(f"Resumo ({arquivos}{complemento}):")
+        linhas.append(f"Resumo ({arquivos}):")
         for categoria in (CREDENCIAL, IDENTIFICADOR, SENSIVEL, MENOR, SIGILO):
             contagem = por_categoria.get(categoria)
             if contagem:
@@ -1135,16 +1244,21 @@ def relatorio(resultados: list[Resultado], so_achados: bool = False) -> str:
                 if contagem[INDICIO]:
                     partes.append(_quantos(contagem[INDICIO], "indício", "indícios"))
                 linhas.append(f"  {categoria}: {', '.join(partes)}")
-        if nao_lidos:
-            linhas.append(f"  {NAO_LIDO}: {_quantos(nao_lidos, 'arquivo', 'arquivos')}")
+        if sem_ler:
+            linhas.append(f"  {NAO_LIDO}: {_quantos(sem_ler, 'arquivo', 'arquivos')}")
+        if em_parte:
+            linhas.append(f"  lido só em parte: {_quantos(em_parte, 'arquivo', 'arquivos')}")
+    if not any(resultado.lido for resultado in resultados):
+        linhas.append(nada_lido)
+    elif not linhas:
+        linhas.append(f"Nada encontrado ({arquivos}).")
+    if por_categoria or sem_ler or em_parte:
         linhas.append(
             "Com achado, indício ou arquivo não lido, não abra nem envie o conteúdo: siga a "
             f"skill proteger-dados ({PASTA_SKILLS}/proteger-dados/SKILL.md)."
         )
-        if so_achados and any(contagem[INDICIO] for contagem in por_categoria.values()):
-            linhas.append("Com --so-achados, os indícios não mudam o código de saída.")
-    else:
-        linhas.append(f"Nada encontrado ({arquivos}).")
+    if so_achados and any(contagem[INDICIO] for contagem in por_categoria.values()):
+        linhas.append("Com --so-achados, os indícios não mudam o código de saída.")
     linhas.append(
         "O varredor ajuda, mas não substitui a leitura da pessoa: não vê nomes próprios, "
         "não entende o contexto e erra para os dois lados."
@@ -1153,7 +1267,13 @@ def relatorio(resultados: list[Resultado], so_achados: bool = False) -> str:
 
 
 def codigo_de_saida(resultados: list[Resultado], so_achados: bool = False) -> int:
-    """0 se nada pede atenção; 1 com achado, indício (sem `so_achados`) ou arquivo não lido."""
+    """0 só quando algo foi lido e nada pede atenção.
+
+    1 com achado, com indício (sem `so_achados`), com arquivo não lido, no todo
+    ou em parte, e quando nenhum arquivo foi lido.
+    """
+    if not any(resultado.lido for resultado in resultados):
+        return 1
     for resultado in resultados:
         if resultado.motivo:
             return 1
@@ -1170,8 +1290,8 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
             "sem mostrar o valor."
         ),
         epilog=(
-            "Códigos de saída: 0 nada encontrado; 1 achado, indício ou arquivo não lido; "
-            "2 erro de uso."
+            "Códigos de saída: 0 nada encontrado; 1 achado, indício, arquivo não lido ou "
+            "nenhum arquivo lido; 2 erro de uso."
         ),
     )
     analisador.add_argument("caminhos", nargs="*", metavar="CAMINHO", help="arquivos e pastas")
@@ -1201,10 +1321,8 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
     except ErroDeUso as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 2
-    if opcoes.preparados and not resultados:
-        print("Nada preparado para o commit que o varredor confira.")
-        return 0
-    print(relatorio(resultados, opcoes.so_achados))
+    nada_lido = NADA_PREPARADO if opcoes.preparados and not resultados else NADA_LIDO
+    print(relatorio(resultados, opcoes.so_achados, nada_lido))
     return codigo_de_saida(resultados, opcoes.so_achados)
 
 
