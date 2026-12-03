@@ -31,8 +31,13 @@ python tools/adr.py nova "Título da decisão"
 python tools/indices.py
 python tools/verificar.py
 python tools/dados_sensiveis.py <arquivo>
+python tools/ganchos.py instalar
 python tools/sessao.py encerrar --rapido
 ```
+
+Os ganchos do git são do próprio repositório e não pedem rede nem pacote. Sem o ruff instalado,
+o gancho avisa e pula essa conferência. Se o git usa uma pasta de ganchos fora do clone
+(`core.hooksPath`, em geral global), o instalador para e mostra o que fazer.
 
 O `--rapido` pula os testes e o ruff, que precisam de instalação. Sem eles, escreva em "Não
 verificado" que os testes não rodaram.
@@ -58,7 +63,6 @@ python -m pytest
 python -m ruff check .
 python -m ruff format --check .
 python tools/verificar.py
-python -m pre_commit install
 ```
 
 Com isso, `python tools/sessao.py encerrar` roda completo, e os ganchos do git funcionam: eles

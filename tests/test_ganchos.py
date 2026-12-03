@@ -1246,3 +1246,32 @@ def test_reversao_escrita_a_mao_com_hash_inventado_e_recusada_pelo_git(instalado
     aceito = _git_solto(instalado, "commit", "--no-edit")
     assert aceito.returncode == 0, aceito.stderr
     assert git(instalado, "log", "-1", "--format=%s") == 'Revert "docs: ajusta o texto"'
+
+
+def test_o_que_ja_passou_pelo_envio_nao_e_conferido_de_novo(
+    instalado: Path, tmp_path: Path
+) -> None:
+    """Cada jeito de saber que o commit não é novo: ramo protegido, referência e remoto."""
+    novo = tmp_path / "novo.git"
+    git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(novo))
+    endereco = novo.as_posix()
+    git(instalado, "switch", "--quiet", "-c", SESSAO)
+    assert _commit(instalado).returncode == 0
+    # Clone sem remoto nenhum: o histórico antigo só é reconhecido pelo ramo protegido local.
+    primeiro = _git_solto(instalado, "push", "--quiet", endereco, SESSAO)
+    assert primeiro.returncode == 0, primeiro.stderr
+
+    # O commit torto que a referência já tem no remoto não é deste envio.
+    git(instalado, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", "torto")
+    git(instalado, "push", "--quiet", "--no-verify", endereco, SESSAO)
+    assert _commit(instalado).returncode == 0
+    segundo = _git_solto(instalado, "push", "--quiet", endereco, SESSAO)
+    assert segundo.returncode == 0, segundo.stderr
+
+    # Ramo novo, feito sobre o que o clone sabe que o remoto já tem em outro ramo.
+    git(instalado, "remote", "add", "origin", endereco)
+    git(instalado, "fetch", "--quiet", "origin")
+    git(instalado, "switch", "--quiet", "-c", "sessao/2026-01-15-02-outra")
+    assert _commit(instalado).returncode == 0
+    terceiro = _git_solto(instalado, "push", "--quiet", "origin", "sessao/2026-01-15-02-outra")
+    assert terceiro.returncode == 0, terceiro.stderr

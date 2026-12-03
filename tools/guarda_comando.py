@@ -901,9 +901,9 @@ _CONSERTE = (
     "conserte o que o gancho apontou. Se o gancho errou, registre no log da sessão e proponha o "
     "ajuste (docs/processo/guard-rails.md)"
 )
-_PELA_CONFIGURACAO = (
-    "os ganchos mudam pelo `.pre-commit-config.yaml`, a pedido da pessoa responsável. Para "
-    "reinstalar os que faltam, `uv run pre-commit install`"
+_SO_A_PEDIDO = (
+    "os ganchos são os de `tools/ganchos.py`, e só mudam a pedido da pessoa responsável. Para "
+    "reinstalar os que faltam, `uv run python tools/ganchos.py instalar`"
 )
 _ILEGIVEL = (
     f"o comando tem mais de {_NIVEL_MAXIMO} comandos uns dentro dos outros (`$( )`, `sh -c`), e a "
@@ -1063,8 +1063,8 @@ def _git(args: list[str], ctx: _Contexto) -> Bloqueio | None:
         return _contorno(
             "mudar `core.hooksPath` ou `include.path` troca os ganchos instalados por outros, ou "
             "por nenhum",
-            "para só ler o valor, use `git config --get core.hooksPath`. Os ganchos mudam pelo "
-            "`.pre-commit-config.yaml`, a pedido da pessoa responsável",
+            "para só ler o valor, use `git config --get core.hooksPath`. A pasta dos ganchos só "
+            "muda a pedido da pessoa responsável",
         )
 
     # Reescrita de histórico.
@@ -1188,8 +1188,9 @@ def _git(args: list[str], ctx: _Contexto) -> Bloqueio | None:
     return None
 
 
-def _ramo_depois(nome: str, args: list[str], ramo: str) -> str:
+def _ramo_depois(nome: str, args: list[str], ctx: _Contexto) -> str:
     """Ramo em que o próximo trecho roda: muda depois de `git switch` e de `git checkout`."""
+    ramo = ctx.ramo
     if nome != "git":
         return ramo
     subcomando, resto, _ = _subcomando(args)
@@ -1203,7 +1204,20 @@ def _ramo_depois(nome: str, args: list[str], ramo: str) -> str:
         return ""  # volta ao ramo anterior ou solta o HEAD: a guarda não sabe qual é
     if subcomando == "checkout" and not cria and (caminhos or len(posicionais) > 1):
         return ramo  # restaura arquivos, não troca de ramo
+    if subcomando == "checkout" and not cria and _existe(posicionais[0], ctx):
+        return ramo  # `git checkout <arquivo>` restaura o arquivo, e o ramo segue o mesmo
     return posicionais[0]
+
+
+def _existe(alvo: str, ctx: _Contexto) -> bool:
+    """O alvo é um arquivo ou uma pasta que existe no repositório? (só olha, não abre)"""
+    caminho = _caminho(alvo, ctx)
+    if caminho.startswith(("~", "$", "%")):
+        return False
+    try:
+        return Path(ctx.raiz, caminho).exists()
+    except (OSError, ValueError):
+        return False
 
 
 def _em_ordem(esperadas: list[str], args: list[str]) -> bool:
@@ -1639,22 +1653,20 @@ def _mexe_nos_ganchos(trecho: Trecho, leitura: _Leitura, ctx: _Contexto) -> Bloq
         lugares += [_da_pasta_do_git(argumento, ctx) for argumento in mexidos]
     lugar = next((lugar for lugar in lugares if lugar), "")
     if lugar == ".git/hooks":
-        return _contorno(
-            "o comando mexe em `.git/hooks`, onde ficam os ganchos", _PELA_CONFIGURACAO
-        )
+        return _contorno("o comando mexe em `.git/hooks`, onde ficam os ganchos", _SO_A_PEDIDO)
     if lugar:
         return _contorno(
             "o comando grava em `.git/config`, de onde o git tira a pasta dos ganchos "
             "(`core.hooksPath`)",
-            "a configuração do repositório muda com `git config <chave> <valor>`, e a dos "
-            "ganchos, pelo `.pre-commit-config.yaml`, a pedido da pessoa responsável",
+            "a configuração do repositório muda com `git config <chave> <valor>`. A pasta dos "
+            "ganchos só muda a pedido da pessoa responsável",
         )
     do_pre_commit = args
     if _RE_PYTHON.match(nome) and "-m" in args:
         modulo = args.index("-m") + 1
         nome, do_pre_commit = _nome(" ".join(args[modulo : modulo + 1])), args[modulo + 1 :]
     if nome in ("pre-commit", "pre_commit") and "uninstall" in do_pre_commit:
-        return _contorno("o comando remove os ganchos instalados", _PELA_CONFIGURACAO)
+        return _contorno("o comando remove os ganchos que o pre-commit instalou", _SO_A_PEDIDO)
     return None
 
 
@@ -1815,7 +1827,7 @@ def _regras(
 def _atualiza(ctx: _Contexto, trecho: Trecho, leitura: _Leitura) -> None:
     """Guarda o que o trecho muda para os seguintes: o ramo, a pasta e os arquivos que ele cria."""
     nome, args = leitura.nome, leitura.args
-    ctx.ramo = _ramo_depois(nome, args, ctx.ramo)
+    ctx.ramo = _ramo_depois(nome, args, ctx)
     posicionais = [argumento for argumento in args if not argumento.startswith("-")]
     if nome in _MUDAM_DE_PASTA:
         destino = _caminho(posicionais[0], ctx) if posicionais else "~"

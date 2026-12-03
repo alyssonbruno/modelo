@@ -113,7 +113,8 @@ substituição por inteiro, a ADR aceita que não se edita) estão na
 
 - **Editar uma ADR `Aceita`.** Sintoma: a verificação `adr_imutavel` reprova no PR. Desfaça a
   edição e crie uma ADR nova que a substitua (passo 5). A ADR criada nesta sessão é exceção:
-  enquanto o PR da sessão está aberto, ela ainda é rascunho e pode ser reescrita.
+  enquanto o PR da sessão está aberto, ela ainda é rascunho e pode ser reescrita. A ADR revogada
+  também não muda, nem na linha de status: para a decisão voltar a valer, crie uma ADR nova.
 - **Trocar o status à mão.** Sintoma: o índice e o arquivo dizem coisas diferentes, ou a linha
   ganha uma nota ("Aceita em parte"). Use `aceitar` e `revogar`, que também refazem o índice.
 - **Aceitar por conta própria.** Sintoma: `aceitar` sem resposta registrada no log. Só a pessoa

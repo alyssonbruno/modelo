@@ -14,9 +14,9 @@ Nenhuma camada basta sozinha. Cada uma pega o que a anterior deixou passar.
 |---|---|---|---|
 | 1. Regra escrita | Este documento e o [`AGENTS.md`](../../AGENTS.md) | Orienta o agente antes de ele agir. Manda varrer o arquivo antes de ler e o texto antes de enviar (seção 5) | Não impede nada: depende de o agente ler e seguir |
 | 2. Guarda de comandos | [`tools/guarda_comando.py`](../../tools/guarda_comando.py) | O comando perigoso, antes de rodar, com o motivo e a alternativa | Só vê o comando que recebe, e só onde foi ligada. Não vê o que um script faz por dentro nem a edição de arquivos |
-| 3. Ganchos do git | [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) e [`tools/ganchos.py`](../../tools/ganchos.py) | Commit e envio em ramo protegido, mensagem de commit fora do formato, arquivo mal formatado, verificação reprovada, inclusive a de credencial e a de identificador pessoal | Só valem no clone em que foram instalados, e `--no-verify` os pula |
+| 3. Ganchos do git | [`tools/ganchos.py`](../../tools/ganchos.py), que os instala com `tools/ganchos.py instalar` | Commit, merge que cria commit e envio em ramo protegido. Mensagem de commit fora do formato ou com a marca que desliga a integração contínua, no commit e de novo no envio. Arquivo mal formatado e verificação reprovada, inclusive a de credencial e a de identificador pessoal | Só valem no clone em que foram instalados, e `--no-verify` os pula. O git não chama gancho em `cherry-pick`, `revert` e `am`: esses commits só são conferidos no envio |
 | 4. Verificações e testes | [`tools/verificar.py`](../../tools/verificar.py) e `tests/` | A estrutura (ADRs, logs, índices, skills, links), credencial e identificador pessoal de formato conhecido, licenças, e o funcionamento das ferramentas | Só o que tem régua objetiva. Não julgam se o conteúdo está certo, e não veem nome próprio, imagem nem contexto |
-| 5. Integração contínua | [`.github/workflows/verificar.yml`](../../.github/workflows/verificar.yml) | Repete numa máquina limpa, a cada PR, o ruff, os testes, as verificações da camada 4 e a conferência das mensagens de commit. Nesses pontos, pega o que o clone sem ganchos deixou passar | Roda depois do envio. Sozinha, não impede o merge. Não repete os ganchos básicos de formato da camada 3: espaços no fim da linha, fim de arquivo, sintaxe de YAML, de TOML e de JSON, marca de conflito de merge e arquivo grande |
+| 5. Integração contínua | [`.github/workflows/verificar.yml`](../../.github/workflows/verificar.yml) | Repete numa máquina limpa, a cada PR, o ruff, os testes, as verificações da camada 4, a conferência das mensagens de commit e a verificação `historico`, que passa pelo varredor o que cada commit do ramo acrescentou, mesmo que outro commit já tenha apagado. Pega o que o clone sem ganchos deixou passar | Roda depois do envio. Sozinha, não impede o merge |
 | 6. Proteção no servidor | A regra do serviço de hospedagem: [proteger o ramo principal](proteger-o-ramo-principal.md) | Envio direto, envio forçado e remoção do ramo principal. Merge sem PR ou com a integração contínua reprovada | Não lê o conteúdo: um PR aprovado pelas máquinas pode estar errado |
 | 7. Revisão e merge | A pessoa responsável | O que nenhuma máquina julga: se o trabalho está certo e se é o que foi pedido | Depende de tempo e de atenção. PR grande demais não se revisa |
 
@@ -35,7 +35,7 @@ O que vale em cada degrau de [`contornos.md`](contornos.md):
 | 1. Regra escrita | Vale | Vale | Vale |
 | Varredor de dados, chamado à mão (seção 5) | Vale | Vale, com `python` no lugar de `uv run python` | Não existe: o agente não abre o arquivo |
 | 2. Guarda de comandos | Vale, onde foi ligada | Vale, com `python` no lugar de `uv run python` | Não existe |
-| 3. Ganchos do git | Valem | Valem, com o pre-commit instalado pelo `pip` | Não existem |
+| 3. Ganchos do git | Valem | Valem: `python tools/ganchos.py instalar`, sem instalar nada | Não existem |
 | 4. Verificações e testes | Valem | As verificações rodam com o Python puro. Os testes pedem o `pip` | Não rodam no seu lado |
 | 5. Integração contínua | Vale | Vale | Vale: é ela que confere |
 | 6. Proteção no servidor | Vale | Vale | Vale |
@@ -50,11 +50,11 @@ log da sessão.
 
 | Nunca | Porquê | Quem barra |
 |---|---|---|
-| Fazer commit no ramo principal ou enviar para ele | Toda mudança entra por PR, para passar pela revisão da pessoa responsável | Camadas 2, 3 e 6 |
+| Fazer commit no ramo principal ou enviar para ele | Toda mudança entra por PR, para passar pela revisão da pessoa responsável | Camadas 2, 3 e 6. As camadas 2 e 3 pegam o commit e o merge na hora, e o resto para no envio |
 | Mesclar PR | Mesclar é aceitar o trabalho, e essa decisão é da pessoa responsável | Camadas 2 e 6 |
 | Reescrever o histórico: envio forçado, rebase, filtros | Quem já recebeu os commits fica com outro histórico, e o registro do que foi feito se perde | Camadas 2 e 6 |
 | Descartar trabalho sem registro: `git reset --hard`, `git clean -f`, apagar ramo, etiqueta ou stash | O git não devolve o que nunca recebeu commit | Camada 2 |
-| Pular ou desligar os ganchos e as verificações: `--no-verify`, mexer em `.git/hooks` | A proteção pulada some sem ninguém ver, e o erro só aparece mais tarde, quando custa mais | Camadas 2 e 5 |
+| Pular ou desligar os ganchos e as verificações: `--no-verify`, mexer em `.git/hooks`, ou pôr na mensagem do commit a marca que desliga a integração contínua (`[skip ci]` e as variantes) | A proteção pulada some sem ninguém ver, e o erro só aparece mais tarde, quando custa mais | Camadas 2, 3 e 5 |
 | Editar os guard rails, as exceções ou as próprias permissões sem pedido expresso | Quem é contido não ajusta a própria contenção (seção 6) | Camada 7 |
 | Enviar a um serviço de IA dado pessoal, dado pessoal sensível, credencial ou informação sigilosa. Para o agente, ler um arquivo já é enviá-lo | O que o agente lê sai da máquina e pode reaparecer num log, num commit ou numa resposta (seção 5) | Camada 1, com o varredor de dados. Camada 2, para o `.env` |
 | Gravar esses dados no repositório, mesmo em exemplo, teste ou log | O histórico do git não esquece, e o repositório pode se tornar público (seção 5) | Camadas 1, 3, 4 e 5 |
@@ -183,6 +183,7 @@ Quando o dado já está na conversa, num arquivo do repositório ou num commit:
 |---|---|---|
 | A regra escrita, com o varredor chamado à mão | Antes de ler e antes de enviar: credencial e identificador pessoal (achado), e os indícios, como termo sensível, sinal de criança ou adolescente e marca de sigilo | Depende de o agente rodar o varredor. Sem terminal, ele não existe |
 | Os ganchos do git e a integração contínua, pelas verificações `privacidade` e `segredos` | Credencial e identificador pessoal em arquivo do repositório, no nível achado | Os indícios ficam de fora. E agem tarde: o arquivo já foi lido ou gravado |
+| A integração contínua, pela verificação `historico` | Credencial e identificador pessoal (achado) que um commit do ramo acrescentou, mesmo já apagado | Só roda com base. Não tira o dado do histórico: manda avisar a pessoa responsável |
 | Nenhuma | | Nome próprio, imagem e contexto. O varredor ajuda, mas não substitui a leitura da pessoa responsável |
 
 Sem terminal não há varredor ([`contornos.md`](contornos.md)). A regra, nesse caso, é não abrir o
@@ -224,7 +225,7 @@ Para o agente:
 - **Não edite as próprias permissões nem os guard rails sem pedido expresso.** São guard rails
   este documento, `tools/guarda_comando.py`, `tools/ganchos.py`, `tools/dados_sensiveis.py`,
   `tools/verificacoes/`, `tools/excecoes/`, as listas de termos de `tools/`,
-  `.pre-commit-config.yaml`, `.github/` e a tabela `[tool.modelo]` do `pyproject.toml`.
+  `.github/` e a tabela `[tool.modelo]` do `pyproject.toml`.
 - **Quando o pedido existe, a mudança vai num commit só dela**, para a revisão enxergar. O PR
   que toca nesses arquivos merece leitura linha a linha.
 
@@ -241,6 +242,9 @@ para calar uma regra por comodidade.
   [`README.md`](../../tools/excecoes/README.md) da pasta. Linha sem motivo não vale.
 - **Mensagem de commit já enviada** fora do formato não se corrige reescrevendo o histórico. Ela
   ganha uma linha em `tools/excecoes/commits.txt`.
+- **Dado que já entrou num commit enviado** não se resolve com exceção antes de tratar o caso.
+  Depois de tratado (a credencial trocada na origem), a pessoa responsável registra
+  `hash:arquivo | motivo` em `tools/excecoes/historico.txt`.
 - **A guarda de comandos não tem lista de exceções.** O comando bloqueado que precisa mesmo rodar
   é mostrado à pessoa responsável, e ela o roda.
 

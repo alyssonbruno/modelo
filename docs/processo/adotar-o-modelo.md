@@ -177,4 +177,6 @@ a verificação `links` mostra a chave da exceção, e você autoriza uma linha 
 Em seguida, os testes e as verificações rodam de novo.
 
 Mudar um valor é mais simples. Os tetos, os ramos protegidos e os tipos de commit moram em
-`[tool.modelo]`, no `pyproject.toml`, e mudam sem ADR nova.
+`[tool.modelo]`, no `pyproject.toml`, e mudam sem ADR nova. Ao mudar `ramos_protegidos`, mude
+também o `branches:` do fluxo de integração contínua e a regra do servidor. Ao tirar um tipo de
+`tipos_de_commit`, confira o `prefix` de `.github/dependabot.yml`. Depois, rode os testes.

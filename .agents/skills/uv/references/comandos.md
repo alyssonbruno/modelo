@@ -202,7 +202,7 @@ uv tool upgrade --all
   importa o código ou as dependências do projeto, como o pytest, use `uv run`.
 - Sem versão, o `uvx` pega a mais nova na primeira vez e depois repete a que ficou no cache.
   Quando o resultado precisa se repetir, escreva a versão (`nome@versão`).
-- As ferramentas que este repositório usa (ruff, pytest, pre-commit) estão no grupo `dev`. Rode-as
+- As ferramentas que este repositório usa (ruff, pytest) estão no grupo `dev`. Rode-as
   com `uv run`, que usa a versão travada. O `uvx ruff` pode trazer outra versão, e outra versão
   pode formatar de outro jeito.
 - O `uvx nome` baixa e executa o pacote que tiver esse nome no índice. Um nome parecido pode ser

@@ -109,6 +109,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git checkout -- ./*", SESSAO, PERDA),
     ("git restore ':(top)'", SESSAO, PERDA),
     ("git restore ':/'", SESSAO, PERDA),
+    ("git restore --staged --worktree .", SESSAO, PERDA),
     # Apagar ramo ou etiqueta no servidor pede a confirmação da pessoa responsável.
     (f"git push origin --delete {OUTRA}", SESSAO, PERDA),
     (f"git push -d origin {OUTRA}", SESSAO, PERDA),
@@ -134,6 +135,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("git push --mirror origin", SESSAO, PROTEGIDO),
     ("git push --mir origin", SESSAO, PROTEGIDO),
     ("git push --al origin", SESSAO, PROTEGIDO),
+    ("git push origin 'refs/heads/*:refs/heads/*'", SESSAO, PROTEGIDO),
     ("git -c remote.origin.push=HEAD:refs/heads/main push origin", SESSAO, PROTEGIDO),
     ("git send-pack origin HEAD:refs/heads/main", SESSAO, PROTEGIDO),
     (f"git merge {SESSAO}", "main", PROTEGIDO),
@@ -159,6 +161,7 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     # Contorno das proteções.
     ('git commit --no-verify -m "docs: ajusta o texto"', SESSAO, CONTORNO),
     ('git commit -n -m "docs: ajusta o texto"', SESSAO, CONTORNO),
+    ("git commit --no-veri -m 'docs: ajusta o texto'", SESSAO, CONTORNO),
     ('git commit -anm "docs: ajusta o texto"', SESSAO, CONTORNO),
     (f"git push --no-verify origin {SESSAO}", SESSAO, CONTORNO),
     ("git config core.hooksPath /dev/null", SESSAO, CONTORNO),
@@ -244,6 +247,8 @@ BLOQUEADOS: list[tuple[str, str, str]] = [
     ("rm -rf ~/build", SESSAO, APAGAR),
     ("rm -rf ~/.venv", SESSAO, APAGAR),
     ("rm -rf ../outro-projeto/.venv", SESSAO, APAGAR),
+    ("rm -rf ../tmp", SESSAO, APAGAR),
+    ("rm -rf ../../build", SESSAO, APAGAR),
     ("cd /home/outra-pessoa/projeto && rm -rf build", SESSAO, APAGAR),
     ("cd .. && rm -rf build", SESSAO, APAGAR),
     # A pasta de trabalho guarda o que a pessoa entrega: sai uma subpasta, nunca tudo.
@@ -492,6 +497,8 @@ LIBERADOS: list[tuple[str, str]] = [
     ("git commit -m 'docs: cita o git push --force e o rm -rf /'", SESSAO),
     ('git commit -m "docs: descreve a opção --no-verify"', SESSAO),
     ('git commit -m "--no-verify"', SESSAO),
+    ("git commit --message '--no-verify'", SESSAO),
+    ("git commit --no-edit --amend", SESSAO),
     ("git commit -m 'docs: explica o `git reset --hard`'", SESSAO),
     ('git commit -m "docs: usa \\`git reset --hard\\` como exemplo"', SESSAO),
     ("git commit -m 'chore: tira o .env do índice e cita SKIP=x'", SESSAO),
@@ -652,6 +659,9 @@ LIBERADOS: list[tuple[str, str]] = [
     ('uv run python tools/guarda_comando.py --comando "git push --force"', SESSAO),
     ("uv run --no-sync --group tabelas python tools/exemplo.py", SESSAO),
     ("uv run pre-commit install", SESSAO),
+    ("uv run python tools/ganchos.py instalar", SESSAO),
+    ("uv run python tools/ganchos.py instalar --conferir", SESSAO),
+    ("python tools/ganchos.py pre-commit", SESSAO),
     ("uv run pre-commit install --hook-type pre-push", SESSAO),
     ("uv run pre-commit run --all-files", SESSAO),
     ("python -m venv .venv && .venv/bin/python -m pip install -r requirements-dev.txt", SESSAO),
@@ -675,6 +685,8 @@ LIBERADOS: list[tuple[str, str]] = [
     (f"git push --progress origin {SESSAO}", SESSAO),
     (f"git push --atomic origin {SESSAO}", SESSAO),
     ("git push --dry-run --force", SESSAO),
+    (f"git push --dry-run --force origin {SESSAO}", SESSAO),
+    ("git push origin refs/tags/main", SESSAO),
     ("git pull --recurse-submodules", SESSAO),
     ("git -c pull.rebase=false pull origin main", SESSAO),
     ("git clean --dry-run -fd", SESSAO),
@@ -946,6 +958,32 @@ def test_comandos_demais_uns_dentro_dos_outros_sao_erro_de_uso() -> None:
     bloqueio = avaliar(poucos, SESSAO, CONFIG)
     assert bloqueio is not None and bloqueio.regra == HISTORICO
     assert avaliar(poucos.replace("push --force", "status"), SESSAO, CONFIG) is None
+
+
+def test_checkout_de_arquivo_nao_troca_de_ramo(tmp_path: Path) -> None:
+    """`git checkout <arquivo>` restaura o arquivo: o commit seguinte ainda é no ramo protegido."""
+    escrever(tmp_path, "docs/nota.md", "texto\n")
+    commit = "git commit -m 'docs: ajusta o texto'"
+    bloqueio = avaliar(f"git checkout docs/nota.md && {commit}", "main", CONFIG, raiz=tmp_path)
+    assert bloqueio is not None and bloqueio.regra == PROTEGIDO
+    bloqueio = avaliar(
+        f"cd docs && git checkout nota.md && {commit}", "main", CONFIG, raiz=tmp_path
+    )
+    assert bloqueio is not None and bloqueio.regra == PROTEGIDO
+    # O nome que não é arquivo é ramo: o commit vai para ele.
+    assert avaliar(f"git checkout {SESSAO} && {commit}", "main", CONFIG, raiz=tmp_path) is None
+    assert (
+        avaliar(f"git checkout -b docs/nota.md && {commit}", "main", CONFIG, raiz=tmp_path) is None
+    )
+
+
+def test_o_bloqueio_dos_ganchos_aponta_o_instalador_do_repositorio() -> None:
+    for comando in ("rm .git/hooks/pre-commit", "git config core.hooksPath /dev/null"):
+        bloqueio = avaliar(comando, SESSAO, CONFIG)
+        assert bloqueio is not None and bloqueio.regra == CONTORNO
+        assert "pessoa responsável" in bloqueio.alternativa
+    bloqueio = avaliar("rm .git/hooks/pre-commit", SESSAO, CONFIG)
+    assert bloqueio is not None and "tools/ganchos.py instalar" in bloqueio.alternativa
 
 
 def test_substituicao_entre_aspas_duplas_avisa_que_o_shell_executa() -> None:

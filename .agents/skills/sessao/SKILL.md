@@ -59,7 +59,8 @@ ciclo. As regras e o porquê delas estão na
    O comando só roda se `git status --short` não mostrar nada. Ele cria o ramo da sessão e o log
    a partir do modelo, refaz o índice, instala os ganchos do git, faz o commit de abertura e
    imprime o caminho do log. Se o ambiente impõe o nome do ramo, acrescente `--ramo-atual`. Os
-   ganchos são do próprio repositório e não pedem rede.
+   ganchos são do próprio repositório e não pedem rede. Se a abertura falhar e for desfeita, os
+   ganchos que ela instalou saem junto.
 5. Preencha logo "Participantes", "Pedidos" (com o pedido que abriu a sessão), "Objetivo" e
    "Contexto herdado".
 6. Envie o ramo e abra o PR (pull request) em rascunho: skill `git-e-pr`, passos 3 e 4.

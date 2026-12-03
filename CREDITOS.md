@@ -117,8 +117,6 @@ arquivo de licença. Os autores são os que o índice de pacotes informa. O link
 | [uv](https://pypi.org/project/uv/) | Astral Software Inc. | Ambiente Python: versão do Python, dependências, trava e execução. A skill [`uv`](.agents/skills/uv/SKILL.md) foi escrita com base na [documentação do uv](https://docs.astral.sh/uv/), com palavras próprias | MIT OR Apache-2.0 |
 | [pytest](https://pypi.org/project/pytest/) | Brianna Laugher, Bruno Oliveira, Floris Bruynooghe, Freya Bruhin, Holger Krekel, Ronny Pfannschmidt e outros (arquivo de autores do projeto) | Testes | MIT |
 | [ruff](https://pypi.org/project/ruff/) | Astral Software Inc. | Lint e formatação do código Python | MIT |
-| [pre-commit](https://pypi.org/project/pre-commit/) | Anthony Sottile e Ken Struys | Gerenciador dos ganchos do git | MIT |
-| [pre-commit-hooks](https://pypi.org/project/pre-commit-hooks/) | Anthony Sottile | Ganchos básicos: espaços, fim de arquivo, sintaxe de YAML, de TOML e de JSON, conflito de merge, arquivo grande e chave privada | MIT |
 | [pypdf](https://pypi.org/project/pypdf/) | Mathieu Fenniak | Ler PDF: texto por página, metadados e páginas | BSD-3-Clause |
 | [pdfplumber](https://pypi.org/project/pdfplumber/) (grupo opcional) | Jeremy Singer-Vine | Ler tabelas de PDF | MIT |
 | [pypdfium2](https://pypi.org/project/pypdfium2/) (vem com o pdfplumber) | pypdfium2-team | Ver uma página de PDF como imagem, na skill `ler-pdf` | BSD-3-Clause, Apache-2.0 e as licenças das bibliotecas que ele embute (ver a ressalva 3) |
@@ -132,16 +130,14 @@ Esses pacotes instalam outros, que o `uv.lock` lista:
 - com o reportlab e o markdown-it-py: pillow (MIT-CMU), charset-normalizer (MIT) e mdurl (MIT);
 - com o pytest: iniconfig (MIT), packaging (Apache-2.0 OR BSD-2-Clause), pluggy (MIT), pygments
   (BSD-2-Clause) e, no Windows, colorama (BSD);
-- com o pre-commit: cfgv (MIT), identify (MIT), nodeenv (BSD), virtualenv (MIT), distlib
-  (PSF-2.0), filelock (MIT), platformdirs (MIT) e python-discovery (MIT);
 - com o pdfplumber: pdfminer.six (MIT), pypdfium2 (BSD-3-Clause, Apache-2.0 e as licenças das
   bibliotecas que ele embute), cryptography (Apache-2.0 OR BSD-3-Clause), cffi (MIT-0) e
   pycparser (BSD-3-Clause).
 
 ### Ressalvas de licença
 
-A [ADR 0007](docs/adr/0007-so-dependencias-de-licenca-permissiva.md) propõe a regra de licenças
-e o tratamento destas ressalvas.
+A [ADR 0007](docs/adr/0007-so-dependencias-de-licenca-permissiva.md) traz a regra de licenças e
+o tratamento destas ressalvas, que a pessoa responsável aceitou.
 
 1. **Componentes sob MPL-2.0 dentro de binários.** O uv 0.13.12 embute astral-pubgrub,
    astral-version-ranges e option-ext, sob MPL-2.0, e priority-queue, de licença dupla
@@ -154,17 +150,24 @@ e o tratamento destas ressalvas.
    embute o PDFium e as bibliotecas dele, com as licenças numa pasta própria. O arquivo de
    apresentação do projeto avisa que parte das compilações pode ligar com a libgcc, que tem
    licença GPL com exceção de runtime.
-4. **O git tem licença GPL.** A licença foi lida no arquivo de copyright do pacote instalado na
-   máquina da sessão. O modelo chama o git como programa separado e não traz código dele.
+4. **O git e o bash têm licença GPL.** As licenças foram lidas no arquivo de copyright de cada
+   pacote, na máquina da sessão. O fluxo de integração contínua roda os comandos no bash. O
+   modelo chama os dois como programas separados e não traz código deles.
+
+Um quinto caso saiu do modelo. O gerenciador de ganchos usado no começo da sessão instalava um
+pacote que trazia dentro uma biblioteca sob LGPL. A pessoa responsável decidiu trocá-lo por
+ganchos próprios, e os nove pacotes que vinham com ele saíram do `uv.lock`. A lista das
+conferências básicas da verificação `formato` segue a de um conjunto de ganchos de terceiros
+muito usado, de Anthony Sottile, sob MIT: só a ideia, com código próprio.
 
 O varredor de dados protegidos (`tools/dados_sensiveis.py`) usa três técnicas conhecidas, escritas
 de memória e não conferidas numa fonte nesta sessão: o algoritmo de Luhn, que valida números de
 cartão; a regra dos dígitos verificadores do CPF; e o formato do código da classificação de
 doenças (CID).
 
-Três itens ficaram fora da tabela, porque a licença deles não foi conferida na fonte: o
-interpretador do Python; o repositório de ganchos do ruff, que a configuração dos ganchos cita; e
-a ação que o fluxo de integração contínua usa para baixar o repositório.
+Dois itens ficaram fora da tabela, porque a licença deles não foi conferida na fonte: o
+interpretador do Python e a ação que o fluxo de integração contínua usa para baixar o
+repositório.
 
 ## Como este modelo foi feito
 

@@ -1,7 +1,8 @@
 # Exceções das verificações
 
 Cada verificação de [`tools/verificacoes/`](../verificacoes/) pode ter aqui um arquivo
-`<nome-da-verificação>.txt` com os casos que ela deve deixar passar.
+`<nome-da-verificação>.txt` com os casos que ela deve deixar passar. A pasta só traz este README
+e esses arquivos, sem subpastas: a verificação `excecoes` reprova qualquer outro arquivo.
 
 ## Formato
 

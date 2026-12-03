@@ -54,7 +54,10 @@ formato das mensagens de commit, que os ganchos conferem, está descrito na
    `pyproject.toml`, e o escopo é opcional. A descrição diz o que o commit faz, em português, no
    presente ("cria", "corrige", "registra"), sem ponto final, e cabe no teto de
    `commit_primeira_linha_max`, também no `pyproject.toml`. O rodapé `Sessao:` leva o ID da
-   sessão e é obrigatório.
+   sessão e é obrigatório. A mensagem não leva a marca que desliga a integração contínua
+   (`[skip ci]` e as variantes), e os prefixos `fixup!`, `squash!` e `amend!` não são aceitos. O
+   envio confere de novo as mensagens dos commits novos: se recusar o último, ainda não enviado,
+   corrija com `git commit --amend`.
 
    Com corpo, ou com o rodapé `ADR:` (o commit que cria ou aplica uma ADR), grave a mensagem num
    arquivo de `tmp/` e use `git commit -F tmp/mensagem.txt`. Os rodapés ficam juntos, no último

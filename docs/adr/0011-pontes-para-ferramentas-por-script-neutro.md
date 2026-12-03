@@ -35,7 +35,8 @@ que a pessoa informar.
   comentário e só substitui arquivo que tenha essa marca.
 - **Ponte das skills:** um link simbólico relativo, da pasta que a ferramenta lê para
   `.agents/skills`. Onde o sistema não deixa criar o link, o script copia a pasta e grava dentro
-  dela um arquivo `.ponte`. As verificações ignoram toda pasta que tenha esse arquivo.
+  dela um arquivo `.ponte`. As verificações de formato ignoram toda pasta que tenha
+  esse arquivo. As de proteção (`privacidade`, `segredos` e `termos`) leem a pasta como as outras.
 - A ponte só aponta. Ela nunca traz regra.
 
 ## Consequências

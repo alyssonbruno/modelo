@@ -36,7 +36,6 @@ tools/excecoes/              exceções das verificações, cada uma com o motiv
 tests/                       testes das ferramentas e da própria estrutura
 .github/                     integração contínua, modelo de pull request (PR) e atualização de
                              dependências
-.pre-commit-config.yaml      ganchos do git
 pyproject.toml e uv.lock     dependências e os valores que as ferramentas leem
 requirements*.txt            as mesmas versões, para quem não tem o uv
 CREDITOS.md                  autores das ideias e dos programas usados
@@ -65,7 +64,7 @@ Rode da raiz do repositório:
 
 ```bash
 uv sync                             # cria o ambiente em .venv, com as versões do uv.lock
-uv run pre-commit install           # liga os ganchos do git nesta cópia
+uv run python tools/ganchos.py instalar   # liga os ganchos do git nesta cópia
 uv run pytest                       # roda os testes
 uv run python tools/verificar.py    # roda as verificações do repositório
 ```
