@@ -39,7 +39,7 @@ requisitos não se editam à mão. O comando que gera os arquivos de requisitos 
 Leia [`references/comandos.md`](references/comandos.md) quando a tarefa for instalar ou atualizar
 o uv, iniciar um projeto novo, trocar a versão do Python, criar um grupo de dependências,
 escrever um script com dependências próprias, rodar uma ferramenta avulsa, atualizar as versões
-travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
+travadas, exportar o `uv.lock`, limpar o cache ou entender uma mensagem de erro.
 
 ## Passo a passo
 
@@ -52,7 +52,7 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
    ```
 
    Resultado: o `.venv` com as dependências e o grupo `dev`, nas versões do `uv.lock`. O
-   `uv sync` deixa o ambiente igual ao lock: instala o que falta e desinstala o que sobra.
+   `uv sync` deixa o ambiente igual ao `uv.lock`: instala o que falta e desinstala o que sobra.
 
 2. Para extrair tabelas de PDF, some o grupo opcional `tabelas`:
 
@@ -64,7 +64,7 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
 
 3. Onde ninguém está olhando (integração contínua, script), instale com `uv sync --locked`. Com
    `--locked`, o uv falha se o `uv.lock` não corresponde ao `pyproject.toml`. Sem ele, o uv
-   reescreve o lock e segue. É assim que o fluxo
+   reescreve o `uv.lock` e segue. É assim que o fluxo
    [`verificar.yml`](../../../.github/workflows/verificar.yml) instala.
 
 ### Rodar um comando
@@ -77,7 +77,7 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
    uv run python tools/verificar.py
    ```
 
-   Antes de rodar, o `uv run` confere o lock e o ambiente e atualiza o que estiver atrasado. As
+   Antes de rodar, o `uv run` confere o `uv.lock` e o ambiente e atualiza o que estiver atrasado. As
    opções do uv vêm antes do comando: `uv run --locked pytest`.
 
 ### Mudar uma dependência
@@ -95,7 +95,7 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
    uv lock --upgrade-package pacote   # versão mais nova, dentro da faixa aceita
    ```
 
-   O `uv lock --upgrade-package` muda só o lock: rode `uv sync` em seguida.
+   O `uv lock --upgrade-package` muda só o `uv.lock`: rode `uv sync` em seguida.
 
 7. Abra o `pyproject.toml` e acerte os comentários. Cada dependência tem, na linha de cima, um
    comentário que diz para que ela serve. Versão fixa (`==`) e teto (`<`) dizem também o motivo.
@@ -105,11 +105,11 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
 
 ### Conferir e registrar
 
-9. Regrave os dois arquivos de requisitos, para que acompanhem o lock novo. O comando está em
+9. Regrave os dois arquivos de requisitos, para que acompanhem o `uv.lock` novo. O comando está em
    [`contornos.md`](../../../docs/processo/contornos.md), na parte sobre o que não se faz sem o
    uv.
 
-10. Confira o lock, os arquivos gerados, as licenças e os testes:
+10. Confira o `uv.lock`, os arquivos gerados, as licenças e os testes:
 
     ```bash
     uv lock --check
@@ -117,8 +117,8 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
     uv run pytest
     ```
 
-    O `uv lock --check` sai com código 0 quando o lock está em dia. As duas verificações mostram
-    o conserto quando reprovam.
+    O `uv lock --check` sai com código 0 quando o `uv.lock` está em dia. As duas verificações
+    mostram o conserto quando reprovam.
 
 11. Faça um commit com os arquivos que mudaram juntos (`pyproject.toml`, `uv.lock` e os dois
     arquivos de requisitos) e registre no log da sessão: em "O que foi feito", a dependência e o
@@ -131,8 +131,8 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
   Sintoma: o programa reclama de uma opção que não conhece, ou a opção não faz efeito. Escreva
   `uv run --locked pytest`.
 - **`uv pip install` dentro do projeto.** O pacote entra no `.venv`, mas não no `pyproject.toml`
-  nem no lock. Sintoma: `ModuleNotFoundError` depois do próximo `uv sync`, ou na máquina de outra
-  pessoa. Use `uv add`.
+  nem no `uv.lock`. Sintoma: `ModuleNotFoundError` depois do próximo `uv sync`, ou na máquina de
+  outra pessoa. Use `uv add`.
 - **`uvx` para o que precisa do projeto.** O `uvx` roda a ferramenta num ambiente à parte, sem as
   dependências do projeto. Sintoma: `uvx pytest` falha com `ModuleNotFoundError` num pacote que
   está instalado. Use `uv run pytest`.
@@ -145,12 +145,12 @@ travadas, exportar o lock, limpar o cache ou entender uma mensagem de erro.
 - **Grupo opcional que some.** O `uv sync` e o `uv remove` desinstalam os grupos opcionais.
   Sintoma: `ModuleNotFoundError: No module named 'pdfplumber'`. Rode `uv sync --group tabelas`
   de novo. Para ver o que um sync faria, sem fazer: `uv sync --check`.
-- **Linha `revision` do `uv.lock` que muda junto.** Versões diferentes do uv podem gravar o lock
-  com outro número em `revision`. Sintoma: o diff do `uv.lock` traz essa linha trocada, além da
-  mudança que você pediu. Rode `uv lock --check`: se passar, o lock está certo, e a linha fica
-  como o uv gravou. Anote no log a versão do uv (`uv --version`).
-- **`--frozen` no lugar de `--locked`.** O `--frozen` usa o lock como está e não o confere com o
-  `pyproject.toml`: um lock atrasado passa. Para conferir, use `--locked`.
+- **Linha `revision` do `uv.lock` que muda junto.** Versões diferentes do uv podem gravar o
+  `uv.lock` com outro número em `revision`. Sintoma: o diff do `uv.lock` traz essa linha trocada,
+  além da mudança que você pediu. Rode `uv lock --check`: se passar, o `uv.lock` está certo, e a
+  linha fica como o uv gravou. Anote no log a versão do uv (`uv --version`).
+- **`--frozen` no lugar de `--locked`.** O `--frozen` usa o `uv.lock` como está e não o confere
+  com o `pyproject.toml`: um `uv.lock` atrasado passa. Para conferir, use `--locked`.
 
 ## Créditos
 

@@ -28,7 +28,7 @@ O que o conversor faz com cada parte do Markdown:
 
 | Converte | Não converte, e avisa |
 |---|---|
-| títulos (do quarto nível em diante, no mesmo corpo) | HTML (sai como texto literal; só `<br>` vira quebra de linha) |
+| títulos de todos os níveis (do quarto em diante, com o mesmo tamanho de letra) | HTML (sai como texto literal; só `<br>` vira quebra de linha) |
 | parágrafo, negrito, itálico, código em linha, quebra de linha | link relativo ou para âncora (sai o texto, sem o endereço) |
 | link `http`, `https` e `mailto` | imagem remota, ausente ou que não seja PNG nem JPEG |
 | listas com e sem número, também aninhadas | imagem dentro de título ou de célula de tabela |

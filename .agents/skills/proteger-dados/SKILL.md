@@ -136,7 +136,7 @@ dúvida sobre a classe de um dado.
   metade ou com asteriscos ainda é valor. Informe a categoria, o arquivo e a linha, e só.
 - **Chamar de anonimizado o que só ganhou um código.** Código no lugar do nome não é
   anonimização se alguém consegue desfazer a troca: trate o arquivo como dado pessoal. A tabela
-  que liga o código à pessoa fica com a pessoa responsável, fora da conversa e do git.
+  que liga cada código ao nome fica com a pessoa responsável, fora da conversa e do git.
 - **"É público, então posso usar."** Dado pessoal de acesso público continua sendo dado pessoal,
   e a lei põe condições para o novo uso. Pergunte antes de juntar, cruzar ou reaproveitar.
 - **Dado de criança ou de adolescente.** O cuidado é redobrado: com a categoria `menor`, não

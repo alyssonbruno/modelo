@@ -55,7 +55,7 @@ Para os degraus valerem de verdade:
 - Passa a haver dois arquivos gerados para manter. Toda mudança de dependência regrava os
   requisitos, e uma atualização automática do `uv.lock` chega com eles atrasados: a verificação
   acusa, e alguém com o uv roda o comando.
-- A documentação do uv recomenda não manter o arquivo de trava e os arquivos de requisitos
+- A documentação do uv recomenda não manter o `uv.lock` e os arquivos de requisitos
   juntos. Aqui eles ficam juntos de propósito, gerados e conferidos, porque o contorno depende
   deles.
 - As ferramentas de `tools/` não podem usar bibliotecas externas. O leitor de YAML de reserva
@@ -68,7 +68,7 @@ Para os degraus valerem de verdade:
 - [`docs/processo/contornos.md`](../processo/contornos.md): o procedimento de cada degrau.
 - [ADR 0006](0006-ambiente-python-gerenciado-pelo-uv.md) e
   [ADR 0009](0009-guard-rails-em-camadas.md): o caminho padrão e as camadas de proteção.
-- [Documentação do uv, página sobre a exportação do arquivo de trava](https://docs.astral.sh/uv/concepts/projects/export/),
+- [Documentação do uv, página sobre a exportação do `uv.lock`](https://docs.astral.sh/uv/concepts/projects/export/),
   que traz a recomendação citada em "Consequências".
-- A prática de gerar os arquivos de requisitos a partir da trava e de testar a sincronia vem de
+- A prática de gerar os arquivos de requisitos a partir do `uv.lock` e de testar a sincronia vem de
   um projeto anterior do autor do modelo.

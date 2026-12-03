@@ -34,7 +34,7 @@ Nas configurações do repositório, crie uma regra para o ramo principal e ligu
 | 1 | **Exigir PR** para mudar o ramo, sem envio direto | Toda mudança passa pela revisão antes de entrar |
 | 2 | **Bloquear o envio forçado** | O histórico do ramo principal nunca é reescrito |
 | 3 | **Bloquear a remoção do ramo** | Ninguém apaga o ramo por engano |
-| 4 | **Exigir a verificação da integração contínua**: o resultado `Portão`, de [`verificar.yml`](../../.github/workflows/verificar.yml) | O merge só libera com os testes e as verificações aprovados nos três sistemas e sem o uv |
+| 4 | **Exigir a verificação da integração contínua**: o resultado `Portão`, de [`verificar.yml`](../../.github/workflows/verificar.yml) | O servidor só libera o merge depois que os testes e as verificações passam em Linux, macOS e Windows, e também num ambiente sem o uv |
 | 5 | **Permitir só o merge com commit de merge**, desligando os outros métodos | Cada sessão entra como um commit de merge, e um `git revert` a desfaz inteira |
 | 6 | **Não abrir exceção para administradores** | Se a sua credencial contorna a regra, o agente que a usa também contorna |
 

@@ -1,7 +1,7 @@
 # Sessões de trabalho
 
-Todo trabalho neste repositório acontece em **sessões**: um período com começo, objetivo e fim,
-identificado por `AAAA-MM-DD-NN` (a data e o número da sessão no dia).
+Todo trabalho neste repositório acontece em **sessões**. Cada sessão é um período com começo,
+objetivo e fim, identificado por `AAAA-MM-DD-NN` (a data e o número da sessão no dia).
 
 | Documento | Papel | Quando muda |
 |---|---|---|

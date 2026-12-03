@@ -1,6 +1,6 @@
 <!--
 Preencha a partir do log da sessão. Mantenha os títulos e apague os comentários.
-O PR nasce em rascunho e sai do rascunho quando a sessão encerra.
+O PR nasce em rascunho e sai do rascunho quando você encerra a sessão.
 Quem revisa e mescla é a pessoa responsável, com commit de merge.
 -->
 

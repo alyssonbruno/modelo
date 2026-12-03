@@ -29,7 +29,7 @@ continua na linha de baixo, dentro do mesmo parágrafo.
 
 ## Citação
 
-> Uma citação sai recuada e em corpo menor.
+> Uma citação sai recuada e em letra menor.
 > Ela pode ter **destaque** e mais de uma linha.
 
 ## Tabela

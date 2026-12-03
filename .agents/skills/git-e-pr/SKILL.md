@@ -112,7 +112,7 @@ formato das mensagens de commit, que os ganchos conferem, está descrito na
    O `--no-edit` aceita a mensagem que o git gera, sem abrir um editor. Os ganchos aceitam essa
    mensagem como está.
 6. **No conflito, leia os dois lados antes de resolver.** Veja o que cada lado quis fazer e
-   guarde a intenção dos dois. Se as duas não cabem juntas, é uma decisão: pergunte à pessoa
+   guarde as duas intenções. Se elas não cabem juntas, é uma decisão: pergunte à pessoa
    responsável. Quando o `git merge` acusar conflito, siga
    [`references/conflitos.md`](references/conflitos.md), que traz os comandos e os casos do
    índice, do `uv.lock` e do painel. Para desistir e voltar ao estado de antes do merge, use

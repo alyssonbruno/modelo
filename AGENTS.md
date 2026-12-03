@@ -1,8 +1,9 @@
 # AGENTS.md
 
 Instruções para agentes de IA que trabalham neste repositório. Este arquivo é só a porta: diz
-onde ler e o que vale sempre. Cada regra mora por extenso num lugar só (uma ADR, uma skill ou um
-documento), e aqui se aponta. Ler este arquivo não dispensa abrir o que ele aponta antes de agir.
+onde ler e o que vale sempre. Cada regra mora por extenso num lugar só: uma ADR (registro de
+decisão), uma skill (procedimento escrito) ou um documento. Aqui só se aponta. Ler este arquivo
+não dispensa abrir o que ele aponta antes de agir.
 
 O repositório é a única memória entre sessões. O que não foi gravado e enviado não existe para a
 próxima sessão, e o que está registrado aqui vale mais que a memória do agente.
@@ -13,10 +14,10 @@ próxima sessão, e o que está registrado aqui vale mais que a memória do agen
 |---|---|
 | Onde o trabalho está agora e o que está pendente | [`docs/sessoes/ESTADO.md`](docs/sessoes/ESTADO.md) |
 | O que a última sessão fez e por quê | o log mais recente de [`docs/sessoes/`](docs/sessoes/README.md) |
-| Por que algo é como é (só as `Aceita` valem) | [`docs/adr/`](docs/adr/README.md) |
-| O que você pode e o que não pode fazer | [`docs/processo/guard-rails.md`](docs/processo/guard-rails.md) |
+| Por que algo é como é (só valem as ADRs de status `Aceita`) | [`docs/adr/`](docs/adr/README.md) |
+| O que você pode e o que não pode fazer (os guard rails, as proteções do repositório) | [`docs/processo/guard-rails.md`](docs/processo/guard-rails.md) |
 | Como fazer uma tarefa | a skill da tabela abaixo |
-| O que fazer sem o uv ou sem terminal | [`docs/processo/contornos.md`](docs/processo/contornos.md) |
+| O que fazer sem o uv (o gerenciador do ambiente Python) ou sem terminal | [`docs/processo/contornos.md`](docs/processo/contornos.md) |
 | Quem são os autores das ideias usadas aqui | [`CREDITOS.md`](CREDITOS.md) |
 
 ## Skills
@@ -27,7 +28,7 @@ Antes de improvisar um procedimento, abra a skill dele.
 |---|---|
 | Abrir, registrar e encerrar a sessão | [`sessao`](.agents/skills/sessao/SKILL.md) |
 | Registrar, aceitar ou substituir uma decisão | [`adr`](.agents/skills/adr/SKILL.md) |
-| Criar ramo, fazer commit, abrir e atualizar o PR | [`git-e-pr`](.agents/skills/git-e-pr/SKILL.md) |
+| Criar ramo, fazer commit, abrir e atualizar o PR (pull request) | [`git-e-pr`](.agents/skills/git-e-pr/SKILL.md) |
 | Criar ou mudar uma skill | [`criar-skill`](.agents/skills/criar-skill/SKILL.md) |
 | Instalar, rodar e travar dependências do Python | [`uv`](.agents/skills/uv/SKILL.md) |
 | Conferir se um arquivo ou um texto traz dado pessoal, sensível ou sigiloso | [`proteger-dados`](.agents/skills/proteger-dados/SKILL.md) |
@@ -69,10 +70,11 @@ Quem só responde a uma pergunta não abre sessão: lê o que a pergunta pede e 
 O porquê de cada item e as exceções estão em `docs/processo/guard-rails.md`.
 
 - Fazer commit ou enviar para o ramo principal, mesclar PR ou reescrever o histórico.
-- Pular os ganchos ou as verificações, ou editar os guard rails e as próprias permissões sem
-  pedido expresso.
+- Pular os ganchos do git ou as verificações, ou editar os guard rails e as próprias permissões
+  sem pedido expresso.
 - Enviar a um serviço de IA ou gravar no git dado pessoal, sensível ou sigiloso. Ler um arquivo
-  já é enviá-lo: varra antes de abrir (skill `proteger-dados`) e recuse se houver achado.
+  já é enviá-lo: varra antes de abrir (skill `proteger-dados`). Com achado, indício ou arquivo
+  não lido, não abra: avise a pessoa responsável.
 - Ler, exibir ou gravar segredos.
 - Fazer, sem confirmação, o que é irreversível ou tem efeito fora do repositório: apagar,
   publicar, enviar, gastar.

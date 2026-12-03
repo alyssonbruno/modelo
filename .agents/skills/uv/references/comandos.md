@@ -4,7 +4,7 @@ Este arquivo completa o [`SKILL.md`](../SKILL.md) da skill `uv`. O dia a dia est
 que se usa de vez em quando, nesta ordem: instalar e atualizar o uv, iniciar um projeto novo,
 versão do Python, grupos de dependências, scripts com as dependências no próprio arquivo,
 ferramentas avulsas, atualizar as versões travadas, as opções `--locked`, `--frozen` e
-`--no-sync`, exportar o lock, cache e mensagens de erro.
+`--no-sync`, exportar o `uv.lock`, cache e mensagens de erro.
 
 O uv muda rápido. Na dúvida, veja a versão e peça a ajuda do próprio comando, que mostra o que a
 sua versão aceita:
@@ -210,14 +210,14 @@ uv tool upgrade --all
 
 ## Atualizar as versões travadas
 
-Versão nova de um pacote não desatualiza o lock: o `uv lock --check` continua passando. O lock só
-muda quando você pede.
+Versão nova de um pacote não desatualiza o `uv.lock`: o `uv lock --check` continua passando. O
+`uv.lock` só muda quando você pede.
 
 ```bash
 uv tree --outdated --depth 1       # mostra quem tem versão mais nova
 uv lock --upgrade-package pacote   # sobe um pacote
 uv lock --upgrade                  # sobe todos
-uv sync                            # leva o ambiente ao lock novo
+uv sync                            # leva o ambiente ao uv.lock novo
 ```
 
 A atualização respeita a faixa do `pyproject.toml`: um pacote fixo com `==` não sobe. Para subir
@@ -226,20 +226,20 @@ commit quando der, e rode os testes a cada um.
 
 ## As opções `--locked`, `--frozen` e `--no-sync`
 
-Valem para `uv sync`, `uv run` e os outros comandos que leem o lock. O `uv sync` não tem
+Valem para `uv sync`, `uv run` e os outros comandos que leem o `uv.lock`. O `uv sync` não tem
 `--no-sync`.
 
 | Opção | O que o uv faz | Quando usar |
 |---|---|---|
 | nenhuma | trava de novo, se preciso, e sincroniza o ambiente | no dia a dia |
-| `--locked` | falha se o lock precisa mudar | integração contínua e scripts |
-| `--frozen` | usa o lock como está, sem conferir com o `pyproject.toml` | instalar sem tocar no lock |
-| `--no-sync` | não mexe no ambiente nem no lock | rodar sem instalar nada |
+| `--locked` | falha se o `uv.lock` precisa mudar | integração contínua e scripts |
+| `--frozen` | usa o `uv.lock` como está, sem conferir com o `pyproject.toml` | instalar sem tocar no `uv.lock` |
+| `--no-sync` | não mexe no ambiente nem no `uv.lock` | rodar sem instalar nada |
 
-Para conferir sem mudar nada: `uv lock --check` diz se o lock está em dia, e `uv sync --check`
+Para conferir sem mudar nada: `uv lock --check` diz se o `uv.lock` está em dia, e `uv sync --check`
 diz o que um sync instalaria e desinstalaria.
 
-## Exportar o lock
+## Exportar o `uv.lock`
 
 O `uv export` escreve o conteúdo do `uv.lock` em outro formato, para ferramentas que não o leem.
 Sem `--output-file`, ele imprime na tela:
@@ -287,7 +287,7 @@ crases que o uv põe em volta dos nomes.
 | Trecho da mensagem | O que aconteceu | O que fazer |
 |---|---|---|
 | `Required uv version ... does not match the running version` | o uv é mais antigo que `required-version` | atualize o uv |
-| `The lockfile at uv.lock needs to be updated` | o `pyproject.toml` mudou e o lock ficou para trás | `uv lock`, leia o diff e faça o commit dos dois |
+| `The lockfile at uv.lock needs to be updated` | o `pyproject.toml` mudou e o `uv.lock` ficou para trás | `uv lock`, leia o diff e faça o commit dos dois |
 | `No solution found when resolving dependencies` | nenhuma versão atende a todas as faixas pedidas | leia a explicação que vem logo abaixo e afrouxe uma faixa |
 | `Group ... is not defined in the project's dependency-groups table` | o grupo pedido não existe | veja os nomes em `[dependency-groups]` |
 | `is incompatible with the project requires-python value` | a versão do Python pedida está fora da faixa do projeto | escolha uma versão dentro de `requires-python` |

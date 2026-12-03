@@ -146,8 +146,8 @@ ciclo. As regras e o porquê delas estão na
   Nesse caso, diga em "Não verificado" que não rodaram.
 - **Painel que não bate com o repositório.** Sintoma: o painel diz que falta algo que já existe.
   Corrija o painel e registre o achado em "Problemas e lições".
-- **Reescrever o log de uma sessão já mesclada.** O log é diário. O erro achado depois se
-  registra no log da sessão que o achou.
+- **Reescrever o log de uma sessão já mesclada.** O log guarda o que aconteceu na sessão e não se
+  reescreve depois do merge. O erro achado depois se registra no log da sessão que o achou.
 
 ## Créditos
 

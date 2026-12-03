@@ -79,8 +79,8 @@ não têm autor externo.
   `pesquisar-com-fontes`).
 - **Nota fiel de uso de IA.** A nota diz o que a ferramenta fez e o que a pessoa conferiu (skill
   [`escrever-claro`](.agents/skills/escrever-claro/SKILL.md)).
-- **Arquivos de requisitos gerados da trava, com conferência.** É o que sustenta o trabalho sem o
-  uv ([ADR 0012](docs/adr/0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md)).
+- **Arquivos de requisitos gerados do `uv.lock`, com conferência.** É o que sustenta o trabalho
+  sem o uv ([ADR 0012](docs/adr/0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md)).
 
 As oito etapas, as perguntas de conferência de uma fonte e os modelos de nota de uso de IA vêm
 do material de um curso do autor, de 2026. As oito etapas estão no "Guia de projetos com
@@ -153,9 +153,9 @@ de memória e não conferidas numa fonte nesta sessão: o algoritmo de Luhn, que
 cartão; a regra dos dígitos verificadores do CPF; e o formato do código da classificação de
 doenças (CID).
 
-Ficaram sem licença conferida na fonte, e por isso fora da tabela: o interpretador do Python e
-os repositórios e as ações que a configuração dos ganchos e o fluxo de integração contínua
-citam, além dos listados acima.
+Três itens ficaram fora da tabela, porque a licença deles não foi conferida na fonte: o
+interpretador do Python; o repositório de ganchos do ruff, que a configuração dos ganchos cita; e
+a ação que o fluxo de integração contínua usa para baixar o repositório.
 
 ## Como este modelo foi feito
 

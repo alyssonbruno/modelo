@@ -11,7 +11,7 @@
 
 O agente começa cada sessão sem lembrar da anterior, e a conversa não fica no repositório. O
 histórico inteiro do git é longo demais para reler a cada sessão, e o último commit conta pouco.
-Nos projetos anteriores do autor do modelo, o diário por sessão com um painel funcionou, e três
+Nos projetos anteriores do autor do modelo, o log por sessão com um painel funcionou, e três
 falhas apareceram. O painel acumulou um parágrafo por sessão e virou histórico. As pendências,
 guardadas em dois lugares, se duplicaram. E o pedido da pessoa ficava só resumido.
 

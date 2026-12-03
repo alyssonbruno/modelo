@@ -67,8 +67,8 @@ Mudar dependências. O `pyproject.toml`, o `uv.lock` e os dois arquivos de requi
 juntos, e quem os mantém iguais é o uv. Sem ele, não edite nenhum dos quatro: registre a mudança
 em "Pendências", para uma sessão que tenha o uv.
 
-Se o `pip` funciona, o próprio uv costuma instalar sem permissão de administrador, com
-`python -m pip install uv` dentro do ambiente virtual. Isso devolve você ao degrau 1.
+Se o `pip` funciona, em geral você consegue instalar o próprio uv sem permissão de administrador:
+rode `python -m pip install uv` dentro do ambiente virtual. Isso devolve você ao degrau 1.
 
 Quem tem o uv regrava os arquivos de requisitos depois de mudar uma dependência:
 

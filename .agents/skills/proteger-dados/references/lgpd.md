@@ -183,9 +183,9 @@ as entidades privadas sem fins lucrativos de que trata o art. 2º.
 
 ## O que este resumo não traz
 
-- **Outros sigilos.** O sigilo de contrato, o profissional e o imposto por decisão não foram
-  conferidos para este resumo. O procedimento do agente é o mesmo: a marca de sigilo ou o aviso
-  da pessoa responsável bastam para não abrir.
+- **Outros sigilos.** O sigilo de contrato, o sigilo profissional e o sigilo imposto por decisão
+  não foram conferidos para este resumo. O procedimento do agente é o mesmo: a marca de sigilo ou
+  o aviso da pessoa responsável bastam para não abrir.
 - **O resto das duas leis.** Ficaram de fora, entre outros, os direitos do titular, o tratamento
   pelo poder público e as sanções. Leia a lei antes de escrever sobre eles.
 - **As normas da autoridade nacional.** Vários dispositivos da Lei nº 13.709, de 2018, remetem a

@@ -5,8 +5,9 @@ você num projeto de código ou de texto: instruções curtas, procedimentos esc
 registradas, logs de sessão, testes e guard rails (as proteções contra acidente).
 
 Ele serve a quem vai começar um repositório novo e a quem estuda como organizar esse trabalho.
-Nada aqui depende de uma ferramenta de IA específica. As instruções e as skills seguem formatos
-abertos, e um script cria a ponte para a ferramenta que você usa.
+Nada aqui depende de uma ferramenta de IA específica. As instruções e as skills (procedimentos
+escritos, um por pasta) seguem formatos abertos, e um script cria a ponte para a ferramenta que
+você usa.
 
 ## O que ele resolve
 
@@ -18,8 +19,9 @@ modelo responde com quatro peças:
 - **Procedimentos escritos.** Cada skill ensina uma tarefa passo a passo.
 - **Memória no repositório.** Cada decisão estrutural vira uma ADR (registro de decisão). Cada
   sessão deixa um log e atualiza o painel de estado.
-- **Proteções em camadas.** Os ganchos do git, as verificações, os testes e a regra do ramo
-  principal param o erro antes que ele chegue ao ramo principal.
+- **Proteções em camadas.** Os ganchos do git (programas que o git roda antes de cada commit e
+  de cada envio), as verificações, os testes e a regra do ramo principal param o erro antes que
+  ele chegue ao ramo principal.
 
 ## O que vem dentro
 
@@ -32,13 +34,17 @@ docs/processo/               guard rails, proteção do ramo principal, contorno
 tools/                       ferramentas de sessão, de ADR, de índice, de verificação e de proteção
 tools/excecoes/              exceções das verificações, cada uma com o motivo
 tests/                       testes das ferramentas e da própria estrutura
-.github/                     integração contínua, modelo de PR e atualização de dependências
+.github/                     integração contínua, modelo de pull request (PR) e atualização de
+                             dependências
 .pre-commit-config.yaml      ganchos do git
 pyproject.toml e uv.lock     dependências e os valores que as ferramentas leem
 requirements*.txt            as mesmas versões, para quem não tem o uv
 CREDITOS.md                  autores das ideias e dos programas usados
 LICENSE e LICENSE-TEXTOS.md  licença do código e licença dos textos
 ```
+
+A integração contínua repete os testes e as verificações numa máquina limpa do serviço de
+hospedagem, a cada PR.
 
 As skills cobrem o processo de trabalho, o ambiente Python, a leitura e a geração de PDF, a
 proteção de dados pessoais, sensíveis e sigilosos, a pesquisa e a escrita. A tabela completa
@@ -75,8 +81,8 @@ Todo trabalho acontece em sessões, cada uma com começo, objetivo e fim:
 1. **Ler.** O agente lê o [painel de estado](docs/sessoes/ESTADO.md), o último log e o
    [índice das ADRs](docs/adr/README.md).
 2. **Abrir.** `uv run python tools/sessao.py abrir <tema>` cria o ramo e o log da sessão.
-3. **Trabalhar.** A cada entrega pequena: commit, log atualizado, ramo enviado e PR (pull request)
-   em rascunho. O que cabe a você decidir chega como pergunta, com opções.
+3. **Trabalhar.** A cada entrega pequena: commit, log atualizado, ramo enviado e PR em rascunho.
+   O que cabe a você decidir chega como pergunta, com opções.
 4. **Encerrar.** `uv run python tools/sessao.py encerrar` confere o log, o painel, os testes e as
    verificações, e lista o que falta.
 5. **Mesclar.** Você revisa o PR e mescla. O agente nunca mescla.
@@ -104,6 +110,6 @@ muda.
 ## Como este modelo foi feito
 
 Os arquivos foram escritos por agentes de IA, em sessões de trabalho como as descritas acima. O
-autor fez os pedidos, definiu as condições, respondeu às decisões e revisa cada sessão antes de
-mesclar. Ele responde pelo resultado. O que cada sessão conferiu e o que deixou sem conferir
-está no log dela, em [`docs/sessoes/`](docs/sessoes/README.md).
+autor fez os pedidos, definiu as condições, decidiu o que os agentes perguntaram e revisa cada
+sessão antes de mesclar. Ele responde pelo resultado. O que cada sessão conferiu e o que deixou
+sem conferir está no log dela, em [`docs/sessoes/`](docs/sessoes/README.md).

@@ -65,7 +65,7 @@ def ler_requisitos(texto: str) -> dict[str, set[str]]:
 def esperados(raiz: Path = RAIZ) -> dict[str, dict[str, set[str]]]:
     """O que cada arquivo deve trazer, segundo o uv.lock.
 
-    `requirements-dev.txt` leva todos os pacotes do lock. `requirements.txt` leva
+    `requirements-dev.txt` leva todos os pacotes do uv.lock. `requirements.txt` leva
     as dependências de uso do projeto e tudo de que elas dependem.
     """
     arquivo = raiz / ARQUIVO_LOCK
