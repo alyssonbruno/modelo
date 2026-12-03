@@ -41,7 +41,8 @@ LICENSE e LICENSE-TEXTOS.md  licença do código e licença dos textos
 ```
 
 As skills cobrem o processo de trabalho, o ambiente Python, a leitura e a geração de PDF, a
-pesquisa e a escrita. A tabela completa está no [`AGENTS.md`](AGENTS.md).
+proteção de dados pessoais, sensíveis e sigilosos, a pesquisa e a escrita. A tabela completa
+está no [`AGENTS.md`](AGENTS.md).
 
 ## Requisitos
 

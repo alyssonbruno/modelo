@@ -30,6 +30,7 @@ python tools/sessao.py situacao
 python tools/adr.py nova "Título da decisão"
 python tools/indices.py
 python tools/verificar.py
+python tools/dados_sensiveis.py <arquivo>
 python tools/sessao.py encerrar --rapido
 ```
 
@@ -84,9 +85,12 @@ hospedagem. Nada é executado no seu lado, então:
 
 - **Quem confere é a integração contínua.** Ela roda os testes e as verificações a cada envio.
   Leia o resultado e corrija o que ela reprovar.
-- **Os guard rails automáticos não existem aqui.** Não há ganchos nem guarda de comandos. Valem a
-  regra escrita de [`guard-rails.md`](guard-rails.md), a regra do servidor e a revisão da pessoa
-  responsável.
+- **Os guard rails automáticos não existem aqui.** Não há ganchos, guarda de comandos nem
+  varredor de dados. Valem a regra escrita de [`guard-rails.md`](guard-rails.md), a regra do
+  servidor e a revisão da pessoa responsável.
+- **Arquivo que veio de fora não se abre sem conferência.** Sem o varredor, peça à pessoa
+  responsável que confira antes se ele traz dado pessoal, sensível ou sigiloso (skill
+  [`proteger-dados`](../../.agents/skills/proteger-dados/SKILL.md)).
 - **Quem só conversa entrega o arquivo inteiro.** Se você não grava arquivos, escreva cada um
   completo, com o caminho, para a pessoa gravar, e diga isso no log.
 

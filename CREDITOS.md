@@ -47,6 +47,8 @@ do tipo "compartilha igual", entrou só como ideia.
 | Referencial de gestão de risco de IA | NIST; autora no registro da publicação: Elham Tabassi | 2023 | [Artificial Intelligence Risk Management Framework (AI RMF 1.0)](https://doi.org/10.6028/NIST.AI.100-1), NIST AI 100-1 | Sem direito autoral nos EUA; no exterior, o NIST concede o direito de republicar e de adaptar, com a citação | A supervisão humana como parte da gestão do risco (ADR 0009) |
 | Perfil de IA generativa do mesmo referencial | NIST; autores no registro: Chloe Autio, Reva Schwartz, Jesse Dunietz, Shomik Jain, Martin Stanley, Elham Tabassi, Patrick Hall e Kamie Roberts | 2024 | [Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile](https://doi.org/10.6028/NIST.AI.600-1), NIST AI 600-1 | A mesma do item anterior | Os riscos próprios da IA generativa, entre eles a injeção de prompt (ADR 0009) |
 | Técnicas de linguagem simples | República Federativa do Brasil | 2025 | [Lei nº 15.263, de 14 de novembro de 2025](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15263.htm), que institui a Política Nacional de Linguagem Simples | Texto de lei, sem proteção autoral (Lei nº 9.610/1998, art. 8º, IV) | As técnicas da skill [`escrever-claro`](.agents/skills/escrever-claro/SKILL.md). A lei obriga a administração pública; o modelo as adota por escolha |
+| Definições de dado pessoal, de dado pessoal sensível e de anonimização, e as regras de tratamento | República Federativa do Brasil | 2018 | [Lei nº 13.709, de 14 de agosto de 2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709compilado.htm) (Lei Geral de Proteção de Dados Pessoais), texto compilado, conferido em 16 de outubro de 2026 | Texto de lei, sem proteção autoral | O resumo [`references/lgpd.md`](.agents/skills/proteger-dados/references/lgpd.md) da skill `proteger-dados` e a [ADR 0013](docs/adr/0013-barrar-dado-protegido-antes-do-servico-de-ia-e-do-git.md) |
+| Informação sigilosa e informação pessoal no setor público | República Federativa do Brasil | 2011 | [Lei nº 12.527, de 18 de novembro de 2011](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12527.htm) (Lei de Acesso à Informação), conferida em 14 de outubro de 2026 | Texto de lei, sem proteção autoral | A parte de sigilo do mesmo resumo |
 | Declaração de uso de IA num trabalho, com a pessoa respondendo pelo conteúdo | International Committee of Medical Journal Editors (ICMJE) | 2026 | [Recommendations for the Conduct, Reporting, Editing, and Publication of Scholarly Work in Medical Journals](https://www.icmje.org/recommendations/) | Direitos reservados | Só a ideia: a nota de uso de IA da skill `escrever-claro` |
 | Arquivo de estilo de edição comum a vários editores | EditorConfig Team | 2019 | [EditorConfig Specification](https://spec.editorconfig.org/) | BSD-2-Clause | O arquivo `.editorconfig`, escrito para este modelo |
 
@@ -67,9 +69,22 @@ não têm autor externo.
   ([`tools/excecoes/`](tools/excecoes/README.md)).
 - **Oito etapas de planejamento.** Da necessidade ao encerramento, com um ponto de controle em
   cada etapa (skill [`planejar-projeto`](.agents/skills/planejar-projeto/SKILL.md)).
+- **O pedido literal no log, e "verificado" separado de "não verificado".** O log guarda as
+  palavras de quem pediu e diz o que ficou sem conferência (skill `sessao`).
+- **Revisão por quem não escreveu.** Os achados saem em três níveis, cada apontamento recebido é
+  conferido antes de mudar o texto, e a correção de um ponto vale para os casos iguais (skill
+  [`revisar`](.agents/skills/revisar/SKILL.md)).
+- **Material de terceiros fora do git.** O repositório guarda uma nota em paráfrase, com a
+  identificação do arquivo, e a fonte se relê antes de cada citação (skill
+  `pesquisar-com-fontes`).
+- **Nota fiel de uso de IA.** A nota diz o que a ferramenta fez e o que a pessoa conferiu (skill
+  [`escrever-claro`](.agents/skills/escrever-claro/SKILL.md)).
+- **Arquivos de requisitos gerados da trava, com conferência.** É o que sustenta o trabalho sem o
+  uv ([ADR 0012](docs/adr/0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md)).
 
-As oito etapas vêm do "Guia de projetos com inteligência artificial" (2026), material de um
-curso do autor. O guia apresenta o processo como síntese própria e indica duas fontes para os
+As oito etapas, as perguntas de conferência de uma fonte e os modelos de nota de uso de IA vêm
+do material de um curso do autor, de 2026. As oito etapas estão no "Guia de projetos com
+inteligência artificial". O guia apresenta o processo como síntese própria e indica duas fontes para os
 princípios em que ele se apoia: a supervisão por uma pessoa, a transparência e a
 responsabilidade de quem usa a IA.
 
@@ -90,13 +105,14 @@ arquivo de licença.
 | Programa ou pacote | Função aqui | Licença | Endereço |
 |---|---|---|---|
 | git | Controle de versão: ramos, commits e ganchos | GPL, versão 2 (ver a ressalva 4) | [kernel.org/pub/software/scm/git](https://www.kernel.org/pub/software/scm/git/) |
-| uv | Ambiente Python: versão do Python, dependências, trava e execução | MIT OR Apache-2.0 | [pypi.org/project/uv](https://pypi.org/project/uv/) |
+| uv | Ambiente Python: versão do Python, dependências, trava e execução. A skill [`uv`](.agents/skills/uv/SKILL.md) foi escrita com base na [documentação do uv](https://docs.astral.sh/uv/), com palavras próprias | MIT OR Apache-2.0 | [pypi.org/project/uv](https://pypi.org/project/uv/) |
 | pytest | Testes | MIT | [pypi.org/project/pytest](https://pypi.org/project/pytest/) |
 | ruff | Lint e formatação do código Python | MIT | [pypi.org/project/ruff](https://pypi.org/project/ruff/) |
 | pre-commit, de Anthony Sottile e Ken Struys | Gerenciador dos ganchos do git | MIT | [pypi.org/project/pre-commit](https://pypi.org/project/pre-commit/) |
 | pre-commit-hooks | Ganchos básicos: espaços, fim de arquivo, sintaxe de YAML, de TOML e de JSON, conflito de merge, arquivo grande e chave privada | MIT | [pypi.org/project/pre-commit-hooks](https://pypi.org/project/pre-commit-hooks/) |
 | pypdf | Ler PDF: texto por página, metadados e páginas | BSD-3-Clause | [pypi.org/project/pypdf](https://pypi.org/project/pypdf/) |
 | pdfplumber (grupo opcional) | Ler tabelas de PDF | MIT | [pypi.org/project/pdfplumber](https://pypi.org/project/pdfplumber/) |
+| pypdfium2 (vem com o pdfplumber) | Ver uma página de PDF como imagem, na skill `ler-pdf` | BSD-3-Clause, Apache-2.0 e as licenças das bibliotecas que ele embute (ver a ressalva 3) | [pypi.org/project/pypdfium2](https://pypi.org/project/pypdfium2/) |
 | reportlab | Gerar PDF | BSD-3-Clause | [pypi.org/project/reportlab](https://pypi.org/project/reportlab/) |
 | Bitstream Vera, fontes que acompanham o reportlab | Fonte embutida nos PDF gerados | Bitstream Vera Fonts Copyright, permissiva | [pypi.org/project/reportlab](https://pypi.org/project/reportlab/) |
 | markdown-it-py | Ler o Markdown em tokens, para gerar PDF | MIT | [pypi.org/project/markdown-it-py](https://pypi.org/project/markdown-it-py/) |
@@ -131,6 +147,11 @@ e o tratamento destas ressalvas.
    licença GPL com exceção de runtime.
 4. **O git tem licença GPL.** A licença foi lida no arquivo de copyright do pacote instalado na
    máquina da sessão. O modelo chama o git como programa separado e não traz código dele.
+
+O varredor de dados protegidos (`tools/dados_sensiveis.py`) usa três técnicas conhecidas, escritas
+de memória e não conferidas numa fonte nesta sessão: o algoritmo de Luhn, que valida números de
+cartão; a regra dos dígitos verificadores do CPF; e o formato do código da classificação de
+doenças (CID).
 
 Ficaram sem licença conferida na fonte, e por isso fora da tabela: o interpretador do Python e
 os repositórios e as ações que a configuração dos ganchos e o fluxo de integração contínua

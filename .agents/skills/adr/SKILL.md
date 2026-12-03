@@ -80,7 +80,9 @@ substituição por inteiro, a ADR aceita que não se edita) estão na
    ```
 
    O comando troca só a linha de status da antiga e recusa se a nova não a cita. Não mexa no
-   resto do arquivo da antiga.
+   resto do arquivo da antiga. Se a antiga já tinha revogado outras, o comando aponta essas
+   também para a nova: quem revoga precisa estar `Aceita`, e a cadeia não fica presa numa ADR
+   que deixou de valer.
 6. Atualize quem cita a decisão antiga. Procure as citações:
 
    ```bash

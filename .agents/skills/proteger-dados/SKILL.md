@@ -66,7 +66,7 @@ dúvida sobre a classe de um dado.
    | Limpo | A saída diz "Nada encontrado", e o código de saída é 0. Nenhum formato ou termo conhecido apareceu | Leia o arquivo. Se aparecer dado de uma pessoa durante a leitura, vá ao passo 6 |
    | Indício | Pode ser dado protegido: um telefone, uma data de nascimento, um termo de saúde, menção a criança, uma marca de sigilo | Não abra. Mostre as linhas da saída à pessoa responsável e pergunte |
    | Achado | Formato reconhecido: uma credencial, um e-mail, um CPF, um cartão de pagamento, ou termo sensível no mesmo arquivo de um identificador | Recuse (passo 3) |
-   | Não lido | O varredor não conseguiu ler o arquivo, e a linha diz o motivo: imagem, outro binário, PDF digitalizado, PDF sem o pypdf instalado | Não abra. O que não foi verificado não se envia sem a pessoa conferir |
+   | Não lido | O varredor não leu o arquivo, ou leu só uma parte, e a linha diz o motivo: imagem, outro binário, PDF sem o pypdf instalado, página digitalizada, imagem dentro de um documento | Não abra. O que não foi verificado não se envia sem a pessoa conferir |
 
    Com achado, indício ou arquivo não lido, o código de saída é 1. Erro de uso dá 2. Depois que
    a pessoa responsável conferiu os indícios e liberou o arquivo, a opção `--so-achados` mantém
