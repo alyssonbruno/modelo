@@ -108,8 +108,8 @@ conferidas de novo na fonte para este arquivo. O guia da SciELO foi lido em 3 de
 
 O repositório usa estes programas e não traz o código de nenhum deles. As licenças das
 bibliotecas e do uv foram conferidas no índice de pacotes e, em parte dos projetos, também no
-arquivo de licença. Os autores são os que o índice de pacotes informa. O link de cada nome leva
-à página do pacote.
+arquivo de licença. Os autores são os que o índice de pacotes informa, salvo onde a linha diz
+outra origem. O link de cada nome leva à página do pacote ou do projeto.
 
 | Programa ou pacote | Autores | Função aqui | Licença |
 |---|---|---|---|
@@ -154,7 +154,7 @@ o tratamento destas ressalvas, que a pessoa responsável aceitou.
    pacote, na máquina da sessão. O fluxo de integração contínua roda os comandos no bash. O
    modelo chama os dois como programas separados e não traz código deles.
 
-Um quinto caso saiu do modelo. O gerenciador de ganchos usado no começo da sessão instalava um
+O sexto caso da ADR 0007 saiu do modelo. O gerenciador de ganchos usado no começo da sessão instalava um
 pacote que trazia dentro uma biblioteca sob LGPL. A pessoa responsável decidiu trocá-lo por
 ganchos próprios, e os nove pacotes que vinham com ele saíram do `uv.lock`. A lista das
 conferências básicas da verificação `formato` segue a de um conjunto de ganchos de terceiros
