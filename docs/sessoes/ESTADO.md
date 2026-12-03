@@ -1,6 +1,6 @@
 # Estado do projeto
 
-**Última atualização:** 2026-12-02, na sessão [2026-12-02-01 (fundação do modelo)](2026-12-02-01-fundacao-do-modelo.md)
+**Última atualização:** 2026-12-03, na sessão [2026-12-02-01 (fundação do modelo)](2026-12-02-01-fundacao-do-modelo.md)
 
 Este painel é o retrato de agora. O que cada sessão fez está nos [logs](README.md).
 
@@ -8,27 +8,40 @@ Este painel é o retrato de agora. O que cada sessão fez está nos [logs](READM
 
 O repositório é um modelo para trabalhar com agentes de IA: instruções num `AGENTS.md` enxuto,
 skills, registros de decisão (ADRs), logs de sessão, testes da própria estrutura e guard rails.
-A primeira sessão criou tudo isso. Ela ainda está aberta, e o conjunto está em montagem.
+A primeira sessão criou tudo isso e passou por uma revisão independente em oito dimensões. O
+conjunto está pronto para o primeiro merge.
 
 ## O que funciona
 
-- O núcleo das ferramentas: a biblioteca comum, o executor de verificações, a geração dos
-  índices, as ferramentas de sessão e de ADR e as pontes.
+- As ferramentas de processo: abrir e encerrar a sessão, criar, aceitar e revogar ADRs, gerar
+  os índices e criar as pontes para outras ferramentas. Todas rodam só com a biblioteca padrão
+  do Python.
+- Dezessete verificações do repositório, entre elas `formato` (as conferências básicas de
+  arquivo) e `historico` (o dado protegido que um commit do ramo gravou, mesmo já apagado).
+- Os ganchos do git próprios, instalados por `tools/ganchos.py instalar`, sem rede e sem pacote.
+- A guarda de comandos, para ligar ao gancho de pré-execução da ferramenta do agente.
+- O varredor de dados protegidos, que vê credencial com e sem aspas, CPF, cartão e e-mail, e
+  diz o que não leu. O que ele não vê está no texto de abertura de `tools/dados_sensiveis.py`.
+- As doze skills, com os scripts de PDF.
 - Os contornos para trabalhar sem o uv e sem terminal
   ([`docs/processo/contornos.md`](../processo/contornos.md)).
-- Os testes rodam e passam no Linux.
+- A integração contínua em Linux, macOS e Windows, mais um trabalho sem o uv.
 
 ## O que está quebrado ou não foi testado
 
-- A integração contínua está vermelha enquanto faltam partes do modelo.
-- Nada rodou ainda em Windows nem em macOS fora da integração contínua.
+- As ferramentas e os testes não rodaram em Windows nem em macOS fora da integração contínua.
+  Os ganchos próprios e a ponte copiada foram exercitados de ponta a ponta só no Linux.
+- A regra de proteção do ramo principal no servidor ainda não foi ligada.
+- O varredor não vê nome próprio, imagem nem contexto, e erra para os dois lados.
 
 ## Pendências
 
-- [ ] (agente) Concluir a montagem, revisar o conjunto e encerrar a sessão.
-- [ ] (responsável) (perguntar) Aceitar ou recusar as ADRs que nasceram como `Proposta`.
+- [ ] (responsável) Ligar a proteção do ramo principal no servidor, como diz
+  [`proteger-o-ramo-principal.md`](../processo/proteger-o-ramo-principal.md), e anotar a data
+  no log da sessão seguinte.
+- [ ] (responsável) Revisar e mesclar o PR da sessão 2026-12-02-01.
 
 ## Decisões
 
-As decisões estão no [índice das ADRs](../adr/README.md). Só as de status `Aceita` valem.
-Esperam aceite da pessoa responsável: as ADRs 0005, 0007, 0009 e 0012.
+As decisões estão no [índice das ADRs](../adr/README.md). Só as de status `Aceita` valem. Hoje
+as treze estão aceitas.
