@@ -1205,9 +1205,9 @@ def saida_segura() -> None:
     """Ajusta a saída para os acentos não saírem trocados nem derrubarem o script.
 
     Fora do terminal (num cano, num arquivo, na integração contínua), a saída e
-    os erros vão em UTF-8: em alguns sistemas o padrão seria a página de código
-    antiga. No terminal fica a codificação dele, e o caractere que ele não sabe
-    mostrar vira "?".
+    os erros vão em UTF-8 e com fim de linha LF: em alguns sistemas o padrão
+    seria a página de código antiga e o fim de linha CRLF. No terminal fica a
+    codificação dele, e o caractere que ele não sabe mostrar vira "?".
     """
     for fluxo in (sys.stdout, sys.stderr):
         if not hasattr(fluxo, "reconfigure"):
@@ -1216,7 +1216,7 @@ def saida_segura() -> None:
             if fluxo.isatty():
                 fluxo.reconfigure(errors="replace")
             else:
-                fluxo.reconfigure(encoding="utf-8", errors="replace")
+                fluxo.reconfigure(encoding="utf-8", errors="replace", newline="\n")
 
 
 def _mostrar(caminho: Path, raiz: Path) -> str:

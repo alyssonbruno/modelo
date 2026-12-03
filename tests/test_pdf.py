@@ -7,6 +7,7 @@ Nada é gravado no repositório, e nenhum teste usa a rede.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -694,6 +695,32 @@ def test_opcoes_citadas_na_skill_existem_no_script(skill, script, modulo, capsys
     citadas -= {"--group"}  # opção do uv, e não do script
     assert citadas, "a skill cita as opções do script"
     assert all(opcao in ajuda for opcao in citadas), sorted(citadas)
+
+
+def test_saida_e_erros_vao_em_utf8_fora_do_terminal(gerado, tmp_path):
+    # Simula o sistema em que a saída para um cano usaria a página de código antiga.
+    ambiente = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    entrada = escrever(tmp_path, "seta.md", "# Avaliação\n\nUma seta → fora da fonte.\n")
+
+    leitura = subprocess.run(
+        [sys.executable, str(SKILL_LER / "scripts/ler_pdf.py"), str(gerado.saida)],
+        capture_output=True,
+        env=ambiente,
+        check=True,
+    )
+    geracao = subprocess.run(
+        [sys.executable, str(SKILL_GERAR / "scripts/gerar_pdf.py"), str(entrada)],
+        capture_output=True,
+        env=ambiente,
+        cwd=tmp_path,
+        check=True,
+    )
+
+    assert "Relatório de avaliação" in leitura.stdout.decode("utf-8")
+    assert b"\r" not in leitura.stdout, "fim de linha LF em qualquer sistema"
+    assert "título: Avaliação" in geracao.stdout.decode("utf-8")
+    assert "gerado: saida/seta.pdf (" in geracao.stdout.decode("utf-8")
+    assert "→ (U+2192)" in geracao.stderr.decode("utf-8")
 
 
 def test_o_comando_de_ver_a_pagina_funciona(gerado, tmp_path):
