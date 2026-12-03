@@ -1,0 +1,18 @@
+# Exceções da verificação `termos` (tools/verificacoes/termos.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: `arquivo:termo`.
+#   - arquivo: o caminho a partir da raiz do repositório, com "/".
+#   - termo: o termo de tools/termos-vetados.txt, como está escrito lá.
+# A exceção vale para o arquivo inteiro: o conteúdo e o caminho dele.
+#
+#   CREDITOS.md:Empresa Fictícia | o crédito ao autor da ideia exige citar o nome
+#
+# Serve para: o arquivo que precisa citar o nome por obrigação, como um crédito ou uma licença.
+#
+# Não serve para: liberar o termo no repositório todo, nem para calar a regra por comodidade. Se
+# o termo deixou de ser vetado, apague a linha dele em tools/termos-vetados.txt.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

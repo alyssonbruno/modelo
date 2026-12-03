@@ -1,0 +1,17 @@
+# Exceções da verificação `instrucoes` (tools/verificacoes/instrucoes.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: o caminho citado entre crases no AGENTS.md, igual ao que está escrito lá. A mensagem do
+# achado traz a chave pronta para copiar.
+#
+#   docs/projeto/ficha.md | a ficha só é criada no primeiro uso da skill de planejamento
+#
+# Serve para: o caminho que as instruções citam e que ainda não existe por um bom motivo (nasce
+# no primeiro uso), e o trecho entre crases que parece caminho e não é.
+#
+# Não serve para: o caminho de um arquivo que mudou de nome ou foi apagado (corrija a menção), o
+# tamanho do AGENTS.md, a skill sem link, nem para calar a regra por comodidade.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

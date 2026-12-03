@@ -1,0 +1,19 @@
+# Exceções da verificação `formato` (tools/verificacoes/formato.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: o caminho do arquivo, a partir da raiz do repositório, com "/", igual ao que o achado
+# mostra. A exceção dispensa todas as regras da verificação para aquele arquivo: espaço no fim
+# da linha, quebra de linha no fim, marca de conflito, sintaxe e tamanho.
+#
+#   docs/exemplos/resposta-do-servico.json | cópia fiel da resposta, que vem sem a quebra final
+#
+# Serve para: o arquivo que tem de ficar como está, porque é cópia fiel de outra fonte, é gerado
+# por um programa que não se configura ou é maior que o teto por um motivo que a pessoa
+# responsável aceitou.
+#
+# Não serve para: fugir do conserto. Espaço no fim da linha e falta de quebra final se consertam
+# no arquivo, e o arquivo grande que cabe fora do repositório fica fora dele.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

@@ -1,0 +1,21 @@
+# Exceções da verificação `links` (tools/verificacoes/links.py).
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: `arquivo:alvo`.
+#   - arquivo: o caminho do Markdown que tem o link, a partir da raiz do repositório, com "/".
+#   - alvo: o que está entre os parênteses do link, igual ao que está no arquivo.
+# A mensagem do achado traz a chave pronta para copiar. A verificação `skills` lê este mesmo
+# arquivo para os links dos SKILL.md.
+#
+#   docs/modelos/relatorio.md:../adr/README.md | modelo: o link vale na pasta para onde é copiado
+#
+# Serve para: o modelo cujo link só vale no lugar para onde o arquivo é copiado, o link para
+# um arquivo que só nasce no primeiro uso, e o link de um registro que não se edita (ADR aceita
+# ou revogada, log encerrado) para um arquivo que saiu por decisão registrada em ADR.
+#
+# Não serve para: o link quebrado, num arquivo que se pode editar, por arquivo que mudou de nome
+# ou foi apagado (corrija o link), nem para calar a regra por comodidade.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md).

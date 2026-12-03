@@ -1,0 +1,25 @@
+# Exceções da verificação `privacidade` (tools/verificacoes/privacidade.py).
+# O varredor tools/dados_sensiveis.py segue as mesmas exceções nos arquivos do repositório.
+#
+# Formato: uma exceção por linha, `chave | motivo`. O motivo é obrigatório.
+#
+# Chave: um de dois formatos.
+#   - `arquivo:trecho`, para o e-mail, o CPF ou o número de cartão que pode ficar.
+#       arquivo: o caminho a partir da raiz do repositório, com "/".
+#       trecho: o endereço ou o número, igual ao que está no arquivo. A verificação e o
+#       varredor não mostram o trecho: quem escreve a linha é quem conhece o dado.
+#   - `arquivo`, para o arquivo que o varredor não leu (imagem, outro binário, documento com
+#     imagem dentro) e que a pessoa responsável conferiu à mão.
+#
+#   docs/contato.md:<endereço como está no arquivo> | canal público de atendimento
+#   docs/figuras/fluxo.png | diagrama sem dado de pessoa, conferido pela pessoa responsável
+#
+# Serve para: o falso positivo (um texto que parece e-mail, CPF ou cartão e não é), o endereço
+# público que a pessoa responsável decidiu manter e o arquivo não lido que ela conferiu.
+#
+# Não serve para: pôr dado pessoal de verdade no repositório, nem para calar a regra por
+# comodidade. Trocar o dado por um exemplo fictício vem sempre antes de pedir a exceção.
+#
+# Quem escreve: a pessoa responsável. O agente propõe a linha na conversa, com o motivo, e só a
+# grava depois do sim (tools/excecoes/README.md). O agente não abre o arquivo para copiar o
+# trecho: ler já é enviar o dado ao serviço de IA.

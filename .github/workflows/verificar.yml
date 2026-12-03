@@ -1,0 +1,172 @@
+# Integração contínua: repete, numa máquina limpa, o ruff, os testes e as
+# verificações que rodam no clone de quem trabalha.
+#
+# Por que existe: gancho local só vale onde foi instalado. Este fluxo roda em todo
+# PR e em todo envio para o ramo principal, e é o resultado dele que a regra do
+# servidor exige antes do merge (docs/processo/proteger-o-ramo-principal.md).
+#
+# O que ele faz:
+#   verificar  instala o ambiente pelo uv.lock e roda o ruff, os testes e as
+#              verificações, em três sistemas. No PR, compara com o ramo de destino.
+#   sem-uv     prova que o repositório funciona sem o uv: primeiro só com o Python
+#              (os ganchos do git inclusive), depois com venv e pip
+#              (docs/processo/contornos.md).
+#   portao     resume os outros dois num resultado só, para a regra do servidor.
+#
+# O que ele não faz: não grava no repositório, não publica, não usa segredo e não
+# mescla. A permissão é só de leitura. Verde aqui diz que as réguas objetivas
+# passaram. Quem julga o trabalho e mescla é a pessoa responsável
+# (docs/processo/guard-rails.md).
+#
+# As conferências são as mesmas dos ganchos (tools/ganchos.py): o ruff, as
+# verificações e a mensagem de cada commit (verificação `commits`, no PR). As
+# conferências básicas de formato (espaço no fim da linha, fim de arquivo, sintaxe
+# de YAML, de TOML e de JSON, marca de conflito de merge e arquivo grande) são a
+# verificação `formato`, que roda com as outras.
+#
+# Cada ação de terceiros é fixada pelo hash do commit, com a versão no comentário.
+
+name: Verificar
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um envio novo no mesmo ramo cancela a execução anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Único lugar da versão do uv usada aqui. Ela tem de atender ao `required-version`
+  # do pyproject.toml (tests/test_ci.py confere).
+  UV_VERSAO: "0.13.12"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verificar:
+    name: Verificar (${{ matrix.sistema }})
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    strategy:
+      # Uma falha num sistema não cancela os outros: uma execução mostra tudo.
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+          # Histórico inteiro: as verificações com --base comparam com o ramo de destino.
+          fetch-depth: 0
+
+      - name: Instalar o uv
+        run: pipx install "uv==${UV_VERSAO}"
+
+      - name: Instalar as dependências pelo uv.lock
+        run: uv sync --locked --all-groups
+
+      # Daqui em diante, cada passo roda mesmo que o anterior tenha falhado.
+      - name: Conferir o código (ruff check)
+        if: ${{ !cancelled() }}
+        run: uv run ruff check .
+
+      - name: Conferir a formatação (ruff format)
+        if: ${{ !cancelled() }}
+        run: uv run ruff format --check .
+
+      - name: Rodar os testes
+        if: ${{ !cancelled() }}
+        run: uv run pytest
+
+      - name: Rodar as verificações, comparando com o ramo de destino
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          # O nome do ramo vem de fora. Ele entra por variável de ambiente, nunca
+          # escrito dentro do comando.
+          BASE: ${{ github.base_ref }}
+        run: uv run python tools/verificar.py --base "origin/${BASE}"
+
+      - name: Rodar as verificações
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        run: uv run python tools/verificar.py
+
+  sem-uv:
+    name: Sem o uv (Python e pip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Primeiro, só com o Python do executor, antes de instalar qualquer coisa.
+      - name: Conferir os índices só com o Python
+        run: python3 tools/indices.py --conferir
+
+      - name: Rodar as verificações de processo só com o Python
+        if: ${{ !cancelled() }}
+        run: python3 tools/verificar.py --so adrs,sessoes,indices,skills,links,estrutura,instrucoes,formato
+
+      # Os ganchos do git não precisam de rede, do uv nem de pacote instalado.
+      - name: Instalar os ganchos do git só com o Python
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/ganchos.py instalar
+          python3 tools/ganchos.py instalar --conferir
+
+      # Depois, com venv e pip, a partir do arquivo de requisitos gerado do uv.lock.
+      - name: Criar o ambiente com venv e pip
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-dev.txt
+
+      - name: Conferir o código (ruff check)
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m ruff check .
+
+      - name: Conferir a formatação (ruff format)
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m ruff format --check .
+
+      - name: Rodar os testes
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m pytest
+
+      - name: Rodar as verificações
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python tools/verificar.py
+
+  portao:
+    name: Portão
+    # Um resultado só para a regra do servidor exigir. O servidor conta trabalho
+    # pulado como aprovado. Este trabalho roda sempre e reprova se algum dos outros
+    # não terminou em sucesso.
+    if: ${{ always() }}
+    needs: [verificar, sem-uv]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir o resultado dos outros trabalhos
+        env:
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultado dos trabalhos: ${RESULTADOS}"
+          for resultado in ${RESULTADOS}; do
+            if [ "${resultado}" != "success" ]; then
+              echo "Um trabalho terminou em '${resultado}'. Veja o registro dele."
+              exit 1
+            fi
+          done
