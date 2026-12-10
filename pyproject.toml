@@ -12,7 +12,7 @@ dependencies = [
     # Lê o Markdown em tokens para a geração de PDF (skill gerar-pdf).
     "markdown-it-py>=3,<5",
     # Lê PDF: texto por página, metadados e páginas (skill ler-pdf).
-    "pypdf>=6,<8",
+    "pypdf>=7.3.0,<8",
     # Lê o cabeçalho YAML das skills nas verificações.
     "pyyaml>=6,<7",
     # Gera PDF sem programa externo (skill gerar-pdf).

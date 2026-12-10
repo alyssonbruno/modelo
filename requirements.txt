@@ -8,7 +8,7 @@ mdurl==0.1.2
     # via markdown-it-py
 pillow==13.0.0
     # via reportlab
-pypdf==7.2.0
+pypdf==7.3.0
     # via modelo
 pyyaml==6.0.4
     # via modelo
