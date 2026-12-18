@@ -1,7 +1,7 @@
 # Sessão 2026-12-17-01: Revisão do modelo: verificações opcionais e simplificação
 
 - **Data:** 2026-12-17
-- **Situação:** aberta
+- **Situação:** encerrada
 - **Ramo:** `sessao/2026-12-17-01-revisao-do-modelo`
 - **Commit base:** `6859c609bf87`
 - **Log anterior:** [2026-12-03-01 (ajustes-da-integracao)](2026-12-03-01-ajustes-da-integracao.md)
