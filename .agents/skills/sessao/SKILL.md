@@ -49,7 +49,9 @@ ciclo. As regras e o porquê delas estão na
    [índice das sessões](../../../docs/sessoes/README.md) e o
    [índice das ADRs](../../../docs/adr/README.md), em que só as de status `Aceita` valem.
 3. Faça à pessoa responsável as perguntas que o log anterior e o painel marcaram "(perguntar)".
-   Faça isso antes de trabalhar: a resposta pode mudar o que você faria.
+   Faça isso antes de trabalhar: a resposta pode mudar o que você faria. Na primeira sessão de
+   um repositório criado a partir do modelo, pergunte também quais verificações ligar
+   ([`adotar-o-modelo.md`](../../../docs/processo/adotar-o-modelo.md#ligar-as-verificações)).
 4. Abra a sessão. O tema usa minúsculas, números e hífens:
 
    ```bash

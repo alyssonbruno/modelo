@@ -66,10 +66,11 @@ Rode da raiz do repositório:
 uv sync                             # cria o ambiente em .venv, com as versões do uv.lock
 uv run python tools/ganchos.py instalar   # liga os ganchos do git nesta cópia
 uv run pytest                       # roda os testes
-uv run python tools/verificar.py    # roda as verificações do repositório
+uv run python tools/verificar.py    # roda as verificações ligadas (vêm desligadas)
 ```
 
-Os dois últimos comandos devem terminar sem reprovação. Se a sua ferramenta de IA não lê o
+Os dois últimos comandos devem terminar sem reprovação. As verificações vêm desligadas: quais
+ligar se decide na primeira sessão, como diz o guia de adoção. Se a sua ferramenta de IA não lê o
 `AGENTS.md` ou a pasta `.agents/skills/`, crie as pontes com `tools/pontes.py`, como mostra o
 [guia de adoção](docs/processo/adotar-o-modelo.md).
 

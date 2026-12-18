@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
     opcoes = analisador.parse_args(argv)
 
     try:
-        fora = [] if opcoes.todas else desligadas(raiz)
+        fora = desligadas(raiz)
     except ErroDeUso as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 2
@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None, raiz: Path = RAIZ) -> int:
     except ErroDeUso as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 2
-    fora_do_pedido = [nome for nome in fora if not so or nome in so]
+    fora_do_pedido = [] if opcoes.todas else [nome for nome in fora if not so or nome in so]
     print(relatorio(resultados, puladas, fora_do_pedido))
     todos = [a for _, _, achados in resultados for a in achados]
     quebrou = any("a verificação quebrou" in a.mensagem for a in todos)
