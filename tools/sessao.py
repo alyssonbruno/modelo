@@ -74,6 +74,7 @@ from tools.comum import (
     gravar_texto,
     hoje,
     ler_texto,
+    linhas_com_marcador,
     lista_de_textos,
     logs_de_sessao,
     ramo_atual,
@@ -105,15 +106,6 @@ PROGRAMAS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 # --------------------------------------------------------------------------
 # Regras do log e do painel (as mesmas na verificação `sessoes`)
 # --------------------------------------------------------------------------
-
-
-def linhas_com_marcador(texto: str) -> list[tuple[int, str]]:
-    """Linhas (número e conteúdo) que ainda têm o marcador de campo por preencher."""
-    return [
-        (numero, linha.strip())
-        for numero, linha in enumerate(texto.split("\n"), start=1)
-        if MARCADOR in linha
-    ]
 
 
 def em_andamento(texto: str) -> str | None:

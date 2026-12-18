@@ -218,6 +218,20 @@ saida_segura()
 # --------------------------------------------------------------------------
 
 
+def linhas_com_marcador(texto: str) -> list[tuple[int, str]]:
+    """Linhas (número e conteúdo) que ainda têm o marcador de campo por preencher."""
+    return [
+        (numero, linha.strip())
+        for numero, linha in enumerate(texto.split("\n"), start=1)
+        if MARCADOR in linha
+    ]
+
+
+def nome_de_pacote(nome: str) -> str:
+    """Nome de pacote Python na forma canônica: minúsculo, com "-" entre as partes."""
+    return re.sub(r"[-_.]+", "-", nome).strip().lower()
+
+
 def configuracao(raiz: Path = RAIZ) -> dict[str, object]:
     """Devolve os valores de [tool.modelo] do pyproject.toml sobre os padrões."""
     valores = dict(PADROES)

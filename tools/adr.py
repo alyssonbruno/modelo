@@ -59,6 +59,7 @@ from tools.comum import (
     gravar_texto,
     hoje,
     ler_texto,
+    linhas_com_marcador,
     sessao_aberta,
     slug,
     trocar_campo,
@@ -69,15 +70,6 @@ NUMERO_DO_MODELO = "NNNN"
 TITULO_DO_MODELO = "Título da decisão"
 SESSAO_POR_PREENCHER = f"{MARCADOR}: link do log da sessão -->"
 RE_NUMERO_NO_NOME = re.compile(r"^(\d{4})-")
-
-
-def linhas_com_marcador(texto: str) -> list[tuple[int, str]]:
-    """Linhas (número e conteúdo) que ainda têm o marcador de campo por preencher."""
-    return [
-        (numero, linha.strip())
-        for numero, linha in enumerate(texto.split("\n"), start=1)
-        if MARCADOR in linha
-    ]
 
 
 def _ler(arquivo: Path, nome: str) -> str:

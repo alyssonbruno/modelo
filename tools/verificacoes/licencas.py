@@ -39,7 +39,7 @@ import sys
 from collections.abc import Iterable
 from importlib import metadata
 
-from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
+from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto, nome_de_pacote
 
 NOME = "licencas"
 DESCRICAO = "nenhuma distribuição instalada declara licença GPL, AGPL ou LGPL"
@@ -69,11 +69,6 @@ _RE_OU_POSTERIOR = re.compile(
 )
 # Classificadores que não dizem qual é a licença.
 _CLASSIFICADORES_VAGOS = frozenset({"OSI Approved", "DFSG approved"})
-
-
-def normalizar(nome: str) -> str:
-    """Nome de distribuição na forma canônica: minúsculo, com "-" entre as partes."""
-    return re.sub(r"[-_.]+", "-", nome).strip().lower()
 
 
 def da_familia(texto: str) -> bool:
@@ -194,13 +189,13 @@ def avaliar(distribuicoes: Iterable, excecoes: dict[str, str] | None = None) -> 
     Recebe as distribuições por parâmetro para os testes entregarem uma lista
     de mentira, sem depender do que está instalado.
     """
-    aceitas = {normalizar(nome) for nome in excecoes or {}}
+    aceitas = {nome_de_pacote(nome) for nome in excecoes or {}}
     vistas: set[str] = set()
     julgadas: dict[str, tuple[str, str, str]] = {}
     for distribuicao in distribuicoes:
         metadados = distribuicao.metadata
         nome = (metadados.get("Name") or "").strip() if metadados is not None else ""
-        chave = normalizar(nome)
+        chave = nome_de_pacote(nome)
         # Instalada em dois lugares, vale a primeira: é a que o Python importa.
         if not chave or chave in vistas or chave in aceitas:
             continue
