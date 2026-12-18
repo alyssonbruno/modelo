@@ -5,21 +5,30 @@
 - **Ramo:** `sessao/2026-12-17-01-revisao-do-modelo`
 - **Commit base:** `6859c609bf87`
 - **Log anterior:** [2026-12-03-01 (ajustes-da-integracao)](2026-12-03-01-ajustes-da-integracao.md)
-- **Participantes:** <!-- preencher: quem pediu (a pessoa responsável) e o agente de IA usado, com a versão -->
+- **Participantes:** a pessoa responsável e um agente de IA de programação (Claude Opus 5.5, no Claude Code)
 
 Os commits desta sessão levam o rodapé `Sessao: 2026-12-17-01`.
 
 ## Pedidos
 
-<!-- preencher: cada pedido da pessoa responsável, na ordem em que chegou e com as palavras dela, em citação (>). Corte trechos longos com […] e troque segredos e dados pessoais por [omitido: motivo]. Pedidos que chegam no meio da sessão entram aqui, no fim da lista. -->
+1. > Revise este modelo: (a) deixe as verificações do repositório desativdas por default, oriente
+   > a sessão inaugural a perguntar quais e como ligar; (b) verifique um erro que era apontado
+   > pelas sessões que usam este modelo, sobre aceitar qualquer hash fixo do actions/checkout;
+   > (c) procurar formas de simplificar o modelo, sem perder os requisitos.
 
 ## Objetivo
 
-<!-- preencher: o que esta sessão se propôs a fazer, em uma ou duas frases. -->
+Deixar as verificações do repositório desligadas por padrão, com a sessão inaugural perguntando
+quais ligar; consertar o teste que só aceitava um hash do `actions/checkout`; e simplificar o
+modelo sem perder o que as ADRs aceitas exigem.
 
 ## Contexto herdado
 
-<!-- preencher: o que o log anterior e o ESTADO.md deixaram pendente e o que foi encontrado antes de agir. -->
+O painel deixou duas pendências da pessoa responsável: ligar a proteção do ramo principal no
+servidor e mesclar o PR da fundação (já mesclado, PR #1). Depois do merge, a atualização automática
+trocou o `actions/checkout` da v6.1.0 para a v7.0.1 (PR #2, já mesclado). Ao abrir, `uv run pytest`
+no ramo principal reprovava em `tests/test_ci.py::test_o_repositorio_e_baixado_sem_guardar_a_credencial`:
+o teste exigia o hash antigo da ação. As verificações passavam (14 passaram, 3 puladas sem `--base`).
 
 ## O que foi feito
 

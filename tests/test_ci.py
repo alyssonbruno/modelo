@@ -108,8 +108,11 @@ def test_o_repositorio_e_baixado_sem_guardar_a_credencial(fluxo: dict) -> None:
         p for _, p in _todos_os_passos(fluxo) if p.get("uses", "").startswith("actions/checkout@")
     ]
     assert len(baixar) == 2
+    # Qualquer hash serve (a atualização automática troca o hash a cada versão nova). O
+    # que importa é ser um hash, conferido em test_toda_acao_e_fixada_por_hash..., e o
+    # mesmo nos dois trabalhos.
+    assert len({passo["uses"] for passo in baixar}) == 1, "os dois trabalhos usam o mesmo hash"
     for passo in baixar:
-        assert passo["uses"] == "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
         assert passo["with"]["persist-credentials"] is False
         assert passo["with"]["fetch-depth"] == 0, "as verificações com --base pedem o histórico"
 
