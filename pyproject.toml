@@ -38,6 +38,11 @@ required-version = ">=0.11"
 # Valores que as ferramentas de tools/ e as verificações leem. As ADRs dizem o
 # mecanismo e apontam para cá; mudar um valor destes não pede ADR nova.
 [tool.modelo]
+# Verificações do repositório que rodam (tools/verificar.py, os ganchos do git, o `encerrar` da
+# sessão e a integração contínua). O modelo vem com a lista vazia: a sessão inaugural pergunta à
+# pessoa responsável quais ligar (docs/processo/adotar-o-modelo.md). Veja todas com
+# `uv run python tools/verificar.py --lista`. Sem esta chave, todas rodam.
+verificacoes_ligadas = []
 # Ramos que só mudam por pull request mesclado pela pessoa responsável.
 ramos_protegidos = ["main"]
 # Prefixo do ramo que `tools/sessao.py abrir` cria.

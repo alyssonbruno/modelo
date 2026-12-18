@@ -22,7 +22,7 @@ ganchos. Quem os chama é o git, e cada um só lê e responde pelo código de sa
     pre-commit        recusa o commit em ramo protegido; roda o `ruff check .` e o
                       `ruff format --check .` se o ruff estiver instalado no Python
                       que roda o gancho (sem consertar nada sozinho); roda as
-                      verificações (tools/verificar.py).
+                      verificações ligadas (tools/verificar.py).
     commit-msg        confere a primeira linha, o rodapé de sessão e as marcas que
                       desligam a integração contínua.
     pre-push          recusa o envio (ou a remoção) de um ramo protegido, e o envio
