@@ -44,8 +44,18 @@ ciclo. As regras e o porquê delas estão na
    você, não é retomada: leia o que o passo 2 manda e continue do passo 5.
 
    Se não existir e o pedido for mudar o trabalho de um PR ainda sem merge, siga o passo 17.
-2. Parta do ramo principal atualizado (skill [`git-e-pr`](../git-e-pr/SKILL.md), passo 1) e leia,
-   nesta ordem: o [`ESTADO.md`](../../../docs/sessoes/ESTADO.md), o log mais recente do
+2. Parta do ramo principal atualizado:
+
+   ```bash
+   git switch main
+   git pull --ff-only origin main
+   git fetch origin
+   ```
+
+   O `fetch` traz os ramos das outras sessões, que o `abrir` olha ao escolher o número. Se o
+   `pull` recusar, o ramo principal local tem commits que o remoto não tem: pare e avise a pessoa
+   responsável. Se o ambiente já pôs você num ramo próprio, fique nele e traga o ramo principal
+   (skill [`git-e-pr`](../git-e-pr/SKILL.md), passo 5). Depois leia, nesta ordem: o [`ESTADO.md`](../../../docs/sessoes/ESTADO.md), o log mais recente do
    [índice das sessões](../../../docs/sessoes/README.md) e o
    [índice das ADRs](../../../docs/adr/README.md), em que só as de status `Aceita` valem.
 3. Faça à pessoa responsável as perguntas que o log anterior e o painel marcaram "(perguntar)".

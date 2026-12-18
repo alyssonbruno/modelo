@@ -46,27 +46,21 @@ Tudo o que veio do modelo fica, inclusive os registros dele:
 
 ```bash
 uv sync
-uv run python tools/ganchos.py instalar
 uv run pytest
-uv run python tools/verificar.py
 ```
 
-Os dois primeiros comandos criam o ambiente e ligam os ganchos do git. Os testes devem terminar
-sem reprovação: é o sinal de que a cópia chegou inteira. As verificações vêm desligadas, e o
-último comando só diz isso. Quais ligar, você decide na primeira sessão (passo 5). Sem o uv ou sem terminal, siga
-[`contornos.md`](contornos.md).
+O primeiro comando cria o ambiente. Os testes devem terminar sem reprovação: é o sinal de que a
+cópia chegou inteira. Os ganchos do git se instalam na abertura da sessão (passo 4). As
+verificações vêm desligadas: quais ligar, você decide na primeira sessão (passo 5). Sem o uv ou
+sem terminal, siga [`contornos.md`](contornos.md).
 
 ## 3. Proteja o ramo principal
 
 Configure a regra no servidor, como diz
 [`proteger-o-ramo-principal.md`](proteger-o-ramo-principal.md). Ela é a proteção que vale mesmo
 quando as outras falham. Daqui em diante, nada entra direto no ramo principal, e quem mescla é
-você.
-
-O envio do commit inicial, no passo 1, já dispara a integração contínua no ramo principal.
-Espere ela terminar antes de exigir o resultado `Portão`. Se ele ainda não aparecer na lista do
-seu serviço, ligue os outros itens agora e volte ao item 4 da tabela depois de abrir o PR da
-primeira sessão.
+você. O envio do passo 1 já disparou a integração contínua, que o servidor precisa ter visto
+rodar antes de exigir o resultado dela.
 
 ## 4. Abra a primeira sessão e crie as pontes
 

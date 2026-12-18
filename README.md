@@ -25,24 +25,14 @@ modelo responde com quatro peças:
 
 ## O que vem dentro
 
-```text
-AGENTS.md                    instruções para o agente: a porta de entrada
-.agents/skills/              skills: um procedimento por pasta
-docs/adr/                    ADRs: as decisões estruturais, com índice
-docs/sessoes/                logs de sessão, painel de estado (ESTADO.md) e índice
-docs/processo/               guard rails, proteção do ramo principal, contornos e adoção
-tools/                       ferramentas de sessão, de ADR, de índice, de verificação e de proteção
-tools/excecoes/              exceções das verificações, cada uma com o motivo
-tests/                       testes das ferramentas e da própria estrutura
-.github/                     integração contínua, modelo de pull request (PR) e atualização de
-                             dependências
-pyproject.toml e uv.lock     dependências e os valores que as ferramentas leem
-requirements*.txt            as mesmas versões, para quem não tem o uv
-CREDITOS.md                  autores das ideias e dos programas usados
-LICENSE e LICENSE-TEXTOS.md  licença do código e licença dos textos
-```
+As instruções do agente ([`AGENTS.md`](AGENTS.md)), as skills (`.agents/skills/`), as ADRs
+(`docs/adr/`), os logs de sessão e o painel de estado (`docs/sessoes/`), os documentos de
+processo (`docs/processo/`), as ferramentas e as verificações (`tools/`), os testes (`tests/`),
+a integração contínua (`.github/`), as dependências (`pyproject.toml`, `uv.lock` e os
+`requirements*.txt`, para quem não tem o uv), os créditos e as licenças. O mapa completo das
+pastas está no fim do [`AGENTS.md`](AGENTS.md).
 
-A integração contínua repete os testes e as verificações numa máquina limpa do serviço de
+A integração contínua repete os testes e as verificações ligadas numa máquina limpa do serviço de
 hospedagem, a cada PR.
 
 As skills cobrem o processo de trabalho, o ambiente Python, a leitura e a geração de PDF, a
@@ -76,16 +66,11 @@ ligar se decide na primeira sessão, como diz o guia de adoção. Se a sua ferra
 
 ## Como é uma sessão
 
-Todo trabalho acontece em sessões, cada uma com começo, objetivo e fim:
-
-1. **Ler.** O agente lê o [painel de estado](docs/sessoes/ESTADO.md), o último log e o
-   [índice das ADRs](docs/adr/README.md).
-2. **Abrir.** `uv run python tools/sessao.py abrir <tema>` cria o ramo e o log da sessão.
-3. **Trabalhar.** A cada entrega pequena: commit, log atualizado, ramo enviado e PR em rascunho.
-   O que cabe a você decidir chega como pergunta, com opções.
-4. **Encerrar.** `uv run python tools/sessao.py encerrar` confere o log, o painel, os testes e as
-   verificações, e lista o que falta.
-5. **Mesclar.** Você revisa o PR e mescla. O agente nunca mescla.
+Todo trabalho acontece em sessões, cada uma com começo, objetivo e fim. O agente lê o
+[painel de estado](docs/sessoes/ESTADO.md), abre a sessão (`tools/sessao.py abrir`), que cria o
+ramo e o log, entrega aos poucos, com commit e log a cada entrega, e encerra com
+`tools/sessao.py encerrar`, que confere o que falta. O que cabe a você decidir chega como
+pergunta, com opções. Você revisa o PR e mescla: o agente nunca mescla.
 
 O passo a passo está na skill [`sessao`](.agents/skills/sessao/SKILL.md). As regras estão na
 [ADR 0002](docs/adr/0002-trabalhar-em-sessoes-com-log-e-painel-de-estado.md) e na
