@@ -20,5 +20,6 @@ A tabela abaixo é gerada. Não a edite: rode `uv run python tools/indices.py`.
 |--------|------|----------|
 | [2026-12-02-01](2026-12-02-01-fundacao-do-modelo.md) | Fundação do modelo | encerrada |
 | [2026-12-03-01](2026-12-03-01-ajustes-da-integracao.md) | Ajustes da integração contínua | encerrada |
+| [2026-12-17-01](2026-12-17-01-revisao-do-modelo.md) | Revisão do modelo: verificações opcionais e simplificação | aberta |
 
 <!-- indice:fim -->
