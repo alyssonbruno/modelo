@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import RAIZ, escrever, git
+from tests.conftest import RAIZ, escrever, git, so_se_ligada
 from tools import indices, verificar
 from tools.comum import (
     ARQUIVO_ESTADO,
@@ -249,6 +249,7 @@ def test_adrs_reprova_aceita_com_campo_por_preencher(repo: Path) -> None:
 
 
 def test_adrs_do_repositorio_passam() -> None:
+    so_se_ligada("adrs")
     assert reprovados(adrs.verificar(Contexto(raiz=RAIZ))) == []
 
 
@@ -384,6 +385,7 @@ def test_sessoes_reprova_painel_ausente_sem_a_linha_ou_grande_demais(repo: Path)
 
 
 def test_sessoes_do_repositorio_passam() -> None:
+    so_se_ligada("sessoes")
     if not (RAIZ / ARQUIVO_ESTADO).is_file():
         pytest.skip(f"{ARQUIVO_ESTADO} ainda não existe")
     assert reprovados(sessoes.verificar(Contexto(raiz=RAIZ))) == []
@@ -427,6 +429,7 @@ def test_indices_reprova_indice_sem_marcadores(com_indices: Path) -> None:
 
 
 def test_indices_do_repositorio_passam() -> None:
+    so_se_ligada("indices")
     assert verificacao_indices.verificar(Contexto(raiz=RAIZ)) == []
 
 

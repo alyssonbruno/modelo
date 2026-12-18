@@ -16,7 +16,7 @@ from types import ModuleType
 
 import pytest
 
-from tests.conftest import RAIZ, escrever
+from tests.conftest import RAIZ, escrever, so_se_ligada
 from tools import verificar as executor
 from tools.comum import (
     ARQUIVO_ESTADO,
@@ -850,6 +850,7 @@ def test_o_repositorio_passa(modulo: ModuleType) -> None:
     Só pula enquanto falta um arquivo prometido que nunca teve commit (o
     repositório ainda está sendo montado). Arquivo que já existiu e sumiu reprova.
     """
+    so_se_ligada(modulo.NOME)
     em_montagem = [
         caminho
         for caminho, _, _ in estrutura.ARQUIVOS

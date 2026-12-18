@@ -56,6 +56,15 @@ comandos_de_mesclar = ["gh pr merge", "glab mr merge", "glab mr accept"]
 """
 
 
+def so_se_ligada(nome: str) -> None:
+    """Pula o teste que roda a verificação `nome` no repositório de verdade, se ela está
+    desligada em `verificacoes_ligadas`: a escolha da pessoa responsável vale também aqui."""
+    from tools import verificar
+
+    if nome in verificar.desligadas(RAIZ):
+        pytest.skip(f"a verificação `{nome}` está desligada em `verificacoes_ligadas`")
+
+
 def git(raiz: Path, *args: str) -> str:
     """Roda o git numa pasta de teste e devolve a saída. Falha se o git falhar."""
     resultado = subprocess.run(

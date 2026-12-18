@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from conftest import RAIZ, escrever, git
+from conftest import RAIZ, escrever, git, so_se_ligada
 
 from tools import verificar
 from tools.comum import REPROVOU, Contexto, ErroDeUso, eh_repositorio_git
@@ -214,6 +214,7 @@ def test_base_que_comeca_por_hifen_nao_vira_opcao_do_git(repo: Path) -> None:
 
 def test_no_repositorio_de_verdade_as_excecoes_sao_validas() -> None:
     """Só leitura: com a base no próprio HEAD não há commits, e sobram só as chaves."""
+    so_se_ligada("commits")
     if not eh_repositorio_git(RAIZ):
         pytest.skip("esta cópia do modelo não é um repositório git")
     assert commits.verificar(Contexto(raiz=RAIZ, base="HEAD")) == []

@@ -22,7 +22,9 @@
 # verificações e a mensagem de cada commit (verificação `commits`, no PR). As
 # conferências básicas de formato (espaço no fim da linha, fim de arquivo, sintaxe
 # de YAML, de TOML e de JSON, marca de conflito de merge e arquivo grande) são a
-# verificação `formato`, que roda com as outras.
+# verificação `formato`, que roda com as outras. Só rodam as verificações ligadas em
+# `verificacoes_ligadas`, no pyproject.toml; no trabalho sem o uv, as ligadas entre as
+# que o `--so` cita.
 #
 # Cada ação de terceiros é fixada pelo hash do commit, com a versão no comentário.
 

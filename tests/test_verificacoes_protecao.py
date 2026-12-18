@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.conftest import RAIZ, escrever, git
+from tests.conftest import RAIZ, escrever, git, so_se_ligada
 from tools import dados_sensiveis, verificar
 from tools.comum import AVISO, PASTA_EXCECOES, REPROVOU, Achado, Contexto
 from tools.verificacoes import excecoes, licencas, privacidade, segredos, termos
@@ -101,6 +101,7 @@ def test_modulo_segue_o_contrato_e_tem_arquivo_de_excecoes(modulo):
 
 @pytest.mark.parametrize("modulo", MODULOS, ids=lambda m: m.NOME)
 def test_repositorio_de_verdade_passa(modulo):
+    so_se_ligada(modulo.NOME)
     reprovacoes = [a for a in achados_de(modulo, RAIZ) if a.nivel == REPROVOU]
     assert reprovacoes == []
 
