@@ -307,6 +307,18 @@ def test_main_diz_quais_estao_desligadas_e_como_ligar(
     assert "desligada" not in fora and "reprovou  com_base" in fora
 
 
+def test_o_readme_das_excecoes_diz_a_chave_de_cada_verificacao_que_as_le() -> None:
+    """Os arquivos de exceção só existem quando há exceção: a chave mora no README."""
+    texto = (RAIZ / "tools" / "excecoes" / "README.md").read_text(encoding="utf-8")
+    for modulo in verificar.modulos():
+        codigo = Path(modulo.__file__).read_text(encoding="utf-8")
+        if modulo.NOME == "excecoes" or not re.search(r"excecoes\(|PASTA_EXCECOES", codigo):
+            continue
+        secao = re.search(rf"^### .*`{modulo.NOME}`.*?(?=^### |\Z)", texto, re.M | re.S)
+        assert secao, f"falta a seção `{modulo.NOME}` em tools/excecoes/README.md"
+        assert "**Chave:**" in secao.group(0) and "**Não serve para:**" in secao.group(0)
+
+
 def test_o_pyproject_do_repositorio_so_liga_verificacoes_que_existem() -> None:
     verificar.ligadas(RAIZ)  # levanta ErroDeUso se citar uma que não existe
 

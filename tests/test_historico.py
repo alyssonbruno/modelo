@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import RAIZ, escrever, git
+from tests.conftest import escrever, git
 from tests.test_verificacoes_protecao import (
     CABECALHO_DE_CHAVE,
     CPF,
@@ -69,16 +69,10 @@ def reprovados(raiz: Path, base: str = "main") -> list[Achado]:
 # --------------------------------------------------------------------------
 
 
-def test_segue_o_contrato_e_tem_arquivo_de_excecoes() -> None:
+def test_segue_o_contrato() -> None:
     assert historico.NOME == "historico" and historico.PRECISA_DE_BASE is True
     assert historico.DESCRICAO and "\n" not in historico.DESCRICAO
     assert "historico" in [modulo.NOME for modulo in verificar.modulos()]
-    cabecalho = (RAIZ / EXCECOES).read_text(encoding="utf-8")
-    assert cabecalho.startswith("#") and "Chave:" in cabecalho and "Não serve para" in cabecalho
-    for linha in cabecalho.splitlines():
-        if linha.strip() and not linha.startswith("#"):
-            chave, _, motivo = linha.partition("|")
-            assert chave.strip() and motivo.strip(), f"exceção sem motivo: {linha}"
 
 
 def test_so_roda_com_base_e_diz_quando_a_base_nao_existe(ramo: Path) -> None:

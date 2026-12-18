@@ -13,6 +13,7 @@ isso: eles testam a ferramenta, e não a configuração de cada repositório.
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -21,39 +22,25 @@ from types import ModuleType
 
 import pytest
 
+from tools.comum import PADROES
+
 RAIZ = Path(__file__).resolve().parent.parent
 
 
-# Os valores de fábrica que os testes esperam. Mudar o pyproject.toml de verdade não muda este.
-PYPROJECT_DE_TESTE = """[project]
-name = "modelo-de-teste"
-version = "0"
-requires-python = ">=3.11"
+def _valor_toml(valor: object) -> str:
+    """Um valor de `PADROES` em TOML: o texto entre aspas do JSON vale também em TOML."""
+    if isinstance(valor, list):
+        return "[" + ", ".join(json.dumps(item) for item in valor) + "]"
+    return json.dumps(valor)
 
-[tool.modelo]
-ramos_protegidos = ["main"]
-prefixo_do_ramo_de_sessao = "sessao/"
-instrucoes_max_bytes = 8000
-instrucoes_max_colunas = 160
-estado_max_linhas = 150
-skill_max_linhas = 500
-adr_slug_max = 60
-commit_primeira_linha_max = 100
-marcas_que_desligam_a_ci = [
-    "[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]", "skip-checks:",
-]
-arquivo_grande_max_kb = 500
-tipos_de_commit = [
-    "feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert",
-]
-dominios_de_exemplo = ["example.com", "example.org", "example.net", ".example", ".test", ".invalid"]
-pastas_descartaveis = [
-    ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".tox", "htmlcov",
-    "node_modules", "*.egg-info", "build", "dist", "saida",
-]
-pastas_de_trabalho = ["tmp"]
-comandos_de_mesclar = ["gh pr merge", "glab mr merge", "glab mr accept"]
-"""
+
+# Os valores de fábrica (`PADROES`, em tools/comum.py), que os testes esperam. Mudar o
+# pyproject.toml de verdade não muda este.
+PYPROJECT_DE_TESTE = (
+    '[project]\nname = "modelo-de-teste"\nversion = "0"\nrequires-python = ">=3.11"\n\n'
+    "[tool.modelo]\n"
+    + "".join(f"{chave} = {_valor_toml(valor)}\n" for chave, valor in PADROES.items())
+)
 
 
 def so_se_ligada(nome: str) -> None:

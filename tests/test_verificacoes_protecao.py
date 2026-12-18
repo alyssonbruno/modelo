@@ -89,14 +89,10 @@ def documento_de_escritorio(caminho: Path, paragrafo: str, imagem: bool = False)
 
 
 @pytest.mark.parametrize("modulo", MODULOS, ids=lambda m: m.NOME)
-def test_modulo_segue_o_contrato_e_tem_arquivo_de_excecoes(modulo):
+def test_modulo_segue_o_contrato(modulo):
     assert modulo in verificar.modulos()
     assert modulo.DESCRICAO
     assert not getattr(modulo, "PRECISA_DE_BASE", False)
-    cabecalho = (RAIZ / PASTA_EXCECOES / f"{modulo.NOME}.txt").read_text(encoding="utf-8")
-    assert cabecalho.startswith("#"), "o arquivo de exceções abre com um cabeçalho"
-    assert "Chave:" in cabecalho
-    assert "Não serve para:" in cabecalho
 
 
 @pytest.mark.parametrize("modulo", MODULOS, ids=lambda m: m.NOME)

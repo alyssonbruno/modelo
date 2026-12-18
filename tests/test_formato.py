@@ -265,11 +265,6 @@ def test_excecao_pelo_caminho_com_motivo(tmp_path: Path) -> None:
     assert achado.arquivo == "outro.json"
 
 
-def test_o_arquivo_de_excecoes_existe_e_explica_o_formato() -> None:
-    texto = (RAIZ / "tools" / "excecoes" / "formato.txt").read_text(encoding="utf-8")
-    assert "tools/verificacoes/formato.py" in texto and "| motivo" in texto
-
-
 def test_o_repositorio_de_verdade_passa() -> None:
     so_se_ligada("formato")
     achados = formato.verificar(Contexto(raiz=RAIZ))

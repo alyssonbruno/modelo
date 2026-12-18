@@ -50,7 +50,8 @@ except ModuleNotFoundError:  # o `tomllib` só existe a partir do Python 3.11
 
 RAIZ = Path(__file__).resolve().parent.parent
 
-# Valores usados quando o pyproject.toml não traz a chave em [tool.modelo].
+# Os valores de fábrica de [tool.modelo], num lugar só: usados quando o pyproject.toml não
+# traz a chave. Os ganchos, as verificações e os testes leem daqui.
 PADROES: dict[str, object] = {
     "ramos_protegidos": ["main"],
     "prefixo_do_ramo_de_sessao": "sessao/",

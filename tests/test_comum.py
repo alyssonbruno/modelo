@@ -52,10 +52,7 @@ def test_configuracao_poe_o_pyproject_sobre_os_padroes(tmp_path: Path) -> None:
 def test_copia_de_teste_tem_configuracao_propria(modelo: Path) -> None:
     """Os testes não dependem dos valores que cada repositório põe em [tool.modelo]."""
     assert (modelo / "pyproject.toml").read_text(encoding="utf-8") == PYPROJECT_DE_TESTE
-    assert comum.configuracao(modelo) == comum.PADROES, (
-        "PYPROJECT_DE_TESTE (tests/conftest.py) e PADROES (tools/comum.py) trazem os valores "
-        "de fábrica e mudam juntos"
-    )
+    assert comum.configuracao(modelo) == comum.PADROES
 
 
 def test_configuracao_aceita_pyproject_sem_a_tabela(tmp_path: Path) -> None:
@@ -77,15 +74,6 @@ def test_padroes_trazem_as_chaves_do_pyproject_de_fabrica() -> None:
     assert "glab mr accept" in comum.PADROES["comandos_de_mesclar"]
     assert "[skip ci]" in comum.PADROES["marcas_que_desligam_a_ci"]
     assert comum.PADROES["arquivo_grande_max_kb"] == 500
-
-
-def test_padroes_e_as_constantes_dos_modulos_nao_divergem() -> None:
-    """O gancho e a verificação `formato` guardam o mesmo valor de fábrica que `PADROES`."""
-    from tools import ganchos
-    from tools.verificacoes import formato
-
-    assert comum.PADROES["marcas_que_desligam_a_ci"] == list(ganchos.MARCAS_QUE_DESLIGAM_A_CI)
-    assert comum.PADROES["arquivo_grande_max_kb"] == formato.ARQUIVO_GRANDE_MAX_KB
 
 
 def test_lista_de_textos_usa_o_padrao_so_quando_a_chave_falta() -> None:

@@ -60,7 +60,6 @@ def test_os_quatro_modulos_seguem_o_contrato() -> None:
         assert callable(modulo.verificar)
     assert adr_imutavel.PRECISA_DE_BASE is True
     assert not getattr(adrs, "PRECISA_DE_BASE", False)
-    assert (RAIZ / "tools/excecoes/adr_imutavel.txt").is_file()
 
 
 # --------------------------------------------------------------------------
@@ -666,13 +665,3 @@ def test_adr_imutavel_so_roda_com_base(com_base: Path) -> None:
     resultados, puladas = verificar.rodar(raiz=com_base, base="main", so=["adr_imutavel"])
     assert puladas == []
     assert [a.nivel for _, _, achados in resultados for a in achados] == [REPROVOU]
-
-
-def test_arquivo_de_excecoes_do_repositorio_so_tem_o_cabecalho_ou_linhas_com_motivo() -> None:
-    texto = (RAIZ / EXCECOES).read_text(encoding="utf-8")
-    assert texto.startswith("#")
-    assert "Chave:" in texto and "não é" in texto
-    for linha in texto.splitlines():
-        if linha.strip() and not linha.startswith("#"):
-            chave, _, motivo = linha.partition("|")
-            assert chave.strip() and motivo.strip(), f"exceção sem motivo: {linha}"
