@@ -28,5 +28,6 @@ A tabela abaixo é gerada. Não a edite: rode `uv run python tools/indices.py`.
 | 0011 | [Pontes para ferramentas por script neutro](0011-pontes-para-ferramentas-por-script-neutro.md) | Aceita | 2026-12-02 |
 | 0012 | [Contornos para trabalhar sem o uv e sem terminal](0012-contornos-para-trabalhar-sem-o-uv-e-sem-terminal.md) | Aceita | 2026-12-02 |
 | 0013 | [Barrar dado protegido antes do serviço de IA e do git](0013-barrar-dado-protegido-antes-do-servico-de-ia-e-do-git.md) | Aceita | 2026-12-03 |
+| 0014 | [Verificações ligadas por lista, vazia no modelo](0014-verificacoes-ligadas-por-lista-vazia-no-modelo.md) | Aceita | 2026-12-17 |
 
 <!-- indice:fim -->

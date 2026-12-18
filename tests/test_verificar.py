@@ -233,6 +233,97 @@ def test_rodar_aceita_verificacao_que_devolve_gerador(
 
 
 # --------------------------------------------------------------------------
+# Ligar e desligar: `verificacoes_ligadas`
+# --------------------------------------------------------------------------
+
+
+def ligar(raiz: Path, valor: str) -> None:
+    escrever(raiz, "pyproject.toml", f"[tool.modelo]\nverificacoes_ligadas = {valor}\n")
+
+
+def test_sem_a_chave_todas_rodam(falsas: dict[str, SimpleNamespace], tmp_path: Path) -> None:
+    """Repositório adotado antes da lista existir não perde nenhuma verificação."""
+    assert verificar.ligadas(tmp_path) is None
+    assert verificar.desligadas(tmp_path) == []
+
+
+def test_lista_vazia_nao_roda_nenhuma(falsas: dict[str, SimpleNamespace], tmp_path: Path) -> None:
+    ligar(tmp_path, "[]")
+    resultados, puladas = verificar.rodar(raiz=tmp_path, base="origin/main")
+    assert (resultados, puladas) == ([], [])
+    assert all(modulo.chamadas == [] for modulo in falsas.values())
+    assert verificar.desligadas(tmp_path) == ["com_aviso", "com_base", "limpa", "ultima"]
+
+
+def test_so_as_ligadas_rodam_e_so_elas_contam_como_puladas(
+    falsas: dict[str, SimpleNamespace], tmp_path: Path
+) -> None:
+    ligar(tmp_path, '["limpa", "com_base"]')
+    resultados, puladas = verificar.rodar(raiz=tmp_path)
+    assert [nome for nome, _, _ in resultados] == ["limpa"]
+    assert puladas == ["com_base"]
+    assert falsas["com_aviso"].chamadas == [] and falsas["ultima"].chamadas == []
+
+
+def test_so_escolhe_entre_as_ligadas_e_todas_roda_as_desligadas(
+    falsas: dict[str, SimpleNamespace], tmp_path: Path
+) -> None:
+    ligar(tmp_path, '["limpa"]')
+    resultados, _ = verificar.rodar(raiz=tmp_path, so=["limpa", "ultima"])
+    assert [nome for nome, _, _ in resultados] == ["limpa"]
+    resultados, _ = verificar.rodar(raiz=tmp_path, so=["limpa", "ultima"], todas=True)
+    assert [nome for nome, _, _ in resultados] == ["limpa", "ultima"]
+
+
+@pytest.mark.parametrize("valor", ['["limpa", "inventada"]', "7", '[1, "limpa"]'])
+def test_lista_com_nome_ou_tipo_errado_e_erro_de_uso(
+    falsas: dict[str, SimpleNamespace], tmp_path: Path, valor: str
+) -> None:
+    """O erro de digitação não desliga uma verificação calado."""
+    ligar(tmp_path, valor)
+    with pytest.raises(verificar.ErroDeUso):
+        verificar.rodar(raiz=tmp_path)
+    assert all(modulo.chamadas == [] for modulo in falsas.values())
+    assert verificar.main([], raiz=tmp_path) == 2
+
+
+def test_main_diz_quais_estao_desligadas_e_como_ligar(
+    falsas: dict[str, SimpleNamespace], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ligar(tmp_path, '["limpa"]')
+    assert verificar.main([], raiz=tmp_path) == 0
+    fora, _ = saida(capsys)
+    assert "passou    limpa" in fora
+    assert "desligada com_aviso, com_base, ultima: para ligar" in fora
+    assert "verificacoes_ligadas" in fora and "--todas" in fora
+    assert fora.rstrip("\n").endswith("1 verificações, 0 reprovações, 0 avisos, 3 desligadas")
+
+    assert verificar.main(["--lista"], raiz=tmp_path) == 0
+    fora, _ = saida(capsys)
+    assert "ligada    limpa" in fora and "desligada ultima" in fora
+
+    assert verificar.main(["--todas", "--base", "origin/main"], raiz=tmp_path) == 1
+    fora, _ = saida(capsys)
+    assert "desligada" not in fora and "reprovou  com_base" in fora
+
+
+def test_o_readme_das_excecoes_diz_a_chave_de_cada_verificacao_que_as_le() -> None:
+    """Os arquivos de exceção só existem quando há exceção: a chave mora no README."""
+    texto = (RAIZ / "tools" / "excecoes" / "README.md").read_text(encoding="utf-8")
+    for modulo in verificar.modulos():
+        codigo = Path(modulo.__file__).read_text(encoding="utf-8")
+        if modulo.NOME == "excecoes" or not re.search(r"excecoes\(|PASTA_EXCECOES", codigo):
+            continue
+        secao = re.search(rf"^### .*`{modulo.NOME}`.*?(?=^### |\Z)", texto, re.M | re.S)
+        assert secao, f"falta a seção `{modulo.NOME}` em tools/excecoes/README.md"
+        assert "**Chave:**" in secao.group(0) and "**Não serve para:**" in secao.group(0)
+
+
+def test_o_pyproject_do_repositorio_so_liga_verificacoes_que_existem() -> None:
+    verificar.ligadas(RAIZ)  # levanta ErroDeUso se citar uma que não existe
+
+
+# --------------------------------------------------------------------------
 # veredito e relatorio
 # --------------------------------------------------------------------------
 
@@ -295,10 +386,10 @@ def test_main_lista_sem_rodar(
     assert verificar.main(["--lista"], raiz=tmp_path) == 0
     fora, erro = saida(capsys)
     assert fora.split("\n") == [
-        "com_aviso: descrição de com_aviso",
-        "com_base (precisa de --base): descrição de com_base",
-        "limpa: descrição de limpa",
-        "ultima: descrição de ultima",
+        "ligada    com_aviso: descrição de com_aviso",
+        "ligada    com_base (precisa de --base): descrição de com_base",
+        "ligada    limpa: descrição de limpa",
+        "ligada    ultima: descrição de ultima",
         "",
     ]
     assert erro == ""
@@ -428,7 +519,7 @@ def rodar_como_script(*argumentos: str) -> subprocess.CompletedProcess[str]:
 def test_script_lista_as_verificacoes_do_repositorio() -> None:
     resultado = rodar_como_script("--lista")
     assert resultado.returncode == 0, resultado.stderr
-    listadas = [linha.split(":")[0].split(" (")[0] for linha in resultado.stdout.splitlines()]
+    listadas = [linha[10:].split(":")[0].split(" (")[0] for linha in resultado.stdout.splitlines()]
     assert listadas == [modulo.NOME for modulo in verificar.modulos()]
 
 

@@ -25,7 +25,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
 
-from tools.adr import linhas_com_marcador
 from tools.comum import (
     PASTA_ADR,
     RE_ARQUIVO_ADR,
@@ -40,6 +39,7 @@ from tools.comum import (
     Contexto,
     campos,
     campos_repetidos,
+    linhas_com_marcador,
     secoes,
 )
 

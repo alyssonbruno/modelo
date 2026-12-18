@@ -35,6 +35,7 @@ import tomllib
 from pathlib import Path
 
 from tools.comum import (
+    PADROES,
     PASTA_EXCECOES,
     REPROVOU,
     Achado,
@@ -46,7 +47,7 @@ NOME = "formato"
 DESCRICAO = "os arquivos têm o formato básico (fim de linha, sintaxe, sem conflito, tamanho)"
 
 # Teto usado quando o pyproject.toml não traz `arquivo_grande_max_kb`, ou o traz torto.
-ARQUIVO_GRANDE_MAX_KB = 500
+ARQUIVO_GRANDE_MAX_KB = int(str(PADROES["arquivo_grande_max_kb"]))
 # A marca de ordem de bytes que alguns editores gravam no começo do arquivo.
 BOM = "\ufeff"
 BOM_EM_BYTES = BOM.encode("utf-8")

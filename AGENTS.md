@@ -87,7 +87,7 @@ O porquê de cada item e as exceções estão em `docs/processo/guard-rails.md`.
 ```bash
 uv sync                                    # cria ou atualiza o ambiente
 uv run python tools/sessao.py situacao     # a sessão aberta e o que falta para encerrar
-uv run python tools/verificar.py           # as verificações do repositório
+uv run python tools/verificar.py           # as verificações ligadas no pyproject.toml
 uv run python tools/dados_sensiveis.py <arquivo>   # varre antes de ler ou de enviar
 uv run ruff check .
 uv run ruff format --check .

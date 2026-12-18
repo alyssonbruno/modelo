@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import RAIZ, escrever
+from conftest import RAIZ, escrever, so_se_ligada
 
 from tools import verificar
 from tools.comum import REPROVOU, Achado, Contexto
@@ -265,12 +265,8 @@ def test_excecao_pelo_caminho_com_motivo(tmp_path: Path) -> None:
     assert achado.arquivo == "outro.json"
 
 
-def test_o_arquivo_de_excecoes_existe_e_explica_o_formato() -> None:
-    texto = (RAIZ / "tools" / "excecoes" / "formato.txt").read_text(encoding="utf-8")
-    assert "tools/verificacoes/formato.py" in texto and "| motivo" in texto
-
-
 def test_o_repositorio_de_verdade_passa() -> None:
+    so_se_ligada("formato")
     achados = formato.verificar(Contexto(raiz=RAIZ))
     assert achados == [], (
         "a verificação `formato` reprova arquivos do repositório. Conserte cada arquivo (o "

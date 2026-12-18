@@ -22,7 +22,7 @@ ganchos. Quem os chama é o git, e cada um só lê e responde pelo código de sa
     pre-commit        recusa o commit em ramo protegido; roda o `ruff check .` e o
                       `ruff format --check .` se o ruff estiver instalado no Python
                       que roda o gancho (sem consertar nada sozinho); roda as
-                      verificações (tools/verificar.py).
+                      verificações ligadas (tools/verificar.py).
     commit-msg        confere a primeira linha, o rodapé de sessão e as marcas que
                       desligam a integração contínua.
     pre-push          recusa o envio (ou a remoção) de um ramo protegido, e o envio
@@ -75,6 +75,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tools.comum import (
+    PADROES,
     PASTA_EXCECOES,
     RAIZ,
     RE_ID_SESSAO,
@@ -88,21 +89,15 @@ from tools.comum import (
     ramo_atual,
 )
 
-# Teto da primeira linha quando o pyproject.toml não traz `commit_primeira_linha_max`.
-PRIMEIRA_LINHA_MAX = 100
+# Os valores de fábrica moram em `PADROES` (tools/comum.py). Teto da primeira linha
+# quando o pyproject.toml não traz `commit_primeira_linha_max`, ou o traz torto.
+PRIMEIRA_LINHA_MAX = int(str(PADROES["commit_primeira_linha_max"]))
 
 # Marcas que fazem o serviço de hospedagem não rodar a integração contínua, usadas
 # quando o pyproject.toml não traz `marcas_que_desligam_a_ci`. A que termina em
 # dois-pontos é rodapé e só conta no começo da linha. As outras contam em qualquer
 # lugar da mensagem. Maiúsculas e minúsculas não fazem diferença.
-MARCAS_QUE_DESLIGAM_A_CI = (
-    "[skip ci]",
-    "[ci skip]",
-    "[no ci]",
-    "[skip actions]",
-    "[actions skip]",
-    "skip-checks:",
-)
+MARCAS_QUE_DESLIGAM_A_CI = tuple(lista_de_textos(PADROES, "marcas_que_desligam_a_ci"))
 
 # Os ganchos que `instalar` grava, na ordem em que o git os chama.
 GANCHOS = ("pre-commit", "commit-msg", "pre-push", "pre-merge-commit")

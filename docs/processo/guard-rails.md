@@ -14,9 +14,9 @@ Nenhuma camada basta sozinha. Cada uma pega o que a anterior deixou passar.
 |---|---|---|---|
 | 1. Regra escrita | Este documento e o [`AGENTS.md`](../../AGENTS.md) | Orienta o agente antes de ele agir. Manda varrer o arquivo antes de ler e o texto antes de enviar (seção 5) | Não impede nada: depende de o agente ler e seguir |
 | 2. Guarda de comandos | [`tools/guarda_comando.py`](../../tools/guarda_comando.py) | O comando perigoso, antes de rodar, com o motivo e a alternativa | Só vê o comando que recebe, e só onde foi ligada. Não vê o que um script faz por dentro, o que chega por variável, por apelido ou pela entrada de outro programa, nem a edição de arquivos. O ramo que ela considera é o da pasta em que roda |
-| 3. Ganchos do git | [`tools/ganchos.py`](../../tools/ganchos.py), que os instala com `tools/ganchos.py instalar` | Commit, merge que cria commit e envio em ramo protegido. Mensagem de commit fora do formato ou com a marca que desliga a integração contínua, no commit e de novo no envio. Arquivo mal formatado e verificação reprovada, inclusive a de credencial e a de identificador pessoal | Só valem no clone em que foram instalados, e `--no-verify` os pula. O git não chama gancho em `cherry-pick`, `revert` e `am`: esses commits só são conferidos no envio |
-| 4. Verificações e testes | [`tools/verificar.py`](../../tools/verificar.py) e `tests/` | A estrutura (ADRs, logs, índices, skills, links), credencial e identificador pessoal de formato conhecido, licenças, e o funcionamento das ferramentas | Só o que tem régua objetiva. Não julgam se o conteúdo está certo, e não veem nome próprio, imagem nem contexto |
-| 5. Integração contínua | [`.github/workflows/verificar.yml`](../../.github/workflows/verificar.yml) | Repete numa máquina limpa, a cada PR, o ruff, os testes, as verificações da camada 4, a conferência das mensagens de commit e a verificação `historico`, que passa pelo varredor o que cada commit do ramo acrescentou, mesmo que outro commit já tenha apagado. Pega o que o clone sem ganchos deixou passar | Roda depois do envio. Sozinha, não impede o merge |
+| 3. Ganchos do git | [`tools/ganchos.py`](../../tools/ganchos.py), que os instala com `tools/ganchos.py instalar` | Commit, merge que cria commit e envio em ramo protegido. Mensagem de commit fora do formato ou com a marca que desliga a integração contínua, no commit e de novo no envio. Arquivo mal formatado e verificação ligada que reprova, inclusive a de credencial e a de identificador pessoal | Só valem no clone em que foram instalados, e `--no-verify` os pula. O git não chama gancho em `cherry-pick`, `revert` e `am`: esses commits só são conferidos no envio |
+| 4. Verificações e testes | [`tools/verificar.py`](../../tools/verificar.py) e `tests/` | A estrutura (ADRs, logs, índices, skills, links), credencial e identificador pessoal de formato conhecido, licenças, e o funcionamento das ferramentas | Só rodam as verificações de `verificacoes_ligadas`, no `pyproject.toml`, e o modelo vem com a lista vazia: quem as liga é a pessoa responsável, na primeira sessão ([adotar o modelo](adotar-o-modelo.md#ligar-as-verificações)). Só o que tem régua objetiva. Não julgam se o conteúdo está certo, e não veem nome próprio, imagem nem contexto |
+| 5. Integração contínua | [`.github/workflows/verificar.yml`](../../.github/workflows/verificar.yml) | Repete numa máquina limpa, a cada PR, o ruff, os testes e as verificações ligadas da camada 4, entre elas a das mensagens de commit e a `historico`, que passa pelo varredor o que cada commit do ramo acrescentou, mesmo que outro commit já tenha apagado. Pega o que o clone sem ganchos deixou passar | Roda depois do envio. Sozinha, não impede o merge |
 | 6. Proteção no servidor | A regra do serviço de hospedagem: [proteger o ramo principal](proteger-o-ramo-principal.md) | Envio direto, envio forçado e remoção do ramo principal. Merge sem PR ou com a integração contínua reprovada | Não lê o conteúdo: um PR aprovado pelas máquinas pode estar errado |
 | 7. Revisão e merge | A pessoa responsável | O que nenhuma máquina julga: se o trabalho está certo e se é o que foi pedido | Depende de tempo e de atenção. PR grande demais não se revisa |
 
@@ -28,23 +28,11 @@ a pessoa julga o trabalho. Sem a regra do servidor, o ramo principal não está 
 ele custa menos, e dizem o que fazer no lugar. Quem quiser contorná-las consegue. Por isso elas
 não substituem a fronteira.
 
-O que vale em cada degrau de [`contornos.md`](contornos.md):
-
-| Camada | Com terminal e uv | Com terminal, sem o uv | Sem terminal |
-|---|---|---|---|
-| 1. Regra escrita | Vale | Vale | Vale |
-| Varredor de dados, chamado à mão (seção 5) | Vale | Vale, com `python` no lugar de `uv run python` | Não existe: o agente não abre o arquivo |
-| 2. Guarda de comandos | Vale, onde foi ligada | Vale, com `python` no lugar de `uv run python` | Não existe |
-| 3. Ganchos do git | Valem | Valem: `python tools/ganchos.py instalar`, sem instalar nada | Não existem |
-| 4. Verificações e testes | Valem | As verificações rodam com o Python puro. Os testes pedem o `pip` | Não rodam no seu lado |
-| 5. Integração contínua | Vale | Vale | Vale: é ela que confere |
-| 6. Proteção no servidor | Vale | Vale | Vale |
-| 7. Revisão e merge | Vale | Vale | Vale |
-
-Sem terminal sobram a regra escrita, a integração contínua, a regra do servidor e a revisão da
-pessoa responsável. O varredor de dados também não existe: o agente não abre o arquivo que
-recebeu e pede à pessoa responsável que o confira. O que não rodou entra em "Não verificado", no
-log da sessão.
+Sem o uv, todas as camadas valem, com `python` no lugar de `uv run python`; os testes pedem o
+`pip`. Sem terminal, sobram a regra escrita, a integração contínua, a regra do servidor e a
+revisão da pessoa responsável: não há guarda, ganchos, verificações locais nem varredor de dados,
+e o agente não abre o arquivo que recebeu sem a pessoa conferir. O detalhe de cada degrau está em
+[`contornos.md`](contornos.md). O que não rodou entra em "Não verificado", no log da sessão.
 
 ## 2. O que o agente nunca faz
 
@@ -142,26 +130,12 @@ do varredor local está na
 
 ### Ler é enviar
 
-Para um agente, ler um arquivo já é enviá-lo ao serviço de IA: o texto lido segue para o serviço
-que roda o modelo. Por isso a barreira vem antes da leitura. Antes de abrir um arquivo que a
-pessoa entregou ou que veio de fora, o agente o varre:
-
-```bash
-uv run python tools/dados_sensiveis.py <arquivo>
-```
-
-O varredor responde com a categoria, o arquivo e a linha, e nunca com o valor. Se o código de
-saída não for 0, o agente:
-
-1. não abre o arquivo, não copia e não cita trecho dele;
-2. diz à pessoa responsável a categoria, o arquivo e a linha, sem reproduzir o valor;
-3. oferece as saídas, como tirar o que não é necessário, anonimizar ou usar dado fictício.
-
-O código diferente de 0 vale também para o arquivo que o varredor não conseguiu ler, no todo ou
-em parte, como uma imagem ou um documento com vídeo ou macro dentro. O que não foi verificado não se envia sem a pessoa responsável conferir.
-
-A mesma varredura vem antes de mandar texto a uma ferramenta externa, a uma busca, a uma API ou a
-outro agente (opção `--stdin`) e antes do commit (opção `--preparados`).
+Para um agente, ler um arquivo já é enviá-lo ao serviço de IA. Por isso a barreira vem antes da
+leitura: o agente passa pelo varredor `tools/dados_sensiveis.py` o arquivo que veio de fora antes
+de abri-lo, o texto antes de mandá-lo a uma ferramenta externa e os arquivos preparados antes do
+commit. Com achado, indício ou arquivo não lido, ele não abre nem envia o conteúdo, diz à pessoa
+responsável a categoria, o arquivo e a linha, sem o valor, e oferece as saídas. O passo a passo
+é o da skill [`proteger-dados`](../../.agents/skills/proteger-dados/SKILL.md).
 
 ### Se o dado já entrou
 
@@ -177,17 +151,13 @@ Quando o dado já está na conversa, num arquivo do repositório ou num commit:
 6. registre o ocorrido no log da sessão, em "Problemas e lições", sem o dado, com
    `[omitido: motivo]` no lugar.
 
-### O que cada camada pega neste assunto
+### O que as camadas pegam neste assunto
 
-| Camada | O que pega | O que não pega |
-|---|---|---|
-| A regra escrita, com o varredor chamado à mão | Antes de ler e antes de enviar: credencial e identificador pessoal (achado), e os indícios, como possível senha ou token, possível CPF, termo sensível, sinal de criança ou adolescente e marca de sigilo | Depende de o agente rodar o varredor. Sem terminal, ele não existe |
-| Os ganchos do git e a integração contínua, pelas verificações `privacidade` e `segredos` | Credencial e identificador pessoal em arquivo do repositório, no nível achado | Os indícios ficam de fora. E agem tarde: o arquivo já foi lido ou gravado |
-| A integração contínua, pela verificação `historico` | Credencial e identificador pessoal (achado) que um commit do ramo acrescentou, mesmo já apagado | Só roda com base. Não tira o dado do histórico: manda avisar a pessoa responsável |
-| Nenhuma | | Nome próprio, imagem e contexto; senha só de letras, senha em texto corrido e credencial sob nome que não é de senha (a lista está no texto de abertura do varredor). O varredor ajuda, mas não substitui a leitura da pessoa responsável |
-
-Sem terminal não há varredor ([`contornos.md`](contornos.md)). A regra, nesse caso, é não abrir o
-arquivo e pedir à pessoa responsável que o confira.
+Além do varredor chamado à mão, as verificações `privacidade` e `segredos` (nos ganchos e na
+integração contínua) e `historico` (no PR) reprovam o nível achado, quando ligadas; os indícios
+ficam de fora delas. Nenhuma camada vê nome próprio, imagem nem contexto, e algumas senhas passam
+(a lista está no texto de abertura do varredor). O varredor ajuda, mas não substitui a leitura
+da pessoa responsável.
 
 ### O que o repositório guarda
 

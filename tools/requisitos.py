@@ -25,7 +25,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.comum import RAIZ, ErroDeUso, ler_texto
+from tools.comum import RAIZ, ErroDeUso, ler_texto, nome_de_pacote
 
 ARQUIVO_LOCK = "uv.lock"
 ARQUIVO_USO = "requirements.txt"
@@ -46,18 +46,13 @@ def comando(arquivo: str) -> list[str]:
     return ["uv", "export", *OPCOES[arquivo], "--output-file", arquivo]
 
 
-def normalizar(nome: str) -> str:
-    """Nome de pacote na forma canônica: minúsculo, com "-" entre as partes."""
-    return re.sub(r"[-_.]+", "-", nome).lower()
-
-
 def ler_requisitos(texto: str) -> dict[str, set[str]]:
     """Pacotes e versões das linhas `nome==versão` de um arquivo de requisitos."""
     pacotes: dict[str, set[str]] = {}
     for linha in texto.split("\n"):
         achou = _RE_REQUISITO.match(linha)
         if achou:
-            pacotes.setdefault(normalizar(achou.group(1)), set()).add(achou.group(2))
+            pacotes.setdefault(nome_de_pacote(achou.group(1)), set()).add(achou.group(2))
     return pacotes
 
 
@@ -79,7 +74,7 @@ def esperados(raiz: Path = RAIZ) -> dict[str, dict[str, set[str]]]:
     opcionais: dict[str, dict[str, set[str]]] = {}
     projeto = None
     for pacote in pacotes:
-        nome = normalizar(pacote["name"])
+        nome = nome_de_pacote(pacote["name"])
         origem = pacote.get("source", {})
         if "virtual" in origem or "editable" in origem:
             projeto = pacote
@@ -87,19 +82,19 @@ def esperados(raiz: Path = RAIZ) -> dict[str, dict[str, set[str]]]:
         versoes.setdefault(nome, set()).add(pacote["version"])
         alvo = dependencias.setdefault(nome, set())
         for dep in pacote.get("dependencies", []):
-            alvo.add(normalizar(dep["name"]))
+            alvo.add(nome_de_pacote(dep["name"]))
             for extra in dep.get("extra", []):
-                alvo.add(f"{normalizar(dep['name'])}[{extra}]")
+                alvo.add(f"{nome_de_pacote(dep['name'])}[{extra}]")
         for extra, deps in pacote.get("optional-dependencies", {}).items():
-            opcionais.setdefault(nome, {})[extra] = {normalizar(d["name"]) for d in deps}
+            opcionais.setdefault(nome, {})[extra] = {nome_de_pacote(d["name"]) for d in deps}
     if projeto is None:
         raise ErroDeUso(f"o {ARQUIVO_LOCK} não traz o projeto: rode `uv lock`")
 
     # Fecho das dependências de uso: o projeto, o que ele pede e o que elas pedem.
     fila = []
     for dep in projeto.get("dependencies", []):
-        fila.append(normalizar(dep["name"]))
-        fila.extend(f"{normalizar(dep['name'])}[{extra}]" for extra in dep.get("extra", []))
+        fila.append(nome_de_pacote(dep["name"]))
+        fila.extend(f"{nome_de_pacote(dep['name'])}[{extra}]" for extra in dep.get("extra", []))
     de_uso: set[str] = set()
     vistos: set[str] = set()
     while fila:

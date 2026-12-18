@@ -46,26 +46,21 @@ Tudo o que veio do modelo fica, inclusive os registros dele:
 
 ```bash
 uv sync
-uv run python tools/ganchos.py instalar
 uv run pytest
-uv run python tools/verificar.py
 ```
 
-Os dois primeiros comandos criam o ambiente e ligam os ganchos do git. Os dois últimos devem
-terminar sem reprovação: é o sinal de que a cópia chegou inteira. Sem o uv ou sem terminal, siga
-[`contornos.md`](contornos.md).
+O primeiro comando cria o ambiente. Os testes devem terminar sem reprovação: é o sinal de que a
+cópia chegou inteira. Os ganchos do git se instalam na abertura da sessão (passo 4). As
+verificações vêm desligadas: quais ligar, você decide na primeira sessão (passo 5). Sem o uv ou
+sem terminal, siga [`contornos.md`](contornos.md).
 
 ## 3. Proteja o ramo principal
 
 Configure a regra no servidor, como diz
 [`proteger-o-ramo-principal.md`](proteger-o-ramo-principal.md). Ela é a proteção que vale mesmo
 quando as outras falham. Daqui em diante, nada entra direto no ramo principal, e quem mescla é
-você.
-
-O envio do commit inicial, no passo 1, já dispara a integração contínua no ramo principal.
-Espere ela terminar antes de exigir o resultado `Portão`. Se ele ainda não aparecer na lista do
-seu serviço, ligue os outros itens agora e volte ao item 4 da tabela depois de abrir o PR da
-primeira sessão.
+você. O envio do passo 1 já disparou a integração contínua, que o servidor precisa ter visto
+rodar antes de exigir o resultado dela.
 
 ## 4. Abra a primeira sessão e crie as pontes
 
@@ -117,6 +112,9 @@ aberta e segue a skill [`sessao`](../../.agents/skills/sessao/SKILL.md). Peça a
 pelo cabeçalho do log, pelo envio do ramo e pelo PR em rascunho, que são os passos 5 e 6 da
 skill. Depois peça:
 
+- **Verificações.** O agente pergunta quais ligar, como diz a seção
+  [Ligar as verificações](#ligar-as-verificações). Ele faz essa pergunta mesmo que você não
+  peça.
 - **Licença.** No `LICENSE` e no `LICENSE-TEXTOS.md`, acrescentar a sua linha de copyright e
   manter a do autor do modelo. A licença MIT pede que o aviso original acompanhe as cópias do
   código, e a CC BY 4.0 pede o crédito ao autor dos textos. Sem outra decisão sua, o que você
@@ -143,6 +141,37 @@ projeto, peça uma ADR que substitua essa.
 O agente reescreve o painel de estado, que passa a descrever o seu projeto, roda
 `uv run python tools/sessao.py encerrar` e envia o ramo. Você revisa o PR e mescla.
 
+## Ligar as verificações
+
+As verificações de [`tools/verificacoes/`](../../tools/verificacoes/) vêm desligadas: só rodam as
+que estão na lista `verificacoes_ligadas`, em `[tool.modelo]` do `pyproject.toml`, e o modelo
+traz a lista vazia. A mesma lista vale para `tools/verificar.py`, para os ganchos do git, para o
+`encerrar` da sessão e para a integração contínua. Os ganchos continuam recusando, com qualquer
+lista, o commit no ramo protegido e a mensagem de commit fora do formato.
+
+Na primeira sessão, o agente:
+
+1. Roda `uv run python tools/verificar.py --todas --base origin/main`, para ver o que cada
+   verificação acharia hoje, e `--lista`, para a descrição de cada uma.
+2. Pergunta quais ligar, numa pergunta de várias respostas, com os grupos abaixo, o que cada
+   um protege e o que achou no passo 1. A recomendação é ligar todas. Se você preferir ir aos
+   poucos, comece pela proteção de dados: ela é o mecanismo da
+   [ADR 0013](../adr/0013-barrar-dado-protegido-antes-do-servico-de-ia-e-do-git.md).
+3. Registra a pergunta, as opções e a sua resposta no log, com as suas palavras.
+4. Põe na lista os nomes que você escolheu, num commit só dessa mudança, e roda
+   `uv run python tools/verificar.py`. O que reprovar, ele conserta ou propõe como exceção, com
+   o motivo (seção 7 dos [guard rails](guard-rails.md)).
+
+| Grupo | Verificações | O que protege |
+|---|---|---|
+| Proteção de dados | `segredos`, `privacidade`, `historico`, `termos` | Credencial, identificador pessoal e termo vetado no repositório, inclusive num commit já apagado |
+| Registros | `adrs`, `adr_imutavel`, `sessoes`, `indices`, `commits` | O formato das ADRs e dos logs, a ADR aceita que não muda, os índices em dia e a mensagem dos commits do PR |
+| Estrutura e textos | `estrutura`, `instrucoes`, `skills`, `links`, `excecoes`, `formato` | Os arquivos que o modelo promete, o teto do `AGENTS.md`, o formato das skills, os links e o formato básico dos arquivos |
+| Dependências | `licencas`, `requisitos` | Pacote de licença não permissiva e arquivos de requisitos atrasados em relação ao `uv.lock` |
+
+Depois da primeira sessão, ligar ou desligar uma verificação é mudar o valor da lista, sem ADR
+nova. Como a lista faz parte dos guard rails, o agente só a muda quando você pede.
+
 ## Acrescentar as pastas do produto
 
 Crie na raiz as pastas do que você vai produzir (por exemplo, `src/`, `aulas/` ou `dados/`) e
@@ -157,16 +186,17 @@ um documento de `docs/`, e o `AGENTS.md` só aponta. Dependências novas entram 
 
 ## Desligar o que não serve
 
-O modelo vem com tudo ligado. Tirar uma peça é decisão estrutural: peça ao agente uma ADR que
-diga o que sai e por quê. Se ela desmente uma ADR aceita, ela a substitui por inteiro, como
-manda a [ADR 0001](../adr/0001-registrar-decisoes-com-adrs.md). Depois do seu aceite:
+Fora as verificações, que vêm desligadas, o modelo vem com tudo ligado. Tirar uma peça é
+decisão estrutural: peça ao agente uma ADR que diga o que sai e por quê. Se ela desmente uma ADR
+aceita, ela a substitui por inteiro, como manda a [ADR 0001](../adr/0001-registrar-decisoes-com-adrs.md). Depois do seu aceite:
 
 - **Uma skill.** O agente apaga a pasta dela em `.agents/skills/`, a linha dela na tabela do
   `AGENTS.md` e os testes dela em `tests/` (por exemplo, `tests/test_pdf.py`). Depois busca o
   nome dela no repositório (`git grep -n <nome>`) e tira os links que sobraram nas outras skills
   e nos documentos, como o `CREDITOS.md`. Se só ela usava uma dependência, a dependência sai
   pela skill `uv`.
-- **Uma verificação.** O agente apaga o módulo dela em `tools/verificacoes/`, o arquivo de
+- **Uma verificação.** Para não rodá-la, basta tirá-la de `verificacoes_ligadas`. Para tirá-la
+  do repositório, o agente apaga o módulo dela em `tools/verificacoes/`, o arquivo de
   exceções em `tools/excecoes/` e os testes dela. Depois busca o nome dela no repositório e tira
   as citações que sobraram, como a lista do fluxo de integração contínua.
 

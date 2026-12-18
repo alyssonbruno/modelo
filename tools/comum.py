@@ -50,7 +50,8 @@ except ModuleNotFoundError:  # o `tomllib` só existe a partir do Python 3.11
 
 RAIZ = Path(__file__).resolve().parent.parent
 
-# Valores usados quando o pyproject.toml não traz a chave em [tool.modelo].
+# Os valores de fábrica de [tool.modelo], num lugar só: usados quando o pyproject.toml não
+# traz a chave. Os ganchos, as verificações e os testes leem daqui.
 PADROES: dict[str, object] = {
     "ramos_protegidos": ["main"],
     "prefixo_do_ramo_de_sessao": "sessao/",
@@ -215,6 +216,20 @@ saida_segura()
 # --------------------------------------------------------------------------
 # Configuração e data
 # --------------------------------------------------------------------------
+
+
+def linhas_com_marcador(texto: str) -> list[tuple[int, str]]:
+    """Linhas (número e conteúdo) que ainda têm o marcador de campo por preencher."""
+    return [
+        (numero, linha.strip())
+        for numero, linha in enumerate(texto.split("\n"), start=1)
+        if MARCADOR in linha
+    ]
+
+
+def nome_de_pacote(nome: str) -> str:
+    """Nome de pacote Python na forma canônica: minúsculo, com "-" entre as partes."""
+    return re.sub(r"[-_.]+", "-", nome).strip().lower()
 
 
 def configuracao(raiz: Path = RAIZ) -> dict[str, object]:
